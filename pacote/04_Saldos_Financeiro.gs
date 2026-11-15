@@ -80,8 +80,11 @@ function cePreviaSaldos_(c) {
   const grupos=new Map();
   for(const p of c.pedidos.lista.filter(p=>ceStatus_(p.status))) {
     const gp=cePedidoGerenciado_(c,p.id),s=ceSaldoPedido_(c,p.id),key=[gp.lote.cnpj,p.codigo,p.unidade].join('|');
-    const g=grupos.get(key)||{cnpj:gp.lote.cnpj,codigo:p.codigo,unidade:p.unidade,fabrica:0,transporte:0};
-    g.fabrica=ceQtd_(g.fabrica+s.fabrica);g.transporte=ceQtd_(g.transporte+s.transporte);grupos.set(key,g);
+    const g=grupos.get(key)||{cnpj:gp.lote.cnpj,codigo:p.codigo,unidade:p.unidade,
+      fabrica:0,transporte:0,pedidosAbertos:[]};
+    g.fabrica=ceQtd_(g.fabrica+s.fabrica);g.transporte=ceQtd_(g.transporte+s.transporte);
+    if(s.fabrica>0)g.pedidosAbertos.push({id:p.id,data:ceTxt_(p.data).slice(0,10),qtd:s.fabrica});
+    grupos.set(key,g);
   }
   return {ambiente:CE_CONFIG.AMBIENTE,publicacaoPermitida:false,motivo:'Pedidos desta versão são de teste; nenhuma montagem é alterada.',saldos:[...grupos.values()]};
 }
@@ -111,7 +114,8 @@ function ceTransitoNfs_(c) {
       const transito=ceQtd_(i.qtd-recebido);
       const vinculos=plano?plano.linhas.filter(l=>l.item===i.id).map(l=>l.pedido):[];
       lista.push({id:i.id,chave:nf.chave,numero:nf.numero,cnpj:nf.cnpj,codigo:i.codigo,produto:i.produto,
-        unidade:i.unidade,qtd:i.qtd,recebido,transito,pedidos:vinculos.join(' ; '),
+        unidade:i.unidade,qtd:i.qtd,recebido,transito,data:ceTxt_(i.data).slice(0,10),
+        pedidos:vinculos.join(' ; '),
         situacao:transito===0?'RECEBIDO INTEGRALMENTE':vinculos.length?'EM TRANSITO · VINCULADO':'EM TRANSITO · VINCULAR NO RECEBIMENTO',
         origem:'IMPORTAÇÃO NF · CEV3'});
     }
@@ -200,37 +204,68 @@ function cePublicacaoAnalisarCatalogo_(args) {
     vals.push({linha:linhaInicial+index,codigo:ceTxt_(r[0]),unidade:ceNorm_(r[9])});
     destinos.set(sku,vals);
   });
-  const mapSaldo=new Map(),mapTrans=new Map();
+  const mapSaldo=new Map(),nfsSemVinculo=new Map();
   (saldos||[]).filter(s=>s.cnpj===cnpj).forEach(s=>{
     const k=cePublicacaoChave_(s.cnpj,s.codigo,s.unidade);
     ceAssert_(!mapSaldo.has(k),'Duplicidade na projeção de saldos: '+k);
-    ceAssert_(Number.isFinite(s.fabrica)&&s.fabrica>=0&&Number.isFinite(s.transporte)&&s.transporte>=0,'Saldo negativo/inválido: '+k);
+    ceAssert_(Number.isFinite(s.fabrica)&&s.fabrica>=0&&Number.isFinite(s.transporte)&&s.transporte>=0,
+      'Saldo negativo/inválido: '+k);
     mapSaldo.set(k,s);
   });
+  // A visao NF nasce na importacao. Aqui entram APENAS NFs sem vinculo FAT.
+  // NFs vinculadas ja estao dentro de s.transporte; soma-las outra vez duplicaria a mercadoria.
   (transitos||[]).filter(t=>t.cnpj===cnpj&&t.transito>0&&!ceTxt_(t.pedidos)).forEach(t=>{
     const k=cePublicacaoChave_(t.cnpj,t.codigo,t.unidade);
-    mapTrans.set(k,(mapTrans.get(k)||0)+t.transito);
+    ceAssert_(Number.isFinite(t.transito)&&t.transito>0,'Transito de NF sem vinculo invalido: '+k);
+    if(!nfsSemVinculo.has(k))nfsSemVinculo.set(k,[]);
+    nfsSemVinculo.get(k).push(t);
   });
+  // Uma atribuicao PROVISORIA e somente uma projecao, nunca um FAT nem um REC.
+  // Exige pedido unico em aberto, datas coerentes e saldo que cubra TODAS as NFs sem vinculo.
   const linhas=cad.map(item=>{
-    const dest=destinos.get(item.sku)||[],s=mapSaldo.get(item.key),semVinculo=mapTrans.get(item.key)||0;
+    const dest=destinos.get(item.sku)||[],s=mapSaldo.get(item.key),pendentes=nfsSemVinculo.get(item.key)||[];
+    const quantidadeNf=ceQtd_(pendentes.reduce((total,nf)=>total+nf.transito,0));
     let situacao='COBERTO',motivo='Saldo derivado de pedido homologado e movimentos verificados.';
+    let fabrica=s?s.fabrica:null,transporte=s?s.transporte:null;
     if(!item.codigo||!item.unidade){situacao='CADASTRO_INCOMPLETO';motivo='Codigo do fornecedor ou unidade ausente.';}
     else if(ids.get(item.sku)>1){situacao='SKU_DUPLICADO';motivo='SKU repetido no cadastro.';}
     else if(codigos.get(item.key)>1){situacao='CODIGO_UNIDADE_AMBIGUOS';motivo='Duas variantes ativas compartilham o mesmo codigo e unidade.';}
     else if(dest.length!==1){situacao='DESTINO_AMBIGUO';motivo=dest.length?'SKU repetido na aba Pedido.':'SKU sem linha na aba Pedido.';}
     else if(dest[0].codigo!==item.codigo||dest[0].unidade!==item.unidade){situacao='CODIGO_UNIDADE_DIVERGENTES';motivo='Cadastro e Pedido nao correspondem (sem conversao automatica).';}
-    else if(semVinculo){situacao='NF_SEM_VINCULO';motivo='Existe NF em transito sem pedido vinculado para esta chave.';}
-    else if(!s){situacao='SEM_COBERTURA';motivo='Nenhum pedido homologado para este SKU; NAO assumir saldo zero.';}
+    else if(pendentes.length){
+      const abertos=s&&Array.isArray(s.pedidosAbertos)?s.pedidosAbertos:[];
+      const unico=abertos.length===1?abertos[0]:null;
+      const datasValidas=unico&&/^\d{4}-\d{2}-\d{2}$/.test(unico.data)&&
+        pendentes.every(nf=>/^\d{4}-\d{2}-\d{2}$/.test(ceTxt_(nf.data))&&
+          ceTxt_(nf.data)>=unico.data);
+      if(unico&&datasValidas&&Number.isFinite(unico.qtd)&&
+        quantidadeNf<=unico.qtd&&s&&quantidadeNf<=s.fabrica){
+        situacao='COBERTO_PROVISORIO';
+        fabrica=ceQtd_(s.fabrica-quantidadeNf);transporte=ceQtd_(s.transporte+quantidadeNf);
+        motivo='Projecao provisoria de '+quantidadeNf+' '+item.unidade+' em transporte ('+
+          pendentes.length+' NF/itens, pedido unico '+unico.id+'). Sem registrar FAT/REC; confirmar no recebimento.';
+      }else{
+        situacao='NF_PENDENTE_CONCILIACAO';
+        fabrica=null;transporte=null;
+        motivo='NF sem vinculo ('+quantidadeNf+' '+item.unidade+', '+pendentes.length+
+          ' item(ns)); pedidos em aberto: '+abertos.length+
+          '. Vinculo/saldo/data insuficiente ou ambiguo. Nao publicar valores presumidos.';
+      }
+    }else if(!s){situacao='SEM_COBERTURA';motivo='Nenhum pedido homologado para este SKU; NAO assumir saldo zero.';}
     return {sku:item.sku,codigo:item.codigo,unidade:item.unidade,
-      linha:dest.length===1?dest[0].linha:null,
-      fabrica:s?s.fabrica:null,transporte:s?s.transporte:null,
-      situacao,motivo};
+      linha:dest.length===1?dest[0].linha:null,fabrica,transporte,
+      situacao,motivo,nfSemVinculo:quantidadeNf};
   });
   const contagem={};linhas.forEach(l=>{contagem[l.situacao]=(contagem[l.situacao]||0)+1;});
-  return {total:linhas.length,contagem,prontos:contagem.COBERTO||0,
-    fabricaCoberta:ceQtd_(linhas.filter(l=>l.situacao==='COBERTO').reduce((a,l)=>a+l.fabrica,0)),
-    transporteCoberto:ceQtd_(linhas.filter(l=>l.situacao==='COBERTO').reduce((a,l)=>a+l.transporte,0)),
-    linhas,avisos:issues};
+  const cobertas=linhas.filter(l=>['COBERTO','COBERTO_PROVISORIO'].includes(l.situacao));
+  const pendencias=linhas.filter(l=>l.situacao==='NF_PENDENTE_CONCILIACAO');
+  const chavesCatalogo=new Set(cad.map(l=>l.key));
+  for(const [k,nfs] of nfsSemVinculo)if(!chavesCatalogo.has(k))
+    issues.push('NF_SEM_SKU_CADASTRADO: '+k+' ('+nfs.length+' item(ns))');
+  return {total:linhas.length,contagem,prontos:cobertas.length,provisorios:contagem.COBERTO_PROVISORIO||0,
+    fabricaCoberta:ceQtd_(cobertas.reduce((a,l)=>a+l.fabrica,0)),
+    transporteCoberto:ceQtd_(cobertas.reduce((a,l)=>a+l.transporte,0)),
+    linhas,pendencias,avisos:issues};
 }
 function cePublicacaoPreviaFornecedor_(fonte,ssOrigem,saldos,transitos) {
   const cnpj=ceCnpj_(fonte.cnpj),ss=SpreadsheetApp.openById(ceId_(fonte.montagem));
@@ -348,10 +383,14 @@ function ceSaldosLabPlano_(c,alvo) {
   const origem=cePreviaSaldos_(c),transitos=ceTransitoNfs_(c);
   const plano=cePublicacaoAnalisarCatalogo_({cnpj,cadastro:tabela,montagem:destino,linhaInicial:ini,
     saldos:origem.saldos,transitos});
-  ceAssert_(plano.total>0&&plano.prontos>0,'Nenhum SKU com cobertura confiavel; nenhuma escrita.');
-  const pendentes=plano.linhas.filter(l=>!['COBERTO','SEM_COBERTURA'].includes(l.situacao));
-  ceAssert_(pendentes.length===0,'Existem '+pendentes.length+' divergencias de cadastro/codigo/UM/NF; nenhuma escrita.');
-  ceAssert_(plano.linhas.filter(l=>l.situacao==='COBERTO').every(l=>
+  ceAssert_(plano.total>0&&(plano.prontos>0||plano.pendencias.length>0),
+    'Nenhum SKU com cobertura confiavel ou NF pendente; nenhuma escrita.');
+  // Inconsistencias estruturais continuam bloqueando toda a sincronizacao.
+  // Somente NF sem vinculo fica isolada no SKU para nao paralisar os demais.
+  const pendentes=plano.linhas.filter(l=>!['COBERTO','COBERTO_PROVISORIO',
+    'SEM_COBERTURA','NF_PENDENTE_CONCILIACAO'].includes(l.situacao));
+  ceAssert_(pendentes.length===0,'Existem '+pendentes.length+' divergencias de cadastro/codigo/UM; nenhuma escrita.');
+  ceAssert_(plano.linhas.filter(l=>['COBERTO','COBERTO_PROVISORIO'].includes(l.situacao)).every(l=>
     Number.isInteger(l.linha)&&l.linha>=ini&&l.linha<=fim&&Number.isFinite(l.fabrica)&&
     Number.isFinite(l.transporte)&&l.fabrica>=0&&l.transporte>=0),
     'Plano contem linha/quantidade invalida.');
@@ -377,7 +416,7 @@ function ceSaldosLabAlteracoes_(ctx) {
   const cobertos=new Map(),itensPorLinha=new Map();
   plano.linhas.forEach(l=>{
     if(l.linha!==null){ceAssert_(!itensPorLinha.has(l.linha),'Dois SKUs compartilham a mesma linha.');itensPorLinha.set(l.linha,l);}
-    if(l.situacao==='COBERTO')cobertos.set(l.linha,l);
+    if(['COBERTO','COBERTO_PROVISORIO'].includes(l.situacao))cobertos.set(l.linha,l);
   });
   const alteracoes=[];
   for(let j=0;j<values.length;j++) {
@@ -413,15 +452,18 @@ function ceSaldosLabAlteracoes_(ctx) {
     }
     if(mudou)alteracoes.push({linha,antes:atual,notasAntes:oldNote,depois:novo,notasDepois:nNotas});
   }
-  return {alteracoes,gerenciados:cobertos.size,semCobertura:plano.total-cobertos.size};
+  return {alteracoes,gerenciados:cobertos.size,semCobertura:plano.contagem.SEM_COBERTURA||0,
+    pendentesConciliacao:plano.pendencias.length};
 }
 function ceSaldosLabAtualizarIndicadores_(ctx,origem) {
   const {ss,resumo,plano,linhaCfg}=ctx,conf=ss.getSheetByName('Configurações');
-  const data=ceAgora_(),cobertos=plano.prontos,aberto=plano.total-cobertos;
+  const data=ceAgora_(),cobertos=plano.prontos,aberto=plano.total-cobertos,
+    pendencias=plano.pendencias.length;
   const entradas=[
     ['Publicação de saldos','DESATIVADA','Publicação comercial desativada; somente a rotina LAB está ativa'],
     ['Última atualização saldos',data,'Sincronização automática/manual do laboratório; origem '+origem],
-    ['Cobertura de saldos',cobertos+'/'+plano.total+' SKUs (TESTE)',aberto+' sem cobertura; nao interpretar como zero']
+    ['Cobertura de saldos',cobertos+'/'+plano.total+' SKUs (TESTE)',
+      aberto+' sem cobertura/conciliacao; '+pendencias+' SKU(s) com NF pendente']
   ];
   entradas.forEach(([rotulo,valor,obs])=>{
     const linha=linhaCfg(rotulo);
@@ -432,9 +474,10 @@ function ceSaldosLabAtualizarIndicadores_(ctx,origem) {
   resumo.getRange(21,2,5,2).setValues([
     ['DESATIVADA (EXTERNA)','Sincronização de saldos apenas em TESTE; nenhum financeiro externo'],
     [data,'Atualização no arquivo antigo de montagem EuroRoma via '+origem],
-    [cobertos+'/'+plano.total+' SKUs',aberto+' não possuem cobertura; sem preenchimento presumido'],
-    [plano.fabricaCoberta+' UN (TESTE)','Total somente dos SKUs cobertos, respeitando unidade UN'],
-    [plano.transporteCoberto+' UN (TESTE)','Trânsito calculado por FAT−REC, sem dupla contagem']
+    [cobertos+'/'+plano.total+' SKUs',aberto+' nao estao cobertos; '+pendencias+' com NF pendente'],
+    [plano.fabricaCoberta+' UN (TESTE)','Somente SKUs cobertos, inclusive conciliacao provisoria'],
+    [plano.transporteCoberto+' UN (TESTE)',
+      'Somente SKUs cobertos; NF nao conciliadas ficam em NF - Em Trânsito, fora deste total']
   ]);
 }
 function ceSaldosLabExecutar_(c,origem) {
@@ -464,6 +507,9 @@ function ceSaldosLabExecutar_(c,origem) {
       ceSaldosLabDiferenca_(t.antes[0],t.depois[0])||
       ceSaldosLabDiferenca_(t.antes[1],t.depois[1])).length,
     fabricaTotal:ctx.plano.fabricaCoberta,transporteTotal:ctx.plano.transporteCoberto,
+    conciliacoesProvisorias:ctx.plano.provisorios,pendenciasConciliacao:ctx.plano.pendencias.length,
+    pendencias:ctx.plano.pendencias.slice(0,10).map(l=>({sku:l.sku,codigo:l.codigo,unidade:l.unidade,
+      transitoSemVinculo:l.nfSemVinculo,motivo:l.motivo})),
     publicacaoComercial:false,envioFinanceiroExterno:false};
 }
 function ceSaldosLabTentar_(c,origem) {
@@ -487,12 +533,15 @@ function cePainelPreviaSincronizacaoSaldosTeste() {
     return {etapa:'ETAPA_1_2_SALDOS_TESTE',modo:'PREVIA_SEM_GRAVACAO',
       ambiente:'TESTE',destino:ctx.alvo.montagem,fornecedor:ctx.alvo.fornecedor,
       cobertura:ctx.plano.prontos,totalSkus:ctx.plano.total,
-      semCobertura:tarefas.semCobertura,linhasComMudanca:tarefas.alteracoes.length,
+     semCobertura:tarefas.semCobertura,pendenciasConciliacao:tarefas.pendentesConciliacao,
+     conciliacoesProvisorias:ctx.plano.provisorios,linhasComMudanca:tarefas.alteracoes.length,
       linhasComQuantidadeAlterada:tarefas.alteracoes.filter(t=>
         ceSaldosLabDiferenca_(t.antes[0],t.depois[0])||
         ceSaldosLabDiferenca_(t.antes[1],t.depois[1])).length,
       totais:{fabrica:ctx.plano.fabricaCoberta,transporte:ctx.plano.transporteCoberto},
-      exemplos:ctx.plano.linhas.filter(l=>l.situacao==='COBERTO').slice(0,10),
+     exemplos:ctx.plano.linhas.filter(l=>['COBERTO','COBERTO_PROVISORIO'].includes(l.situacao)).slice(0,10),
+     pendencias:ctx.plano.pendencias.slice(0,10).map(l=>({sku:l.sku,codigo:l.codigo,
+       unidade:l.unidade,transitoSemVinculo:l.nfSemVinculo,motivo:l.motivo})),
       usoComercial:false,envioFinanceiroExterno:false,alteracoes:0};
   });
 }
