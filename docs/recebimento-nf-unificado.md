@@ -11,7 +11,7 @@ A atualização do módulo 04 (PR #2) preserva o trânsito automático a partir 
 ## Mudanças desta revisão
 
 - **03_Notas_Recebimentos.gs:** preflight antes de qualquer escrita em `ceAplicarFluxoNf_`: verifica modo, existência do plano de recebimento e eventual reutilização conflitante da referência. Mantém as funções FAT/REC e os protocolos anteriores intactos.
-- **05_Painel_Central.gs:** o atalho **Simulações > Receber NF importada / complementar** agora aceita uma NF simulada importada ainda sem FAT, com um único item e um único pedido compatível, e usa `FLUXO_NF` com `RECEBIDO_JUNTO`. O operador informa quantidade física recebida, referência, documento e conferência fiscal. Uma confirmação registra internamente FAT total vinculado + REC apenas das unidades recebidas.
+- **05_Painel_Central.gs:** o gerador legado de NF fictícia sem XML agora também atualiza imediatamente `NF - Em Trânsito` e deixa de orientar FAT manual; o atalho **Simulações > Receber NF importada / complementar** agora aceita uma NF simulada importada ainda sem FAT, com um único item e um único pedido compatível, e usa `FLUXO_NF` com `RECEBIDO_JUNTO`. O operador informa quantidade física recebida, referência, documento e conferência fiscal. Uma confirmação registra internamente FAT total vinculado + REC apenas das unidades recebidas.
 - Se a NF já tiver FAT confirmado, o atalho continua executando apenas `RECEBIMENTO`/REC, sem recriar FAT.
 - Pedidos sugeridos são obtidos pelo motor existente `ceSugerirVinculosNf_` (desconta reservas de outros FAT). Sem capacidade compatível, não aparece o botão de confirmação.
 - Vários itens, divisão entre pedidos e outras situações complexas permanecem na aba **Notas e recebimentos**, que já suporta múltiplos vínculos.
@@ -36,7 +36,7 @@ Para simular dois pedidos possíveis, produto divergente ou NF com vários itens
 
 ## Testes locais
 
-Execute `node testes/recebimento-unificado.cjs` na raiz do repositório. Foram aprovadas 16 verificações locais cobrindo montagem da prévia, atalho sem FAT, recebimento parcial, caminho de REC já vinculado, bloqueios de vínculo, proteção contra segundo FAT, consistência do resultado e persistência visual do JSON. Esses testes em `vm` usam mocks e não substituem execução real no Apps Script.
+Execute `node testes/recebimento-unificado.cjs` na raiz do repositório. Foram aprovadas 18 verificações locais cobrindo montagem da prévia, atalho sem FAT, recebimento parcial, caminho de REC já vinculado, bloqueios de vínculo, proteção contra segundo FAT, consistência do resultado e persistência visual do JSON. Esses testes em `vm` usam mocks e não substituem execução real no Apps Script.
 
 ## Implantação
 
