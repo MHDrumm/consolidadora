@@ -1,0 +1,168 @@
+/**
+ * FASE 13.7 — AUDITORIA MULTIFORNECEDOR, 100% LEITURA
+ * Instale como arquivo .gs separado no Apps Script vinculado a CADA planilha
+ * de pedidos (EuroRoma e Círculo). Execute apenas:
+ *   diagnosticarMultifornecedorF13_7()
+ * Não altera células, não cria pedidos, PDFs, gatilhos ou movimentações.
+ * Os dois fornecedores são identificados a partir de Configurações!A:B.
+ * Se a Consolidadora V2 for substituída, revise somente F137_CENTRAL_ID.
+ */
+var F137_CENTRAL_ID = '1-9pBa3H7_83azxxPqPssnzkfn3JY-GXLDCtrwME75iU'; // LAB — apenas leitura
+
+function diagnosticarMultifornecedorF13_7() {
+  var erros = [], pendencias = [], observacoes = [];
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  if (!ss) throw new Error('Abra o Apps Script pelo menu Extensões da planilha de pedidos.');
+
+  function exigir(condicao, mensagem) { if (!condicao) erros.push(mensagem); }
+  function avisar(condicao, mensagem) { if (!condicao) pendencias.push(mensagem); }
+  function texto(v) { return String(v === null || v === undefined ? '' : v).trim(); }
+  function rotulo(v) {
+    return texto(v).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+  }
+  function idPlanilha(v) {
+    var a = texto(v), match = a.match(/\/spreadsheets\/d\/([\w-]+)/);
+    return match ? match[1] : a;
+  }
+  function cnpj(v) { var digitos = texto(v).replace(/\D/g, ''); return digitos ? digitos.padStart(14, '0') : ''; }
+  function aba(arquivo, nome) {
+    var sh = arquivo.getSheetByName(nome);
+    if (!sh) throw new Error('Aba não encontrada: ' + nome + ' em ' + arquivo.getName());
+    return sh;
+  }
+  function limite(v, descricao) {
+    var n = Number(v);
+    if (!Number.isInteger(n) || n < 1) throw new Error('Configuração inválida: ' + descricao);
+    return n;
+  }
+
+  var cfgAba = aba(ss, 'Configurações');
+  var cfgDados = cfgAba.getRange(1, 1, Math.max(15, Math.min(cfgAba.getLastRow(), 80)), 2).getDisplayValues();
+  var cfg = {};
+  cfgDados.forEach(function(r) { if (texto(r[0])) cfg[rotulo(r[0])] = texto(r[1]); });
+  function ler(nome) { return cfg[rotulo(nome)] || ''; }
+  var fornecedor = ler('ID fornecedor');
+  var prefixo = ler('Prefixo pedido');
+  var montagemId = idPlanilha(ler('ID planilha montagem'));
+  var historicoId = idPlanilha(ler('ID histórico pedidos'));
+  var cnpjCfg = cnpj(ler('CNPJ fornecedor'));
+  var primeira = limite(ler('Primeira linha de itens'), 'Primeira linha de itens');
+  var ultima = limite(ler('Última linha de itens'), 'Última linha de itens');
+  var colunaQtd = limite(ler('Coluna quantidade'), 'Coluna quantidade');
+  exigir(!!fornecedor && !!prefixo && !!historicoId && !!cnpjCfg, 'IDENTIFICACAO_FORNECEDOR_INCOMPLETA');
+  exigir(montagemId === ss.getId(), 'ID_MONTAGEM_DIVERGE_DA_PLANILHA_ABERTA');
+  exigir(montagemId !== historicoId, 'MONTAGEM_E_HISTORICO_COM_MESMO_ID');
+  exigir(primeira === 11 && ultima >= primeira, 'LIMITES_DE_LINHAS_INCOMPATIVEIS');
+  exigir(colunaQtd === 9, 'COLUNA_QUANTIDADE_NAO_E_I');
+  exigir(/^[A-Z]{2,6}$/.test(prefixo), 'PREFIXO_INCOMPATIVEL');
+
+  var pedido = aba(ss, 'Pedido');
+  var pdf = aba(ss, 'Pedido PDF');
+  var cadastro = aba(ss, 'Cadastro');
+  var cab = pedido.getRange('A10:R10').getDisplayValues()[0];
+  var esperado = {0:'COD FORN', 5:'SALDO FÁBRICA', 6:'EM TRANSPORTE', 8:'QTD PEDIR', 9:'UNIDADE', 15:'COD INTERNO', 16:'SKU'};
+  Object.keys(esperado).forEach(function(x) {
+    if (rotulo(cab[+x]) !== rotulo(esperado[x])) erros.push('CABECALHO_PEDIDO_DIVERGENTE_' + (+x + 1));
+  });
+  var codigoFormula = pedido.getRange('B5').getFormula();
+  exigir(!!codigoFormula, 'FORMULA_NUMERO_PEDIDO_B5_AUSENTE');
+  if (codigoFormula) exigir(codigoFormula.indexOf('"' + prefixo + '-"') >= 0, 'PREFIXO_NAO_CONFERE_COM_FORMULA_B5');
+  avisar(!!pdf.getRange('A1').getFormula(), 'PDF_A1_SEM_FORMULA_DE_CABECALHO');
+  avisar(!!pdf.getRange('A11').getFormula(), 'PDF_A11_SEM_FORMULA_DE_ITENS');
+  exigir(ultima <= pedido.getMaxRows(), 'ULTIMA_LINHA_EXCEDE_GRID_PEDIDO');
+  avisar(ultima <= pdf.getMaxRows(), 'PDF_PODE_NAO_COMPORTAR_TODOS_OS_ITENS');
+
+  var hist = SpreadsheetApp.openById(historicoId);
+  var indice = aba(hist, 'Índice');
+  var controle = aba(hist, 'Controle - Numeração');
+  exigir(indice.getRange('A3').getDisplayValue() === 'Nº PEDIDO', 'INDICE_A3_INVALIDO');
+  var cc = controle.getRange('A1:L1').getDisplayValues()[0];
+  exigir(cc[0] === 'Número Pedido' && cc[4] === 'Status' && cc[5] === 'ID Planilha Montagem', 'CONTROLE_NUMERACAO_INVALIDO');
+  var registros = controle.getLastRow() > 1 ? controle.getRange(2, 1, controle.getLastRow() - 1, 12).getDisplayValues() : [];
+  var reservas = registros.filter(function(r) { return r[4] === 'RESERVADO' && idPlanilha(r[5]) === montagemId; });
+  if (reservas.length > 1) erros.push('MAIS_DE_UMA_RESERVA_ATIVA:' + reservas.length);
+
+  var cadCab = cadastro.getRange('A1:M1').getDisplayValues()[0];
+  exigir(rotulo(cadCab[0]) === 'SKU' && rotulo(cadCab[2]) === 'CODFORNECEDOR' && rotulo(cadCab[8]) === 'UNIDADE' && rotulo(cadCab[12]) === 'ATIVO', 'CABECALHOS_CADASTRO_INVALIDOS');
+  var cad = cadastro.getLastRow() > 1 ? cadastro.getRange(2, 1, cadastro.getLastRow() - 1, 13).getDisplayValues() : [];
+  var total = 0, ativos = 0, semCodigoInterno = 0, inativosSemCodigo = 0, ativosSemCodigo = 0, ativosSemUnidade = 0;
+  var chaves = Object.create(null), duplicacoes = [], cadastroPorSku = Object.create(null);
+  cad.forEach(function(r, i) {
+    if (!texto(r[0])) return;
+    total++;
+    cadastroPorSku[texto(r[0])] = r;
+    var ativo = rotulo(r[12]) === 'SIM';
+    if (!texto(r[1])) semCodigoInterno++;
+    if (!ativo) { if (!texto(r[2])) inativosSemCodigo++; return; }
+    ativos++;
+    if (!texto(r[2])) { ativosSemCodigo++; return; }
+    if (!texto(r[8])) { ativosSemUnidade++; return; }
+    var chave = rotulo(r[2]) + '|' + rotulo(r[8]);
+    if (chaves[chave]) duplicacoes.push({primeira:chaves[chave], outra:i+2, chave:chave});
+    else chaves[chave] = i+2;
+  });
+  exigir(!ativosSemCodigo, 'PRODUTOS_ATIVOS_SEM_COD_FORNECEDOR:' + ativosSemCodigo);
+  exigir(!ativosSemUnidade, 'PRODUTOS_ATIVOS_SEM_UNIDADE:' + ativosSemUnidade);
+  exigir(!duplicacoes.length, 'COD_FORNECEDOR_E_UNIDADE_DUPLICADOS:' + duplicacoes.length);
+  if (semCodigoInterno) observacoes.push('Cód interno ausente em '+semCodigoInterno+' SKU(s); o script antigo da EuroRoma bloqueia o salvamento desses itens.');
+  if (inativosSemCodigo) observacoes.push(inativosSemCodigo+' SKU(s) inativos sem código do fornecedor (não devem ser encomendados).');
+
+  var qtd = pedido.getRange(primeira, colunaQtd, ultima - primeira + 1, 1).getValues();
+  var itensPedindo = 0, qtyInvalida = 0, itensSemCodigoInterno = 0, itensInvalidos = [];
+  var montagemLinhas = pedido.getRange(primeira, 1, ultima - primeira + 1, 17).getDisplayValues();
+  qtd.forEach(function(row, i) {
+    var v = row[0]; if (v === '' || v == null) return;
+    if (typeof v !== 'number' || !isFinite(v) || v < 0) { qtyInvalida++; return; }
+    if (v <= 0) return;
+    itensPedindo++;
+    var item = montagemLinhas[i], sku = texto(item[16]), doCadastro = cadastroPorSku[sku];
+    if (!texto(item[15])) itensSemCodigoInterno++;
+    if (!sku || !doCadastro) itensInvalidos.push('LINHA_' + (primeira+i) + '_SKU_NAO_CADASTRADO');
+    else if (rotulo(doCadastro[12]) !== 'SIM') itensInvalidos.push('LINHA_' + (primeira+i) + '_SKU_INATIVO');
+    else if (!texto(item[0]) || rotulo(item[0]) !== rotulo(doCadastro[2])) itensInvalidos.push('LINHA_' + (primeira+i) + '_COD_FORNECEDOR_DIVERGENTE');
+    else if (!texto(item[9]) || rotulo(item[9]) !== rotulo(doCadastro[8])) itensInvalidos.push('LINHA_' + (primeira+i) + '_UNIDADE_DIVERGENTE');
+  });
+  exigir(!qtyInvalida, 'QUANTIDADES_INVALIDAS_NA_MONTAGEM:' + qtyInvalida);
+  if (itensInvalidos.length) erros.push('ITENS_PEDIDOS_INCOMPATIVEIS_COM_CADASTRO:' + itensInvalidos.slice(0,10).join(','));
+  if (itensSemCodigoInterno) observacoes.push('Pedido em montagem contém '+itensSemCodigoInterno+' item(ns) sem cód interno; script F13.4 original bloquearia o salvamento.');
+  var trig = ScriptApp.getProjectTriggers().map(function(t) {
+    return {funcao:t.getHandlerFunction(), evento:String(t.getEventType())};
+  });
+  var tReservas = trig.filter(function(t) { return t.funcao === 'f132AoEditarPedido'; }).length;
+  avisar(tReservas === 1, 'GATILHO_RESERVA_F132_ESPERADO_1_ENCONTRADO_' + tReservas);
+  avisar(typeof gerarPDF === 'function' && typeof salvarPedido === 'function', 'MOTOR_PDF_OU_HISTORICO_NAO_INSTALADO');
+  avisar(typeof validarNumeroAntesDoPDFF13_2 === 'function', 'VALIDADOR_F132_NAO_INSTALADO');
+  if (typeof CONFIG !== 'undefined' && CONFIG.SALDOS_LIBERADOS === true) erros.push('SALDOS_LIBERADOS_TRUE_NO_TESTE');
+  if (typeof RETORNO_SALDOS_MENU_F11 !== 'undefined' && RETORNO_SALDOS_MENU_F11.PERMITIR_PUBLICACAO === true) erros.push('F11_PUBLICACAO_TRUE_NO_TESTE');
+
+  var central = SpreadsheetApp.openById(F137_CENTRAL_ID);
+  var fontesAba = aba(central, 'Fontes - Pedidos');
+  var fontes = fontesAba.getLastRow() > 1 ? fontesAba.getRange(2,1,fontesAba.getLastRow()-1,10).getDisplayValues() : [];
+  var registrosFonte = fontes.filter(function(r) { return idPlanilha(r[3]) === montagemId; });
+  avisar(registrosFonte.length === 1, 'FONTE_CENTRAL_CADASTROS_ENCONTRADOS_' + registrosFonte.length);
+  if (registrosFonte.length === 1) {
+    var r = registrosFonte[0];
+    exigir(rotulo(r[0]) === rotulo(fornecedor), 'FONTE_CENTRAL_ID_FORNECEDOR_DIVERGENTE');
+    exigir(cnpj(r[2]) === cnpjCfg, 'FONTE_CENTRAL_CNPJ_DIVERGENTE');
+    exigir(idPlanilha(r[4]) === historicoId, 'FONTE_CENTRAL_HISTORICO_DIVERGENTE');
+    avisar(rotulo(r[8]) === 'SIM', 'FONTE_CENTRAL_INATIVA');
+    avisar(rotulo(r[7]) === 'SOMENTEPREPARACAO', 'MODO_FONTE_FORA_DE_SOMENTE_PREPARACAO_REVISAR');
+  }
+
+  var saida = {
+    fase:'13.7', modo:'SOMENTE_DIAGNOSTICO', status:erros.length ? 'CORRIGIR_CRITICOS' : (pendencias.length ? 'CORRIGIR_PENDENCIAS' : 'ESTRUTURA_PRONTA_PARA_TESTES'),
+    fornecedor:fornecedor, prefixo:prefixo, cnpj:cnpjCfg,
+    ids:{montagem:montagemId,historico:historicoId,consolidadoraLaboratorio:F137_CENTRAL_ID},
+    linhas:{inicio:primeira,fim:ultima,colunaQuantidade:colunaQtd},
+    catalogo:{sku:total,ativos:ativos,semCodigoInterno:semCodigoInterno,inativosSemCodigoFornecedor:inativosSemCodigo,ativosSemCodigoFornecedor:ativosSemCodigo,ativosSemUnidade:ativosSemUnidade,duplicatasCodigoUnidade:duplicacoes.slice(0,10)},
+    montagem:{itensComQuantidade:itensPedindo,quantidadesInvalidas:qtyInvalida,itensSemCodigoInterno:itensSemCodigoInterno,itensInvalidos:itensInvalidos.slice(0,10),numeroAtual:pedido.getRange('B5').getDisplayValue()},
+    historico:{reservasAtivas:reservas.map(function(r){return r[0];}),qtdAbasPedido:hist.getSheets().filter(function(sh){return /^Pedido_\d{4}-\d\d-\d\d_/.test(sh.getName());}).length},
+    central:{fontesEncontradas:registrosFonte.length,modoFonte:registrosFonte[0]?registrosFonte[0][7]:'SEM_CADASTRO'},
+    rotinas:{gerarPDF:typeof gerarPDF==='function',salvarPedido:typeof salvarPedido==='function',f132AoEditarPedido:typeof f132AoEditarPedido==='function'},
+    gatilhos:trig, errosCriticos:erros, pendencias:pendencias, observacoes:observacoes,
+    celulasAlteradas:0, pedidosCriados:0, pdfsCriados:0, gatilhosCriados:0, homologacaoAlterada:false,
+    financeiroAlterado:false, saldosAlterados:false
+  };
+  Logger.log(JSON.stringify(saida, null, 2));
+  return saida;
+}
