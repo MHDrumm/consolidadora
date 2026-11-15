@@ -14,6 +14,34 @@ function ceChaveNf_(v) {
   let soma=0,peso=2;for(let i=42;i>=0;i--){soma+=Number(v[i])*peso;peso=peso===9?2:peso+1;}
   const r=soma%11,dig=r<2?0:11-r;ceAssert_(Number(v[43])===dig,'Dígito verificador da chave NF inválido.');return v;
 }
+/** XML DE SIMULACAO: formato interno CEV3, nunca documento fiscal.
+ * Apenas em TESTE e somente quando a raiz traz as marcacoes explicitas.
+ * A ausencia de protocolo NAO e aceita para XMLs normais.
+ */
+function ceXmlSimulacao_(root,inf,ide,emit,prot,chave,cnpj,numero,serie,data) {
+  if(root.getName()!=='CEV3Simulacao')return false;
+  ceAssert_(CE_CONFIG.AMBIENTE==='TESTE','XML de simulacao so pode ser importado em TESTE.');
+  const atributo=n=>{const a=root.getAttribute(n);return a?ceTxt_(a.getValue()):'';};
+  ceAssert_(atributo('versao')==='1'&&atributo('ambiente')==='TESTE'&&
+    atributo('autorizacaoSEFAZ')==='NAO_EXISTE','Marcadores de simulacao CEV3 invalidos.');
+  const filhos=root.getChildren(),nfe=filhos.length===1&&filhos[0];
+  ceAssert_(nfe&&nfe.getName()==='NFe'&&nfe.getChildren().length===1&&
+    nfe.getChildren()[0].getName()==='infNFe','XML de simulacao com estrutura inesperada.');
+  ceAssert_(!prot&&!ceXmlDesc_(root,'protNFe')&&!ceXmlDesc_(root,'Signature'),
+    'XML de simulacao nao pode conter protocolo ou assinatura SEFAZ.');
+  ceAssert_(ceXmlTexto_(ide,'tpAmb')==='2'&&ceXmlTexto_(ide,'tpEmis')==='1'&&serie==='999'&&
+    /^99\d{7}$/.test(numero),'XML de simulacao exige ambiente 2, serie 999 e numero ficticio.');
+  ceAssert_(ceXmlTexto_(ide,'natOp')==='SIMULACAO INTERNA SEM VALIDADE FISCAL'&&
+    ceXmlTexto_(emit,'xNome').includes('SIMULACAO CEV3 SEM AUTORIZACAO SEFAZ')&&
+    ceXmlTexto_(ceXmlFilho_(inf,'infAdic'),'infCpl').includes('SIMULACAO_CEV3'),
+    'XML nao declara claramente a ausencia de validade fiscal.');
+  const uf=ceXmlTexto_(ide,'cUF');
+  ceAssert_(/^\d{2}$/.test(uf)&&/^\d{4}-\d{2}-\d{2}/.test(data),
+    'UF ou data de simulacao invalida.');
+  const base=uf+data.slice(2,4)+data.slice(5,7)+cnpj+'55'+'999'+numero+'1'+numero.slice(-8);
+  ceAssert_(base.length===43&&chave.slice(0,43)===base,'Chave ficticia nao corresponde ao modelo CEV3.');
+  return true;
+}
 function ceLerXml_(texto,arquivo) {
   ceAssert_(texto.length<12000000,'XML excede 12 MB de texto.');
   const root=XmlService.parse(texto).getRootElement(),inf=ceXmlDesc_(root,'infNFe');ceAssert_(inf,'infNFe ausente.');
@@ -22,8 +50,10 @@ function ceLerXml_(texto,arquivo) {
   ceAssert_(ceXmlTexto_(ide,'mod')==='55'&&chave.slice(20,22)==='55','Somente NF-e modelo 55.');
   const cnpj=ceCnpj_(ceXmlTexto_(emit,'CNPJ')),numero=ceXmlTexto_(ide,'nNF'),serie=ceXmlTexto_(ide,'serie');
   ceAssert_(chave.slice(6,20)===cnpj&&/^\d{1,9}$/.test(numero)&&Number(chave.slice(25,34))===Number(numero)&&Number(chave.slice(22,25))===Number(serie),'CNPJ, número ou série não correspondem à chave.');
-  ceAssert_(['100','150'].includes(ceXmlTexto_(prot,'cStat'))&&ceXmlTexto_(prot,'chNFe')===chave&&ceXmlTexto_(prot,'nProt'),'Protocolo de autorização ausente ou divergente.');
   const data=ceXmlTexto_(ide,'dhEmi')||ceXmlTexto_(ide,'dEmi');ceData_(data.slice(0,10));
+  const simulado=ceXmlSimulacao_(root,inf,ide,emit,prot,chave,cnpj,numero,serie,data);
+  if(!simulado)ceAssert_(['100','150'].includes(ceXmlTexto_(prot,'cStat'))&&
+    ceXmlTexto_(prot,'chNFe')===chave&&ceXmlTexto_(prot,'nProt'),'Protocolo de autorização ausente ou divergente.');
   const total=ceXmlFilho_(ceXmlFilho_(inf,'total'),'ICMSTot');ceAssert_(total,'Totais fiscais ausentes.');
   const valor=ceCentavosXml_(ceXmlTexto_(total,'vNF')),produtos=ceCentavosXml_(ceXmlTexto_(total,'vProd'));
   const fat=ceXmlFilho_(ceXmlFilho_(inf,'cobr'),'fat'),vl=ceXmlTexto_(fat,'vLiq'),liq=vl?ceCentavosXml_(vl):null;
@@ -38,15 +68,22 @@ function ceLerXml_(texto,arquivo) {
     const p=ceXmlFilho_(det,'prod'),codigo=ceXmlTexto_(p,'cProd'),unidade=ceNorm_(ceXmlTexto_(p,'uCom'));
     ceAssert_(codigo&&unidade,'Código/unidade ausente no XML.');
     return {id:chave+'|'+n,chave,nItem:n,numero,data,cnpj,codigo,produto:ceXmlTexto_(p,'xProd'),
-      qtd:ceNumeroXml_(ceXmlTexto_(p,'qCom')),unidade,preco:cePrecoXml_(ceXmlTexto_(p,'vUnCom')),valor:ceCentavosXml_(ceXmlTexto_(p,'vProd'))/100,arquivo,status:'IMPORTADO TESTE · CEV3'};
+      qtd:ceNumeroXml_(ceXmlTexto_(p,'qCom')),unidade,preco:cePrecoXml_(ceXmlTexto_(p,'vUnCom')),valor:ceCentavosXml_(ceXmlTexto_(p,'vProd'))/100,arquivo,
+      status:simulado?'SIMULAÇÃO INTERNA · SEM VALIDADE FISCAL · CEV3':'IMPORTADO TESTE · CEV3'};
   }).sort((a,b)=>a.nItem-b.nItem);
   ceAssert_(itens.length>0&&itens.length<=CE_CONFIG.MAX_ITENS_OPERACAO,'Quantidade de itens XML fora do limite.');
   ceAssert_(itens.reduce((s,i)=>s+Math.round(i.valor*100),0)===produtos,'Soma dos produtos difere do total vProd.');
+  if(simulado){
+    ceAssert_(valor===produtos&&liq===valor&&soma===liq,'Totais/duplicatas da simulacao divergentes.');
+    itens.forEach(i=>ceAssert_(Math.round(i.qtd*i.preco*100)===Math.round(i.valor*100),
+      'Quantidade x preco divergente na simulacao: '+i.id));
+  }
   const hash=ceHash_([chave,numero,cnpj,valor,produtos,liq,parcelas.map(p=>[p.id,p.data,p.centavos])]);
   const nf={chave,numero,cnpj,razao:ceXmlTexto_(emit,'xNome'),data,total:valor/100,produtos:produtos/100,
-    liquido:liq===null?'':liq/100,totalDuplicatas:soma/100,numeroParcelas:parcelas.length,cobranca,arquivo,protocolo:ceXmlTexto_(prot,'nProt'),
-    tipo:'XML AUTORIZADO · USO DE TESTE CEV3',resumo:parcelas.map(p=>p.id+' '+p.data+' R$ '+(p.centavos/100).toFixed(2)).join(' | '),hash};
-  return {nf,itens,parcelas,docHash:ceHash_([hash,itens.map(ceFiscalItem_)])};
+    liquido:liq===null?'':liq/100,totalDuplicatas:soma/100,numeroParcelas:parcelas.length,cobranca,arquivo,
+    protocolo:simulado?'SEM AUTORIZACAO SEFAZ - SIMULACAO':ceXmlTexto_(prot,'nProt'),
+    tipo:simulado?'SIMULACAO INTERNA · NAO E NOTA FISCAL':'XML AUTORIZADO · USO DE TESTE CEV3',resumo:parcelas.map(p=>p.id+' '+p.data+' R$ '+(p.centavos/100).toFixed(2)).join(' | '),hash};
+  return {nf,itens,parcelas,docHash:ceHash_([hash,itens.map(ceFiscalItem_)]),simulado};
 }
 function ceFiscalItem_(i) {return ['id','chave','nItem','numero','data','cnpj','codigo','produto','qtd','unidade','preco','valor'].map(k=>i[k]);}
 function ceImportarXmls_(c,gravar) {
@@ -58,7 +95,13 @@ function ceImportarXmls_(c,gravar) {
   // Todas as divergências conhecidas são detectadas antes da primeira escrita.
   for(const d of docs.values()) {
     const old=c.nfs.idx.get(d.nf.chave),meta=old&&ceMeta_(old.status).registro;
-    if(meta)ceAssert_(meta.tipo==='NF'&&meta.ambiente===CE_CONFIG.AMBIENTE&&meta.xml.hash===d.docHash,'XML alterado depois de importado.');
+    if(meta){
+      ceAssert_(meta.tipo==='NF'&&meta.ambiente===CE_CONFIG.AMBIENTE&&meta.xml.hash===d.docHash,
+        'XML alterado depois de importado.');
+      ceAssert_(d.simulado?(meta.simulado===true&&meta.xml.origem==='SIMULACAO_XML_CEV3'):
+        (meta.simulado!==true&&meta.xml.origem!=='SIMULACAO_XML_CEV3'),
+        'Origem simulada/autorizada da NF mudou entre importacoes.');
+    }
     if(old)['numero','cnpj','data','total','produtos','liquido','totalDuplicatas','numeroParcelas','protocolo','hash'].forEach(k=>ceAssert_(ceStable_(old[k])===ceStable_(d.nf[k]),'Metadado fiscal legado diverge: '+k));
     for(const i of d.itens){const oi=c.nfItens.idx.get(i.id);if(oi)ceMesmos_(ceFiscalItem_(oi),ceFiscalItem_(i),'Item XML existente diverge: '+i.id);}
     const existentes=c.nfItens.lista.filter(i=>i.chave===d.nf.chave);ceAssert_(existentes.every(i=>d.itens.some(n=>n.id===i.id)),'NF possui itens extras na planilha.');
@@ -71,11 +114,17 @@ function ceImportarXmls_(c,gravar) {
     itensNovos+=d.itens.filter(i=>!c.nfItens.idx.has(i.id)).length;
     if(!gravar)continue;
     let row=c.nfs.idx.get(d.nf.chave),meta=row&&ceMeta_(row.status).registro;
-    const now=ceAgora_(); if(!meta)meta={versao:3,tipo:'NF',ambiente:CE_CONFIG.AMBIENTE,xml:{hash:d.docHash,estado:'PREPARADO'},faturamento:null};
+    const now=ceAgora_(); if(!meta){
+      meta={versao:3,tipo:'NF',ambiente:CE_CONFIG.AMBIENTE,
+        xml:{hash:d.docHash,estado:'PREPARADO'},faturamento:null};
+      if(d.simulado){meta.simulado=true;meta.xml.origem='SIMULACAO_XML_CEV3';
+        meta.nota='XML FICTICIO. SEM ASSINATURA OU PROTOCOLO SEFAZ.';}
+    }
     if(!row)row=cePut_(c.nfs,Object.assign({},d.nf,{importado:now,status:ceComMeta_('',meta)}));
     else ceCell_(c.nfs,row,'status',ceComMeta_(row.status,meta));
     d.itens.forEach(i=>cePut_(c.nfItens,i,['status','arquivo']));
-    d.parcelas.forEach(p=>cePut_(c.parcelas,{id:d.nf.chave+'|'+p.id,chave:d.nf.chave,numero:d.nf.numero,cnpj:d.nf.cnpj,parcela:p.id,vencimento:p.data,valor:p.centavos/100,arquivo:d.nf.arquivo,status:'PREPARAÇÃO TESTE · CEV3',hash:d.nf.hash,importado:now},['status','arquivo','hash','importado']));
+    d.parcelas.forEach(p=>cePut_(c.parcelas,{id:d.nf.chave+'|'+p.id,chave:d.nf.chave,numero:d.nf.numero,cnpj:d.nf.cnpj,parcela:p.id,vencimento:p.data,valor:p.centavos/100,arquivo:d.nf.arquivo,status:d.simulado?'SIMULAÇÃO INTERNA · NÃO É COBRANÇA':'PREPARAÇÃO TESTE · CEV3',
+      hash:d.nf.hash,importado:now},['status','arquivo','hash','importado']));
     meta.xml.estado='CONCLUIDO';ceCell_(c.nfs,row,'status',ceComMeta_(row.status,meta));
   }
   const transito=gravar?ceAtualizarTransitoNf_(c):null;
