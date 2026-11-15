@@ -281,7 +281,7 @@ function ceHtmlPainel_() {
   function simFormNF(root,sim){
     const card=add(root,el('div',undefined,'card'));
     add(card,el('h3','Criar nota fiscal fictícia'));
-    add(card,el('p','Somente pedidos homologados com saldo na fábrica. A NF será preparada, sem FAT e sem REC.','muted'));
+    add(card,el('p','Somente pedidos homologados com saldo na fábrica. A NF será preparada sem FAT ou REC, mas entrará automaticamente na visão de trânsito. Para testar importação real prefira XML de TESTE na pasta de entrada.','muted'));
     const validos=sim.pedidos.filter(p=>p.fabrica>0);
     if(!validos.length){add(card,el('p','Nenhum pedido com saldo livre na fábrica. Crie primeiro um pedido fictício.','notice'));return;}
     const ped=select(validos.map(p=>({value:p.id,text:p.id+' · '+p.produto+' · '+p.fabrica+' '+p.unidade+' na fábrica'})));
@@ -585,7 +585,8 @@ function ceSimulacaoCriarNF(req) {
       const conferido=ceRegistroNf_(c,p.chave,false);
       ceAssert_(conferido.nf.numero===p.numero&&conferido.itens.length===1 &&
         conferido.itens[0].qtd===p.qtd&&conferido.itens[0].codigo===p.codigo,'NF simulada existente diverge do plano.');
-      return {status:'NF_FICTICIA_JA_EXISTE',numero:p.numero,chave:p.chave,pedido:p.pedido};
+      const transito=ceAtualizarTransitoNf_(c);
+      return {status:'NF_FICTICIA_JA_EXISTE',numero:p.numero,chave:p.chave,pedido:p.pedido,transito};
     }
     const parcial=c.parcelas.idx.get(p.chave+'|001');
     const now=parcial?parcial.importado:ceAgora_();
@@ -600,8 +601,9 @@ function ceSimulacaoCriarNF(req) {
       status:ceComMeta_('SIMULAÇÃO INTERNA — SEM VALIDADE FISCAL',meta),
       resumo:'001 '+p.vencimento+' R$ '+p.total.toFixed(2)+' (SIMULADO)',hash,importado:now});
     ceRegistroNf_(c,p.chave,false);
+    const transito=ceAtualizarTransitoNf_(c);
     return {status:'NF_FICTICIA_PREPARADA',numero:p.numero,chave:p.chave,item:item.id,
-      pedido:p.pedido,qtd:p.qtd,valor:p.total,recebimentosNovos:0,
-      proximaAcao:'FATURAMENTO SEM RECEBIMENTO (no painel de simulações)'};
+      pedido:p.pedido,qtd:p.qtd,valor:p.total,recebimentosNovos:0,transito,
+      proximaAcao:'AGUARDAR RECEBIMENTO FISICO OU VINCULAR E RECEBER NO PAINEL'};
   });
 }
