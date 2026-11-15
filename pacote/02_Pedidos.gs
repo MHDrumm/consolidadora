@@ -178,7 +178,15 @@ function f135SincronizacaoAgendada() {
     return Object.assign({},pedidos,{saldosTeste:saldos});
   });
 }
-function sincronizarAgoraF13_5() {return f135SincronizacaoAgendada();}
+
+
+function sincronizarAgoraF13_5() {
+  const resultado = f135SincronizacaoAgendada();
+
+  Logger.log(JSON.stringify(resultado, null, 2));
+
+  return resultado;
+}
 function sincronizarHistoricoPedidosV2() {return f135SincronizacaoAgendada();}
 function sincronizarVinculosPedidosF13() {return f135SincronizacaoAgendada();}
 function instalarSincronizacaoAutomaticaF13_5() {
