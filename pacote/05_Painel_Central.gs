@@ -84,7 +84,7 @@ function ceHtmlPainel_() {
   *{box-sizing:border-box}body{font:14px system-ui,sans-serif;margin:0;background:#f4f6f7;color:#203137}header{padding:19px 24px;background:#143e43;color:#fff;display:flex;justify-content:space-between;align-items:center}h1{font-size:21px;margin:0}header span{font-size:12px;border:1px solid #72a9a4;padding:5px 10px;border-radius:15px}.shell{display:grid;grid-template-columns:165px 1fr;min-height:690px}nav{background:white;padding:18px 10px;border-right:1px solid #dde4e5}nav button{display:block;width:100%;text-align:left;margin-bottom:7px;background:transparent;color:#24494c}nav button.active{background:#dcecea}main{padding:22px;min-width:0}button{border:0;border-radius:7px;padding:10px 14px;cursor:pointer;background:#196f69;color:white;font-weight:600}button.secondary{background:#e3e9eb;color:#25494d}button:disabled{opacity:.45;cursor:wait}h2{font-size:20px;margin:0 0 15px}h3{font-size:15px;margin:16px 0 9px}.card{background:#fff;border:1px solid #dce4e5;border-radius:10px;padding:17px;margin-bottom:15px}.notice{border-left:4px solid #cc9f49;background:#fff8e7;padding:12px 15px;margin-bottom:16px;line-height:1.5}.row{display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap}.field{display:flex;flex-direction:column;gap:6px;min-width:150px;flex:1;margin:7px 0}label,.muted{font-size:12px;color:#536a70}input,select,textarea{width:100%;border:1px solid #bdcbce;border-radius:6px;padding:9px;font:inherit;background:#fff}input[type=checkbox]{width:auto}table{border-collapse:collapse;width:100%;font-size:12px}th,td{padding:10px 8px;text-align:left;border-bottom:1px solid #e3e9eb;vertical-align:top}th{background:#eef4f3;font-weight:600}.scroll{overflow:auto}table input{min-width:95px}table select{min-width:145px}.metric{font-size:28px;display:block;color:#196f69}.grid{display:grid;grid-template-columns:repeat(5,1fr);gap:10px}pre{white-space:pre-wrap;overflow-wrap:anywhere;font:12px ui-monospace,monospace}.error{color:#a12d32;background:#ffeded}.success{background:#e4f3ed;color:#1a5644}#message{padding:0 22px 18px 187px}#message:empty{padding:0}.actions{margin-top:14px;display:flex;gap:10px;flex-wrap:wrap}a{color:#196f69}.pill{font-size:11px;background:#edf2f2;padding:4px 6px;border-radius:4px}.small{font-size:11px}details{margin:12px 0}
   </style></head><body><header><h1>Controle de estoques e recebimentos</h1><span>TESTE · V3</span></header><div class="shell"><nav id="nav"></nav><main id="main"></main></div><div id="message" role="status" aria-live="polite"></div>
   <script>
-  let data=null,page='Resumo',selection=null,preview=null,build=null,action='',busy=false;
+  let data=null,page='Resumo',selection=null,preview=null,build=null,action='',busy=false,ultimoResultadoSaldos='';
   const $=id=>document.getElementById(id),el=(tag,text,cls)=>{const x=document.createElement(tag);if(text!==undefined)x.textContent=text;if(cls)x.className=cls;return x;};
   function add(p,x){p.appendChild(x);return x;}function msg(text,error){const box=$('message');box.textContent='';add(box,el('div',text,error?'card error':'card success'));}
   function setBusy(v){busy=v;document.querySelectorAll('button,input,select,textarea').forEach(x=>x.disabled=v);if(!v&&$('confirm'))$('confirm').disabled=!preview;}
@@ -126,7 +126,7 @@ function ceHtmlPainel_() {
     if(!selection||selection.detail.tipo!=='NF')return;const d=selection.detail,c=add(root,el('div',undefined,'card'));add(c,el('h3','NF '+d.numero+' · R$ '+Number(d.total).toFixed(2)));add(c,el('p',d.cobranca,'muted'));add(c,el('p','Situação da NF: '+d.situacao,'pill'));const op=operator(c,{responsavel:'',documento:''});
     if(!d.faturamento){
       const sugestoes=new Map((d.sugestoes&&d.sugestoes.itens||[]).map(x=>[x.item,x]));
-      add(c,el('p','A NF já foi colocada em trânsito automaticamente na importação. Confirme abaixo apenas a chegada física e o vínculo ao pedido.','muted'));
+      add(c,el('p','A NF já consta em trânsito desde a importação. Ao confirmar a chegada física, o sistema vincula o pedido e registra FAT + REC internamente nesta mesma operação, sem exigir faturamento manual prévio.','muted'));
       const referencia=field(c,'Referência única do recebimento físico','');
       // Além do código/UM, a NF deve ser posterior ao pedido. O servidor já excluiu
       // quantidades FAT/reservadas e pedidos sem saldo disponível.
@@ -185,11 +185,19 @@ function ceHtmlPainel_() {
       const target=$('publicacaoPrevia');target.textContent='Validando vinculos e atualizando a montagem EuroRoma de teste...';
       setBusy(true);
       google.script.run.withSuccessHandler(r=>{
-        setBusy(false);target.textContent=JSON.stringify(r,null,2);load();
+        setBusy(false);ultimoResultadoSaldos=JSON.stringify(r,null,2);target.textContent=ultimoResultadoSaldos;load();
       }).withFailureHandler(e=>{setBusy(false);target.textContent='';fail(e);})
         .cePainelSincronizarSaldosTeste();
     });
-    add(root,el('pre')).id='publicacaoPrevia';
+    button(actions,'Copiar último JSON da sincronização',()=>{
+      if(!ultimoResultadoSaldos){msg('Nenhuma sincronização foi executada neste painel ainda.',true);return;}
+      const temp=add(document.body,el('textarea'));temp.value=ultimoResultadoSaldos;
+      temp.style.position='fixed';temp.style.left='-9999px';temp.select();
+      let ok=false;try{ok=document.execCommand('copy');}catch(e){ok=false;}finally{temp.remove();}
+      if(ok)msg('Retorno copiado para a área de transferência.');
+      else msg('Não foi possível copiar automaticamente. Selecione o texto no campo de resultado.',true);
+    },true);
+    add(root,el('pre',ultimoResultadoSaldos)).id='publicacaoPrevia';
     const area=add(root,el('div',undefined,'card'));add(area,el('p','Calculando saldos...','muted'));setBusy(true);google.script.run.withSuccessHandler(r=>{setBusy(false);area.textContent='';
     add(area,el('h3','Trânsito por NF — automático desde a importação'));
     add(area,el('p','Não depende de vínculo com pedido. O recebimento físico baixa este trânsito. Não some esta visão ao trânsito por pedido: representam a mesma mercadoria.','muted'));
@@ -288,8 +296,8 @@ function ceHtmlPainel_() {
       responsavel:op.responsavel.value,documento:op.documento.value}));
   }
   function simFormFat(root,sim){
-    const card=add(root,el('div',undefined,'card'));add(card,el('h3','Faturamento sem recebimento'));
-    add(card,el('p','Executa somente FAT. A quantidade passa de fábrica para transporte; nenhum REC é criado.','notice'));
+    const card=add(root,el('div',undefined,'card'));add(card,el('h3','Vincular NF sem recebimento (opcional)'));
+    add(card,el('p','A NF já aparece em trânsito desde a importação. Esta opção registra somente FAT para vínculo com pedido; não confirma recebimento e não cria uma segunda carga em transporte. Para receber, use a opção de recebimento abaixo.','notice'));
     const nfs=sim.nfs.filter(n=>!n.faturada&&n.itens.length===1);
     if(!nfs.length){add(card,el('p','Nenhuma NF fictícia aguardando FAT.','muted'));return;}
     const nf=select(nfs.map(n=>({value:n.chave,text:'NF '+n.numero+' · '+n.itens[0].produto+' · '+n.itens[0].qtd+' '+n.itens[0].unidade})));add(card,nf);
@@ -309,21 +317,51 @@ function ceHtmlPainel_() {
     nf.onchange=refresh;refresh();
   }
   function simFormRec(root,sim){
-    const card=add(root,el('div',undefined,'card'));add(card,el('h3','Receber parcialmente ou integralmente'));
-    add(card,el('p','Só permite recebimento de itens já faturados. A fila financeira continua em TESTE.','muted'));
-    const nfs=sim.nfs.filter(n=>n.faturada&&n.vinculos.some(l=>l.restante>0)&&n.vinculos.length===1);
-    if(!nfs.length){add(card,el('p','Nenhuma NF fictícia com um vínculo e saldo pendente. Para NFs divididas entre pedidos, use Notas e recebimentos.','muted'));return;}
-    const nf=select(nfs.map(n=>({value:n.chave,text:'NF '+n.numero+' · '+n.vinculos[0].restante+' '+(n.itens[0]?.unidade||'UN')+' pendentes'})));add(card,nf);
+    const card=add(root,el('div',undefined,'card'));
+    add(card,el('h3','Receber NF importada — parcial ou integral'));
+    add(card,el('p','NF sem FAT: o sistema confirma vínculo e recebimento em uma única operação FLUXO_NF (FAT + REC internos). NF já vinculada: registra somente REC. O trânsito nasceu na importação e não é duplicado.','muted'));
+    // Atalho para NF simulada de um único item e um único pedido. Divisões e
+    // documentos com vários itens continuam na aba Notas e recebimentos.
+    const nfs=sim.nfs.filter(n=>n.itens.length===1&&(
+      n.faturada?n.vinculos.length===1&&n.vinculos.some(l=>l.restante>0):!n.faturamentoPendente));
+    if(!nfs.length){add(card,el('p','Nenhuma NF simulada de um item com saldo a receber. Para múltiplos itens ou vínculos use Notas e recebimentos.','muted'));return;}
+    const nf=select(nfs.map(n=>({value:n.chave,text:'NF '+n.numero+' · '+n.itens[0].produto+' · '+
+      (n.faturada?n.vinculos[0].restante:n.itens[0].qtd)+' '+n.itens[0].unidade+' pendentes'})));add(card,nf);
     const area=add(card,el('div'));
-    function refresh(){area.textContent='';const n=nfs.find(x=>x.chave===nf.value),l=n.vinculos[0];
-      const qtd=field(area,'Quantidade recebida agora',String(l.restante),'number');
+    function refresh(){
+      area.textContent='';const n=nfs.find(x=>x.chave===nf.value);
+      if(n.faturada){
+        const l=n.vinculos[0],qtd=field(area,'Quantidade recebida agora',String(l.restante),'number');
+        let seq=1,refSug;do{refSug='REC-LAB-'+n.numero+'-'+String(seq++).padStart(2,'0');}
+        while((n.referencias||[]).includes(refSug));
+        const ref=field(area,'Referência única (não repetir)',refSug);
+        const op=operator(area,{responsavel:'OPERADOR TESTE',documento:'SIMULAÇÃO V3 — RECEBIMENTO FÍSICO'});
+        decision(area,'RECEBIMENTO',()=>({chave:n.chave,referencia:ref.value,
+          responsavel:op.responsavel.value,documento:op.documento.value,
+          linhas:[{item:l.item,pedido:l.pedido,qtd:Number(qtd.value)}]}));
+        return;
+      }
+      const i=n.itens[0],s=n.sugestoes||{},aptos=(s.candidatos||[]).filter(p=>
+        p.codigo===i.codigo&&p.unidade===i.unidade&&p.disponivel>=i.qtd&&
+        String(p.data).slice(0,10)<=String(n.data).slice(0,10));
+      if(!aptos.length){add(area,el('p','Nenhum pedido homologado com saldo livre para vincular a NF inteira. Não será criada movimentação. Para dividir entre pedidos use Notas e recebimentos.','notice'));return;}
+      const auto=(s.itens||[]).find(x=>x.item===i.id&&x.estado==='UNICO');
+      const ped=select([{value:'',text:'Selecione um pedido'}].concat(aptos.map(p=>({value:p.id,text:(p.numero||p.id)+' · '+p.codigo+
+        ' · '+p.disponivel+' '+p.unidade+' disponíveis'}))),auto&&auto.pedido||'');
+      add(area,el('p','Pedido a vincular (código, unidade, data e saldo verificados pelo servidor)'));add(area,ped);
+      const qtd=field(area,'Quantidade recebida fisicamente agora (0 a '+i.qtd+')',String(i.qtd),'number');
       let seq=1,refSug;do{refSug='REC-LAB-'+n.numero+'-'+String(seq++).padStart(2,'0');}
       while((n.referencias||[]).includes(refSug));
-      const ref=field(area,'Referência única (não repetir)',refSug);
-      const op=operator(area,{responsavel:'OPERADOR TESTE',documento:'SIMULAÇÃO V3 — RECEBIMENTO FÍSICO'});
-      decision(area,'RECEBIMENTO',()=>({chave:n.chave,referencia:ref.value,
+      const ref=field(area,'Referência única do recebimento',refSug);
+      const op=operator(area,{responsavel:'OPERADOR TESTE',documento:'SIMULAÇÃO V3 — XML IMPORTADO / CONFERÊNCIA FÍSICA'});
+      const label=add(area,el('label')),check=add(label,el('input'));check.type='checkbox';check.onchange=invalidate;
+      add(label,el('span',' Conferi a identificação e situação fiscal. XMLs CEV3 são fictícios e não possuem autorização SEFAZ.'));
+      add(area,el('p','A quantidade vinculada é a totalidade do item da NF; a quantidade recebida pode ser parcial. O restante continua em transporte. Para saldo zero, não confirme recebimento: apenas deixe a NF em trânsito.','muted'));
+      decision(area,'FLUXO_NF',()=>({chave:n.chave,modo:'RECEBIDO_JUNTO',
         responsavel:op.responsavel.value,documento:op.documento.value,
-        linhas:[{item:l.item,pedido:l.pedido,qtd:Number(qtd.value)}]}));
+        situacaoFiscalConferida:check.checked,referencia:ref.value,
+        vinculos:[{item:i.id,pedido:ped.value,qtd:i.qtd}],
+        recebimentos:[{item:i.id,pedido:ped.value,qtd:Number(qtd.value)}]}));
     }
     nf.onchange=refresh;refresh();
   }
@@ -338,7 +376,7 @@ function ceHtmlPainel_() {
   function simulacoes(root){
     const nav=add(root,el('div',undefined,'card'));
     add(nav,el('p','Todas as simulações são internas. Nenhuma NF gerada aqui é documento fiscal. Não enviar dados ao financeiro externo.','notice'));
-    const choices=[['PEDIDO','Criar pedido fictício'],['HOMOLOGAR','Homologar pedido do histórico'],['NF','Criar NF fictícia'],['FAT','Faturar sem receber'],['REC','Registrar recebimento'],['SALDOS','Conferir saldos']];
+    const choices=[['PEDIDO','Criar pedido fictício'],['HOMOLOGAR','Homologar pedido do histórico'],['NF','Criar NF fictícia'],['FAT','Faturar sem receber'],['REC','Receber NF importada / complementar'],['SALDOS','Conferir saldos']];
     button(nav,'Sincronizar pedidos do histórico',()=>maintenance('SINCRONIZAR','Importar novos pedidos de TESTE'),true);
     const choice=select(choices.map(([value,text])=>({value,text})),simModo);add(nav,choice);
     choice.onchange=()=>{simModo=choice.value;simPreview=null;render();};
@@ -409,9 +447,9 @@ function ceSimulacaoDados() {
   const nfs=c.nfs.lista.filter(n=>{
     const m=ceMeta_(n.status).registro;return m&&m.simulado===true&&m.ambiente==='TESTE';
   }).map(n=>{
-    const d=ceRegistroNf_(c,n.chave,false),fat=d.reg.faturamento;
+    const d=ceRegistroNf_(c,n.chave,false),fat=d.reg.faturamento,sugestoes=fat?null:ceSugerirVinculosNf_(c,n.chave);
     return {chave:n.chave,numero:n.numero,cnpj:n.cnpj,data:n.data,
-      faturada:!!(fat&&fat.estado==='CONCLUIDO'),
+      faturada:!!(fat&&fat.estado==='CONCLUIDO'),faturamentoPendente:!!(fat&&fat.estado!=='CONCLUIDO'),sugestoes,
       referencias:c.recebimentos.lista.filter(r=>r.chave===n.chave).map(r=>r.referencia),
       itens:d.itens.map(i=>({id:i.id,codigo:i.codigo,produto:i.produto,unidade:i.unidade,qtd:i.qtd})),
       vinculos:fat&&fat.estado==='CONCLUIDO'?fat.plano.linhas.map(l=>({item:l.item,pedido:l.pedido,
