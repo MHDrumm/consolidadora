@@ -341,9 +341,26 @@ function cePlanejarFluxoNf_(c,dados) {
  */
 function ceAplicarFluxoNf_(c,p) {
   ceAssert_(p&&p.tipo==='FLUXO_NF'&&p.ambiente===CE_CONFIG.AMBIENTE,'Plano do fluxo NF inválido.');
+  const receber=p.modo==='RECEBIDO_JUNTO';
+  ceAssert_(p.modo==='EM_TRANSITO'||receber,'Modo da operação NF inválido.');
+  // Preflight do recibo ANTES do primeiro FAT. Evita gravar um vínculo se
+  // a referência do recebimento já pertence a outra conferência.
+  if(receber){
+    const r=p.recebimento;
+    ceAssert_(r&&r.chave===p.chave&&Array.isArray(r.linhas)&&r.linhas.length>0,
+      'Recebimento conjunto ausente ou divergente.');
+    const id='CEV3|'+CE_CONFIG.AMBIENTE+'|REC|'+ceHash_([p.chave,r.referencia]);
+    const existente=c.recebimentos.idx.get(id);
+    if(existente){
+      const plano={tipo:'RECEBIMENTO',ambiente:CE_CONFIG.AMBIENTE,id,chave:p.chave,
+        referencia:r.referencia,faturamentoHash:ceHash_(p.faturamento),linhas:r.linhas,
+        responsavel:r.responsavel,documento:r.documento};
+      ceMesmos_(ceRecRegistro_(existente).plano,plano,
+        'Referência de recebimento reutilizada com conteúdo diferente.');
+    }
+  }
   const faturamento=ceAplicarFaturamento_(c,p.faturamento);
-  if(p.modo==='EM_TRANSITO')return {status:'NF_EM_TRANSITO_TESTE',faturamento};
-  ceAssert_(p.modo==='RECEBIDO_JUNTO'&&p.recebimento,'Recebimento conjunto ausente.');
+  if(!receber)return {status:'NF_EM_TRANSITO_TESTE',faturamento};
   const rec=cePlanejarRecebimento_(c,p.recebimento);
   const recebimento=ceAplicarRecebimento_(c,rec);
   const status=recebimento.status==='RECEBIMENTO_INTEGRAL_TESTE'?
