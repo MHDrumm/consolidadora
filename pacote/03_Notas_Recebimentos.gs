@@ -1,0 +1,303 @@
+/** NF, conferência, faturamento e recebimento usam o mesmo estado e os mesmos vínculos. */
+function ceXmlFilho_(p,n) {return p?p.getChildren().find(x=>x.getName()===n)||null:null;}
+function ceXmlFilhos_(p,n) {return p?p.getChildren().filter(x=>x.getName()===n):[];}
+function ceXmlTexto_(p,n) {const x=ceXmlFilho_(p,n);return x?ceTxt_(x.getText()):'';}
+function ceXmlDesc_(p,n) {if(!p)return null;if(p.getName()===n)return p;for(const c of p.getChildren()){const x=ceXmlDesc_(c,n);if(x)return x;}return null;}
+function ceCentavosXml_(v) {
+  const s=ceTxt_(v);ceAssert_(/^\d{1,12}(?:\.\d{1,2})?$/.test(s),'Valor monetário XML inválido.');
+  const a=s.split('.'),n=Number(a[0])*100+Number((a[1]||'').padEnd(2,'0'));ceAssert_(Number.isSafeInteger(n),'Valor monetário fora do limite.');return n;
+}
+function ceNumeroXml_(v) {ceAssert_(/^\d+(?:\.\d+)?$/.test(ceTxt_(v)),'Número decimal XML inválido.');return ceNum_(Number(v));}
+function cePrecoXml_(v) {ceAssert_(/^\d{1,12}(?:\.\d{1,10})?$/.test(ceTxt_(v)),'Preço unitário XML inválido.');const n=Number(v);ceAssert_(Number.isFinite(n)&&n>=0,'Preço unitário XML inválido.');return n;}
+function ceChaveNf_(v) {
+  ceAssert_(typeof v==='string'&&/^\d{44}$/.test(v),'Chave NF precisa de 44 dígitos em texto.');
+  let soma=0,peso=2;for(let i=42;i>=0;i--){soma+=Number(v[i])*peso;peso=peso===9?2:peso+1;}
+  const r=soma%11,dig=r<2?0:11-r;ceAssert_(Number(v[43])===dig,'Dígito verificador da chave NF inválido.');return v;
+}
+function ceLerXml_(texto,arquivo) {
+  ceAssert_(texto.length<12000000,'XML excede 12 MB de texto.');
+  const root=XmlService.parse(texto).getRootElement(),inf=ceXmlDesc_(root,'infNFe');ceAssert_(inf,'infNFe ausente.');
+  const chave=ceChaveNf_(ceTxt_(inf.getAttribute('Id')&&inf.getAttribute('Id').getValue()).replace(/^NFe/,''));
+  const ide=ceXmlFilho_(inf,'ide'),emit=ceXmlFilho_(inf,'emit'),prot=ceXmlDesc_(root,'infProt');
+  ceAssert_(ceXmlTexto_(ide,'mod')==='55'&&chave.slice(20,22)==='55','Somente NF-e modelo 55.');
+  const cnpj=ceCnpj_(ceXmlTexto_(emit,'CNPJ')),numero=ceXmlTexto_(ide,'nNF'),serie=ceXmlTexto_(ide,'serie');
+  ceAssert_(chave.slice(6,20)===cnpj&&/^\d{1,9}$/.test(numero)&&Number(chave.slice(25,34))===Number(numero)&&Number(chave.slice(22,25))===Number(serie),'CNPJ, número ou série não correspondem à chave.');
+  ceAssert_(['100','150'].includes(ceXmlTexto_(prot,'cStat'))&&ceXmlTexto_(prot,'chNFe')===chave&&ceXmlTexto_(prot,'nProt'),'Protocolo de autorização ausente ou divergente.');
+  const data=ceXmlTexto_(ide,'dhEmi')||ceXmlTexto_(ide,'dEmi');ceData_(data.slice(0,10));
+  const total=ceXmlFilho_(ceXmlFilho_(inf,'total'),'ICMSTot');ceAssert_(total,'Totais fiscais ausentes.');
+  const valor=ceCentavosXml_(ceXmlTexto_(total,'vNF')),produtos=ceCentavosXml_(ceXmlTexto_(total,'vProd'));
+  const fat=ceXmlFilho_(ceXmlFilho_(inf,'cobr'),'fat'),vl=ceXmlTexto_(fat,'vLiq'),liq=vl?ceCentavosXml_(vl):null;
+  const ids=new Set(),parcelas=ceXmlFilhos_(ceXmlFilho_(inf,'cobr'),'dup').map(p=>{
+    const id=ceXmlTexto_(p,'nDup');ceAssert_(id&&id.length<=30&&!ids.has(id),'Parcela ausente ou repetida.');ids.add(id);
+    return {id,data:ceData_(ceXmlTexto_(p,'dVenc')),centavos:ceCentavosXml_(ceXmlTexto_(p,'vDup'))};
+  });
+  parcelas.sort((a,b)=>a.id.localeCompare(b.id));
+  const soma=parcelas.reduce((s,p)=>s+p.centavos,0),cobranca=!parcelas.length?'SEM DUPLICATAS NO XML':liq===null?'SEM VALOR LÍQUIDO DA FATURA':soma!==liq?'DIVERGÊNCIA ENTRE DUPLICATAS E FATURA':'PARCELAS CONFERIDAS';
+  const vistos=new Set(),itens=ceXmlFilhos_(inf,'det').map(det=>{
+    const n=Number(det.getAttribute('nItem')&&det.getAttribute('nItem').getValue());ceAssert_(Number.isInteger(n)&&n>0&&!vistos.has(n),'nItem inválido/repetido.');vistos.add(n);
+    const p=ceXmlFilho_(det,'prod'),codigo=ceXmlTexto_(p,'cProd'),unidade=ceNorm_(ceXmlTexto_(p,'uCom'));
+    ceAssert_(codigo&&unidade,'Código/unidade ausente no XML.');
+    return {id:chave+'|'+n,chave,nItem:n,numero,data,cnpj,codigo,produto:ceXmlTexto_(p,'xProd'),
+      qtd:ceNumeroXml_(ceXmlTexto_(p,'qCom')),unidade,preco:cePrecoXml_(ceXmlTexto_(p,'vUnCom')),valor:ceCentavosXml_(ceXmlTexto_(p,'vProd'))/100,arquivo,status:'IMPORTADO TESTE · CEV3'};
+  }).sort((a,b)=>a.nItem-b.nItem);
+  ceAssert_(itens.length>0&&itens.length<=CE_CONFIG.MAX_ITENS_OPERACAO,'Quantidade de itens XML fora do limite.');
+  ceAssert_(itens.reduce((s,i)=>s+Math.round(i.valor*100),0)===produtos,'Soma dos produtos difere do total vProd.');
+  const hash=ceHash_([chave,numero,cnpj,valor,produtos,liq,parcelas.map(p=>[p.id,p.data,p.centavos])]);
+  const nf={chave,numero,cnpj,razao:ceXmlTexto_(emit,'xNome'),data,total:valor/100,produtos:produtos/100,
+    liquido:liq===null?'':liq/100,totalDuplicatas:soma/100,numeroParcelas:parcelas.length,cobranca,arquivo,protocolo:ceXmlTexto_(prot,'nProt'),
+    tipo:'XML AUTORIZADO · USO DE TESTE CEV3',resumo:parcelas.map(p=>p.id+' '+p.data+' R$ '+(p.centavos/100).toFixed(2)).join(' | '),hash};
+  return {nf,itens,parcelas,docHash:ceHash_([hash,itens.map(ceFiscalItem_)])};
+}
+function ceFiscalItem_(i) {return ['id','chave','nItem','numero','data','cnpj','codigo','produto','qtd','unidade','preco','valor'].map(k=>i[k]);}
+function ceImportarXmls_(c,gravar) {
+  const iter=DriveApp.getFolderById(CE_CONFIG.PASTA_XML_ID).getFiles(),arquivos=[],docs=new Map();
+  while(iter.hasNext()){const f=iter.next();if(/\.xml$/i.test(f.getName()))arquivos.push(f);ceAssert_(arquivos.length<=CE_CONFIG.MAX_XMLS,'Pasta excede limite de XMLs. Separe o lote.');}
+  arquivos.sort((a,b)=>a.getName().localeCompare(b.getName()));
+  for(const f of arquivos){const d=ceLerXml_(f.getBlob().getDataAsString('UTF-8'),f.getName());ceFornecedor_(c,d.nf.cnpj,false);
+    if(docs.has(d.nf.chave))ceAssert_(docs.get(d.nf.chave).docHash===d.docHash,'Mesma chave XML com conteúdo diferente.');else docs.set(d.nf.chave,d);}
+  // Todas as divergências conhecidas são detectadas antes da primeira escrita.
+  for(const d of docs.values()) {
+    const old=c.nfs.idx.get(d.nf.chave),meta=old&&ceMeta_(old.status).registro;
+    if(meta)ceAssert_(meta.tipo==='NF'&&meta.ambiente===CE_CONFIG.AMBIENTE&&meta.xml.hash===d.docHash,'XML alterado depois de importado.');
+    if(old)['numero','cnpj','data','total','produtos','liquido','totalDuplicatas','numeroParcelas','protocolo','hash'].forEach(k=>ceAssert_(ceStable_(old[k])===ceStable_(d.nf[k]),'Metadado fiscal legado diverge: '+k));
+    for(const i of d.itens){const oi=c.nfItens.idx.get(i.id);if(oi)ceMesmos_(ceFiscalItem_(oi),ceFiscalItem_(i),'Item XML existente diverge: '+i.id);}
+    const existentes=c.nfItens.lista.filter(i=>i.chave===d.nf.chave);ceAssert_(existentes.every(i=>d.itens.some(n=>n.id===i.id)),'NF possui itens extras na planilha.');
+    for(const p of d.parcelas){const op=c.parcelas.idx.get(d.nf.chave+'|'+p.id);if(op)ceAssert_(op.chave===d.nf.chave&&op.parcela===p.id&&op.vencimento===p.data&&Math.round(op.valor*100)===p.centavos,'Parcela existente divergente.');}
+    ceAssert_(c.parcelas.lista.filter(p=>p.chave===d.nf.chave).every(p=>d.parcelas.some(n=>d.nf.chave+'|'+n.id===p.id)),'Parcelas extras para a NF.');
+  }
+  let itensNovos=0,nfsNovas=0;
+  for(const d of docs.values()) {
+    if(!c.nfs.idx.has(d.nf.chave))nfsNovas++;
+    itensNovos+=d.itens.filter(i=>!c.nfItens.idx.has(i.id)).length;
+    if(!gravar)continue;
+    let row=c.nfs.idx.get(d.nf.chave),meta=row&&ceMeta_(row.status).registro;
+    const now=ceAgora_(); if(!meta)meta={versao:3,tipo:'NF',ambiente:CE_CONFIG.AMBIENTE,xml:{hash:d.docHash,estado:'PREPARADO'},faturamento:null};
+    if(!row)row=cePut_(c.nfs,Object.assign({},d.nf,{importado:now,status:ceComMeta_('',meta)}));
+    else ceCell_(c.nfs,row,'status',ceComMeta_(row.status,meta));
+    d.itens.forEach(i=>cePut_(c.nfItens,i,['status','arquivo']));
+    d.parcelas.forEach(p=>cePut_(c.parcelas,{id:d.nf.chave+'|'+p.id,chave:d.nf.chave,numero:d.nf.numero,cnpj:d.nf.cnpj,parcela:p.id,vencimento:p.data,valor:p.centavos/100,arquivo:d.nf.arquivo,status:'PREPARAÇÃO TESTE · CEV3',hash:d.nf.hash,importado:now},['status','arquivo','hash','importado']));
+    meta.xml.estado='CONCLUIDO';ceCell_(c.nfs,row,'status',ceComMeta_(row.status,meta));
+  }
+  const transito=gravar?ceAtualizarTransitoNf_(c):null;
+  return {xmls:arquivos.length,notas:docs.size,nfsNovas,itensNovos,transito};
+}
+function ceRegistroNf_(c,chave,exigirFat) {
+  const nf=c.nfs.idx.get(chave);ceAssert_(nf,'Metadados financeiros da NF ausentes.');const r=ceMeta_(nf.status).registro;
+  ceAssert_(r&&r.tipo==='NF'&&r.ambiente===CE_CONFIG.AMBIENTE&&r.xml.estado==='CONCLUIDO','Reimporte o XML pelo fluxo unificado antes de operar esta NF.');
+  const itens=c.nfItens.lista.filter(i=>i.chave===chave).sort((a,b)=>a.nItem-b.nItem);
+  const parcelas=c.parcelas.lista.filter(p=>p.chave===chave).sort((a,b)=>ceTxt_(a.parcela).localeCompare(ceTxt_(b.parcela)));
+  const financeiroHash=ceHash_([chave,nf.numero,nf.cnpj,ceValorCentavos_(nf.total),ceValorCentavos_(nf.produtos),typeof nf.liquido==='number'?ceValorCentavos_(nf.liquido):null,
+    parcelas.map(p=>[p.parcela,ceData_(p.vencimento),ceValorCentavos_(p.valor)])]);
+  ceAssert_(financeiroHash===nf.hash,'Metadados financeiros/parcelas alterados depois da importação.');
+  ceAssert_(r.xml.hash===ceHash_([nf.hash,itens.map(ceFiscalItem_)]),'Itens NF foram alterados depois da importação.');
+  ceFornecedor_(c,nf.cnpj,false);
+  if(exigirFat)ceAssert_(r.faturamento&&r.faturamento.estado==='CONCLUIDO','NF ainda não faturada pelo fluxo CEV3.');
+  if(r.faturamento)ceAssert_(r.faturamento.hash===ceHash_(r.faturamento.plano),'Registro de faturamento alterado.');
+  return {nf,reg:r,itens};
+}
+function ceValidarVinculos_(c,chave,vinculos,operacao) {
+  const n=ceRegistroNf_(c,chave,false),ids=new Set();
+  ceAssert_(Array.isArray(vinculos)&&vinculos.length>0&&vinculos.length<=CE_CONFIG.MAX_ITENS_OPERACAO,'Informe os vínculos da NF.');
+  const linhas=vinculos.map(v=>{
+    const item=n.itens.find(i=>i.id===v.item),pedido=cePedidoGerenciado_(c,ceTxt_(v.pedido)),qtd=ceNum_(v.qtd);
+    ceAssert_(item,'Item não pertence à NF.');ceAssert_(ceCnpj_(pedido.lote.cnpj)===ceCnpj_(n.nf.cnpj),'Fornecedor do pedido difere da NF.');
+    ceAssert_(item.codigo===pedido.pedido.codigo&&ceNorm_(item.unidade)===pedido.pedido.unidade,'Código/unidade divergentes. Não há conversão automática.');
+    ceAssert_(ceData_(ceTxt_(item.data).slice(0,10))>=pedido.pedido.data,'NF é anterior ao pedido. Vínculo bloqueado.');
+    const id=item.id+'|'+pedido.pedido.id;ceAssert_(!ids.has(id),'Par item/pedido repetido.');ids.add(id);
+    return {item:item.id,pedido:pedido.pedido.id,qtd};
+  }).sort((a,b)=>(a.item+'|'+a.pedido).localeCompare(b.item+'|'+b.pedido));
+  n.itens.forEach(i=>ceAssert_(ceSomar_(linhas.filter(v=>v.item===i.id),v=>v.qtd)===i.qtd,'A NF precisa estar integralmente vinculada, sem sobra/excesso: '+i.id));
+  const pedidos=[...new Set(linhas.map(v=>v.pedido))];
+  pedidos.forEach(id=>{
+    const p=cePedidoGerenciado_(c,id).pedido,proposto=ceSomar_(linhas.filter(v=>v.pedido===id),v=>v.qtd);
+    const efetivados=ceSomar_(ceMovimentosPedido_(c,id).filter(m=>m.tipo==='FAT'&&!ceMovDaOperacao_(m,operacao)),m=>ceNum_(m.qtd));
+    // Planos PREPARADOS já reservam capacidade, mesmo antes do primeiro FAT.
+    let outros=0;
+    c.nfs.lista.filter(nf=>nf.chave!==chave).forEach(nf=>{const meta=ceMeta_(nf.status).registro;if(!meta||!meta.faturamento)return;
+      ceAssert_(meta.ambiente===CE_CONFIG.AMBIENTE&&meta.faturamento.hash===ceHash_(meta.faturamento.plano),'Reserva de faturamento inválida.');
+      outros=ceQtd_(outros+ceSomar_(meta.faturamento.plano.linhas.filter(l=>l.pedido===id),l=>ceNum_(l.qtd)));});
+    ceAssert_(efetivados<=outros,'FAT existente sem reserva compatível.');
+    ceAssert_(ceQtd_(outros+proposto)<=p.qtd,'Faturamento excede a quantidade aprovada do pedido.');
+  });return linhas;
+}
+function ceMovId_(tipo,op,item,pedido) {return 'CEV3|'+CE_CONFIG.AMBIENTE+'|'+tipo+'|'+ceHash_([op,item,pedido]);}
+function ceMovDaOperacao_(m,op) {try{return JSON.parse(m.obs).operacao===op;}catch(e){return false;}}
+function ceMovimentosPedido_(c,id) {
+  const lista=c.movimentos.lista.filter(m=>m.pedido===id);
+  ceAssert_(lista.every(m=>ceTxt_(m.id).startsWith('CEV3|'+CE_CONFIG.AMBIENTE+'|')&&['FAT','REC'].includes(m.tipo)),'Pedido contém movimentações legadas/incompatíveis; não misturar fluxos.');return lista;
+}
+function ceMovimento_(c,tipo,op,l,data) {
+  const p=cePedidoGerenciado_(c,l.pedido).pedido;
+  return {id:ceMovId_(tipo,op,l.item,l.pedido),data,fornecedor:p.fornecedor,pedido:l.pedido,item:l.item,tipo,qtd:l.qtd,origem:'TESTE · CEV3',obs:JSON.stringify({versao:3,operacao:op})};
+}
+function cePlanejarFaturamento_(c,dados) {
+  const chave=ceChaveNf_(dados.chave),n=ceRegistroNf_(c,chave,false),op=ceOperador_(dados);
+  ceAssert_(dados.situacaoFiscalConferida===true,'Ateste a verificação da situação fiscal; o script não consulta cancelamentos na SEFAZ.');
+  const linhas=ceValidarVinculos_(c,chave,dados.vinculos,'FAT|'+chave);
+  const p={tipo:'FATURAMENTO',ambiente:CE_CONFIG.AMBIENTE,chave,xmlHash:n.reg.xml.hash,linhas,responsavel:op.responsavel,documento:op.documento,situacaoFiscalConferida:true};
+  if(n.reg.faturamento)ceMesmos_(p,n.reg.faturamento.plano,'NF já possui faturamento com outra proposta.');return p;
+}
+function ceAplicarFaturamento_(c,p,registro) {
+  const n=ceRegistroNf_(c,p.chave,false),op='FAT|'+p.chave;
+  ceAssert_(n.reg.xml.hash===p.xmlHash,'XML mudou depois da prévia.');ceValidarVinculos_(c,p.chave,p.linhas,op);
+  const fat=registro||n.reg.faturamento||{estado:'PREPARADO',plano:p,hash:ceHash_(p),data:ceAgora_()};
+  ceAssert_(fat.hash===ceHash_(p),'Registro de faturamento inválido.');
+  if(n.reg.faturamento)ceAssert_(n.reg.faturamento.hash===fat.hash,'Faturamento conflitante.');
+  // Valida conflitos em todas as linhas antes de escrever qualquer FAT.
+  const movimentos=p.linhas.map(l=>ceMovimento_(c,'FAT',op,l,fat.data));
+  movimentos.forEach(m=>{const old=c.movimentos.idx.get(m.id);if(old)ceMesmos_(CE_TABELAS.movimentos.keys.map(k=>old[k]),CE_TABELAS.movimentos.keys.map(k=>m[k]),'Movimento FAT alterado.');});
+  const conferencias=p.linhas.map(l=>({item:l.item,pedido:l.pedido,qtdNF:c.nfItens.idx.get(l.item).qtd,qtdVinculada:l.qtd,diferenca:0,status:'CONFERIDO TESTE · CEV3',decisao:'VÍNCULO EXPLÍCITO',data:fat.data,obs:p.responsavel+' | '+p.documento}));
+  const relevantes=c.conferencia.lista.filter(r=>n.itens.some(i=>i.id===r.item));
+  ceAssert_(relevantes.every(r=>conferencias.some(e=>e.item===r.item&&e.pedido===r.pedido)),'Conferência anterior contém vínculos fora da proposta.');
+  conferencias.forEach(row=>{const old=c.conferencia.idx.get(row.item+'|'+row.pedido);if(old)ceMesmos_(CE_TABELAS.conferencia.keys.map(k=>old[k]),CE_TABELAS.conferencia.keys.map(k=>row[k]),'Conferência anterior incompatível.');});
+  n.reg.faturamento=fat;ceCell_(c.nfs,n.nf,'status',ceComMeta_(n.nf.status,n.reg));
+  conferencias.forEach(row=>cePut_(c.conferencia,row));movimentos.forEach(m=>cePut_(c.movimentos,m));
+  fat.estado='CONCLUIDO';ceCell_(c.nfs,n.nf,'status',ceComMeta_(n.nf.status,n.reg));
+  ceAtualizarSaldos_(c);ceAtualizarTransitoNf_(c);return {status:'NF_FATURADA_EM_TESTE',chave:p.chave,vinculos:p.linhas.length,protocolo:fat.hash};
+}
+function ceRecRegistro_(r) {
+  let reg;try{reg=ceUnpack_(r.detalhes);}catch(e){throw new Error('Recebimento CEV3 com JSON inválido.');}
+  ceAssert_(reg.versao===3&&reg.tipo==='RECEBIMENTO'&&reg.ambiente===CE_CONFIG.AMBIENTE&&reg.hash===ceHash_(reg.plano),'Registro de recebimento inválido.');
+  ceAssert_(r.id===reg.plano.id&&r.chave===reg.plano.chave&&r.referencia===reg.plano.referencia&&r.responsavel===reg.plano.responsavel&&r.data===reg.data,'Cabeçalho do protocolo de recebimento alterado.');return reg;
+}
+function ceRecebido_(c,item,pedido,excluir) {
+  return ceSomar_(c.movimentos.lista.filter(m=>m.tipo==='REC'&&m.item===item&&m.pedido===pedido&&!ceMovDaOperacao_(m,excluir)),m=>ceNum_(m.qtd));
+}
+function cePlanejarRecebimento_(c,dados) {
+  const chave=ceChaveNf_(dados.chave),n=ceRegistroNf_(c,chave,true),op=ceOperador_(dados),referencia=ceTxt_(dados.referencia);
+  ceConferirFaturamento_(c,n);
+  ceAssert_(/^[A-Za-z0-9][A-Za-z0-9_.\/-]{2,79}$/.test(referencia),'Referência deve ter 3 a 80 caracteres, sem espaços.');
+  const id='CEV3|'+CE_CONFIG.AMBIENTE+'|REC|'+ceHash_([chave,referencia]),old=c.recebimentos.idx.get(id),reg=old&&ceRecRegistro_(old);
+  const fat=n.reg.faturamento.plano,seen=new Set();
+  ceAssert_(Array.isArray(dados.linhas)&&dados.linhas.length>0&&dados.linhas.length<=CE_CONFIG.MAX_ITENS_OPERACAO,'Informe as quantidades recebidas, dentro do limite de itens.');
+  const linhas=dados.linhas.map(v=>{
+    const key=v.item+'|'+v.pedido;ceAssert_(!seen.has(key),'Vínculo repetido no recebimento.');seen.add(key);const l=fat.linhas.find(l=>l.item===v.item&&l.pedido===v.pedido);ceAssert_(l,'Vínculo fora do faturamento.');
+    cePedidoGerenciado_(c,l.pedido);ceMovimentosPedido_(c,l.pedido).forEach(m=>ceVerificarMovimento_(c,m));const qtd=ceNum_(v.qtd);
+    const reservados=ceSomar_(c.recebimentos.lista.filter(r=>r.chave===chave&&r.id!==id&&ceTxt_(r.id).startsWith('CEV3|')),r=>ceSomar_(ceRecRegistro_(r).plano.linhas.filter(x=>x.item===l.item&&x.pedido===l.pedido),x=>ceNum_(x.qtd)));
+    ceAssert_(ceRecebido_(c,l.item,l.pedido,id)<=reservados,'REC existente sem reserva compatível.');
+    ceAssert_(ceQtd_(reservados+qtd)<=l.qtd,'Recebimento excede o saldo em transporte ou está reservado por outro protocolo pendente.');return {item:l.item,pedido:l.pedido,qtd};
+  }).sort((a,b)=>(a.item+'|'+a.pedido).localeCompare(b.item+'|'+b.pedido));
+  const p={tipo:'RECEBIMENTO',ambiente:CE_CONFIG.AMBIENTE,id,chave,referencia,faturamentoHash:n.reg.faturamento.hash,linhas,responsavel:op.responsavel,documento:op.documento};
+  ceJson_(p);if(reg)ceMesmos_(p,reg.plano,'Referência de recebimento reutilizada com conteúdo diferente.');return p;
+}
+function ceAplicarRecebimento_(c,p,registro) {
+  const n=ceRegistroNf_(c,p.chave,true),old=c.recebimentos.idx.get(p.id),reg=registro||(old?ceRecRegistro_(old):{versao:3,tipo:'RECEBIMENTO',ambiente:CE_CONFIG.AMBIENTE,estado:'PREPARADO',plano:p,hash:ceHash_(p),data:ceAgora_()});
+  ceAssert_(reg.hash===ceHash_(p),'Plano de recebimento alterado.');
+  ceAssert_(n.reg.faturamento.hash===p.faturamentoHash,'Faturamento mudou antes do recebimento.');
+  cePlanejarRecebimento_(c,{chave:p.chave,referencia:p.referencia,linhas:p.linhas,responsavel:p.responsavel,documento:p.documento});
+  const movs=p.linhas.map(l=>ceMovimento_(c,'REC',p.id,l,reg.data));
+  movs.forEach(m=>{const prev=c.movimentos.idx.get(m.id);if(prev)ceMesmos_(CE_TABELAS.movimentos.keys.map(k=>prev[k]),CE_TABELAS.movimentos.keys.map(k=>m[k]),'Movimento REC alterado.');});
+  let row=old;if(!row)row=cePut_(c.recebimentos,{id:p.id,chave:p.chave,numero:n.nf.numero,cnpj:n.nf.cnpj,referencia:p.referencia,data:reg.data,responsavel:p.responsavel,itens:p.linhas.length,qtd:ceSomar_(p.linhas,l=>l.qtd),detalhes:ceJson_(reg),status:'PREPARADO · CEV3',completo:'NÃO',fila:'BLOQUEADO',origem:'TESTE · CEV3',obs:p.documento,atualizado:reg.data});
+  movs.forEach(m=>cePut_(c.movimentos,m));
+  reg.estado='CONCLUIDO';ceCell_(c.recebimentos,row,'detalhes',ceJson_(reg));ceCell_(c.recebimentos,row,'status','CONCLUÍDO · CEV3');
+  const completo=ceNotaCompleta_(c,p.chave);ceCell_(c.recebimentos,row,'completo',completo?'SIM':'NÃO');ceCell_(c.recebimentos,row,'atualizado',ceAgora_());
+  ceAtualizarSaldos_(c);ceAtualizarTransitoNf_(c);const financeiro=ceConciliarFinanceiro_(c,p.chave);
+  return {status:completo?'RECEBIMENTO_INTEGRAL_TESTE':'RECEBIMENTO_PARCIAL_TESTE',id:p.id,financeiro};
+}
+function ceNotaCompleta_(c,chave) {
+  const n=ceRegistroNf_(c,chave,true);
+  return n.reg.faturamento.plano.linhas.every(l=>ceRecebido_(c,l.item,l.pedido,'')===l.qtd);
+}
+function ceRetomar_(c) {
+  const resultado=[];
+  for(const lote of c.lotes.lista){const reg=ceMeta_(lote.obs).registro;if(reg&&reg.tipo==='PEDIDO'&&reg.estado==='PREPARADO')resultado.push(ceAplicarPedido_(c,reg.plano,reg));}
+  for(const nf of c.nfs.lista){const reg=ceMeta_(nf.status).registro;
+    if(reg&&reg.tipo==='NF'&&reg.xml.estado!=='CONCLUIDO')throw new Error('Importação XML interrompida: importe novamente os mesmos XMLs antes de retomar.');
+    if(reg&&reg.faturamento&&reg.faturamento.estado==='PREPARADO')resultado.push(ceAplicarFaturamento_(c,reg.faturamento.plano,reg.faturamento));}
+  for(const r of c.recebimentos.lista.filter(r=>ceTxt_(r.id).startsWith('CEV3|'))){const reg=ceRecRegistro_(r);const out=ceAplicarRecebimento_(c,reg.plano,reg);resultado.push(out);}
+  ceAtualizarSaldos_(c);c.nfs.lista.forEach(n=>{const r=ceMeta_(n.status).registro;if(r&&r.faturamento&&r.faturamento.estado==='CONCLUIDO')ceConciliarFinanceiro_(c,n.chave);});
+  ceAtualizarTriagem_(c);ceAtualizarTransitoNf_(c);return {retomadas:resultado.length,resultados:resultado};
+}
+
+
+/** CEV3 — sugestão determinística: só atribui NF a pedido único e suficiente.
+ * Não cria vínculos, FAT, REC ou qualquer lançamento nesta consulta.
+ */
+function ceSugerirVinculosNf_(c,chave) {
+  const n=ceRegistroNf_(c,chave,false);
+  if(n.reg.faturamento)return {itens:[],automaticos:0,pendentes:0};
+  // Inclui todas as reservas FAT, mesmo as ainda em PREPARADO.
+  const reservas=new Map();
+  for(const outra of c.nfs.lista.filter(x=>x.chave!==chave)) {
+    const meta=ceMeta_(outra.status).registro;
+    if(!meta||!meta.faturamento)continue;
+    ceAssert_(meta.ambiente===CE_CONFIG.AMBIENTE&&meta.faturamento.hash===ceHash_(meta.faturamento.plano),'Reserva de faturamento inválida.');
+    for(const l of meta.faturamento.plano.linhas)
+      reservas.set(l.pedido,ceQtd_((reservas.get(l.pedido)||0)+ceNum_(l.qtd)));
+  }
+  const candidatos=[];
+  for(const p of c.pedidos.lista.filter(p=>ceStatus_(p.status))) {
+    const g=cePedidoGerenciado_(c,p.id);
+    if(ceCnpj_(g.lote.cnpj)!==ceCnpj_(n.nf.cnpj))continue;
+    // Saldo para NOVO faturamento: pedido homologado menos reservas de outras NFs,
+    // incluindo operações FAT em PREPARADO. Não confundir com saldo físico recebido.
+    const disponivel=ceQtd_(p.qtd-(reservas.get(p.id)||0));
+    if(disponivel>0)candidatos.push({id:p.id,codigo:p.codigo,unidade:p.unidade,data:p.data,
+      disponivel,numero:g.reg.plano.numeroLoja,produto:p.produto});
+  }
+  // A sugestão automática consome uma cópia temporária dos saldos durante a prévia;
+  // o menu deve continuar mostrando a disponibilidade original para divisões manuais.
+  const opcoes=candidatos.map(p=>Object.assign({},p));
+  const itens=[];
+  for(const i of n.itens) {
+    // Um segundo pedido com saldo parcial também torna o vínculo ambíguo.
+    const aptos=candidatos.filter(p=>p.codigo===i.codigo&&ceNorm_(p.unidade)===ceNorm_(i.unidade)&&ceData_(ceTxt_(i.data).slice(0,10))>=ceData_(ceTxt_(p.data).slice(0,10))); 
+    if(aptos.length===1&&aptos[0].disponivel>=i.qtd) {
+      const escolhido=aptos[0];escolhido.disponivel=ceQtd_(escolhido.disponivel-i.qtd);
+      itens.push({item:i.id,pedido:escolhido.id,qtd:i.qtd,estado:'UNICO',motivo:'Código, unidade, data e saldo disponível conferidos'});
+    } else {
+      itens.push({item:i.id,pedido:'',qtd:i.qtd,estado:'REVISAR',motivo:aptos.length>1?'Mais de um pedido possível: escolha manualmente':'Nenhum pedido único com saldo suficiente'});
+    }
+  }
+  return {itens,automaticos:itens.filter(x=>x.estado==='UNICO').length,
+    pendentes:itens.filter(x=>x.estado!=='UNICO').length,candidatos:opcoes};
+}
+
+/** CEV3 — prévia única para FAT isolado (em trânsito) ou FAT + REC (chegou junto).
+ * Preserva os planos existentes e o token de prévia/confirmacão.
+ */
+function cePlanejarFluxoNf_(c,dados) {
+  const modo=ceNorm_(dados.modo);
+  ceAssert_(['EM_TRANSITO','RECEBIDO_JUNTO'].includes(modo),'Escolha Em trânsito ou Mercadoria recebida junto.');
+  const fat=cePlanejarFaturamento_(c,dados);
+  const p={tipo:'FLUXO_NF',ambiente:CE_CONFIG.AMBIENTE,chave:fat.chave,modo,faturamento:fat,recebimento:null};
+  if(modo==='RECEBIDO_JUNTO') {
+    const referencia=ceTxt_(dados.referencia);
+    ceAssert_(/^[A-Za-z0-9][A-Za-z0-9_.\/-]{2,79}$/.test(referencia),'Informe referência única do recebimento (3 a 80 caracteres, sem espaços).');
+    const entradas=dados.recebimentos;
+    ceAssert_(Array.isArray(entradas)&&entradas.length===fat.linhas.length,'Informe a quantidade recebida de cada vínculo faturado.');
+    const mapa=new Map();
+    for(const e of entradas) {
+      const key=ceTxt_(e.item)+'|'+ceTxt_(e.pedido),qtd=Number(e.qtd);
+      ceAssert_(!mapa.has(key),'Item/pedido repetido no recebimento.');
+      ceAssert_(Number.isFinite(qtd)&&qtd>=0,'Quantidade recebida inválida.');
+      mapa.set(key,qtd);
+    }
+    const linhas=[];
+    for(const l of fat.linhas) {
+      const key=l.item+'|'+l.pedido;
+      ceAssert_(mapa.has(key),'Vínculo faltante na conferência física.');
+      const qtd=mapa.get(key);
+      ceAssert_(qtd<=l.qtd,'Recebimento excede a quantidade faturada.');
+      if(qtd>0)linhas.push({item:l.item,pedido:l.pedido,qtd:ceNum_(qtd)});
+    }
+    ceAssert_(linhas.length>0,'Nenhum item recebido nesta conferência física.');
+    p.recebimento={chave:fat.chave,referencia,responsavel:fat.responsavel,documento:fat.documento,linhas};
+  }
+  ceJson_(p);return p;
+}
+
+/** Executa sob o ceLock_ do painel. Se interromper após FAT, FAT permanece
+ * registrado (sem envio externo) e o recebimento pode ser retomado normalmente.
+ */
+function ceAplicarFluxoNf_(c,p) {
+  ceAssert_(p&&p.tipo==='FLUXO_NF'&&p.ambiente===CE_CONFIG.AMBIENTE,'Plano do fluxo NF inválido.');
+  const faturamento=ceAplicarFaturamento_(c,p.faturamento);
+  if(p.modo==='EM_TRANSITO')return {status:'NF_EM_TRANSITO_TESTE',faturamento};
+  ceAssert_(p.modo==='RECEBIDO_JUNTO'&&p.recebimento,'Recebimento conjunto ausente.');
+  const rec=cePlanejarRecebimento_(c,p.recebimento);
+  const recebimento=ceAplicarRecebimento_(c,rec);
+  const status=recebimento.status==='RECEBIMENTO_INTEGRAL_TESTE'?
+    'NF_FATURADA_E_RECEBIDA_TESTE':'NF_FATURADA_COM_RECEBIMENTO_PARCIAL_TESTE';
+  return {status,faturamento,recebimento};
+}
