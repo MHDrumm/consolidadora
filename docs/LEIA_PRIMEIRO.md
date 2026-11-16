@@ -37,7 +37,7 @@ A aprovação de um documento, a aprovação de um pedido, o faturamento e o rec
 2. No código atual, execute `desinstalarSincronizacaoAutomaticaF13_5()`. Aguarde concluir qualquer execução em andamento.
 3. Substitua os módulos `.gs` da exportação anterior — ou o arquivo único entregue antes — pelos **seis** arquivos da pasta `pacote`. Não mantenha os antigos junto dos novos. Preserve `appsscript.json` e a configuração do projeto.
 4. Os nomes `01_...` a `06_...` ajudam a organização; o código não depende da ordem de carregamento. Não instalar na montagem EuroRoma e não substituir o script de PDF/histórico daquela planilha.
-5. Confira os IDs e a pasta de XML no início de `01_Configuracoes_Nucleo.gs`. Todos os IDs operacionais centrais ficam ali. O cadastro de fornecedores e fontes fica nas próprias abas.
+5. Confira os IDs e a pasta de XML no início de `01_Configuracoes_Nucleo.gs`. Todos os IDs operacionais centrais ficam ali. **Fornecedores** é agora a única aba de cadastro e configuração das fontes de pedidos (colunas A:L).
 6. Execute `testarRegrasConsolidadoraV3()`. Esperado: 17 aprovados, zero falhas, dadosAlterados = 0.
 7. Execute `diagnosticarConsolidadoraV3()`. Avisos de pedidos/NFs legados são esperados. Erros de cabeçalho, duplicidade ou integridade precisam ser resolvidos antes de operar. O diagnóstico informa até 25 exemplos para não truncar o log.
 8. Atualize a página da planilha. O menu **Consolidadora > Abrir painel central** abre a interface. Também é possível executar `abrirPainelCentralConsolidadoraV2()` no editor.
@@ -60,14 +60,16 @@ Todos esses passos são de teste. Os testes locais entregues não substituem est
 
 ## Adicionar outro fornecedor com a mesma estrutura
 
-1. Em `Fornecedores`, cadastrar ID, nome, **CNPJ como texto com 14 dígitos** e Ativo = SIM. O ID operacional é o ID dessa aba.
-2. Em `Fontes - Pedidos`, cadastrar uma única fonte ativa para esse CNPJ: ID técnico da fonte, nome, CNPJ, montagem, histórico, aba de montagem, prefixo dos históricos, modo `SOMENTE PREPARAÇÃO` e Ativo = SIM. O ID técnico deve usar letras, números, hífen ou sublinhado.
+1. Na única aba `Fornecedores`, preencha A:D: `ID Fornecedor`, `Nome`, **`CNPJ` como texto com 14 dígitos**, `Ativo` = `Sim`. O cadastro da NF funciona sem fonte de pedidos.
+2. Para integrar pedidos do fornecedor, preencha E:K na mesma linha: `ID Fonte Pedidos` (por exemplo, `EUROROMA`), `ID Planilha Montagem`, `ID Planilha Histórico`, `Aba Montagem`, `Prefixo Histórico`, `Modo Integração` = `SOMENTE PREPARAÇÃO` e `Fonte Pedidos Ativa` = `SIM`; observações ficam em L. O ID de fonte aceita apenas letras, números, hífen ou sublinhado. Para fornecedor sem integração, mantenha E:K vazias.
 3. A montagem precisa ter `Cadastro` com os cabeçalhos `CÓD FORNECEDOR`, `UNIDADE` e `ATIVO`. A posição dessas colunas é descoberta pelo cabeçalho. A aprovação verifica código/unidade nesse cadastro.
 4. Os históricos devem usar o layout comum de dez colunas: COD, COD FORN, PRODUTO, COR, QUANTIDADE, UNIDADE, UN por Pacote, Nome COR, $ UN e $. Quantidades e preços devem ser números; códigos devem ser texto.
 5. O nome da aba segue o prefixo configurado mais `AAAA-MM-DD_HH-MM-SS`. O número da loja fica em L1:M1, com o rótulo `Nº PEDIDO`, e precisa ocorrer uma única vez em `Índice!A4:A`.
 6. Usar a mesma pasta de XMLs configurada no núcleo, ou alterar a pasta central para um lote de importação. Fornecedores dos XMLs precisam estar cadastrados/ativos; a fonte estruturada é exigida para aprovar seus pedidos.
 
 Não é necessário copiar funções por marca. Layout diferente demanda adaptar o perfil comum; o sistema não interpreta PDF ou pedido informal como histórico estruturado.
+
+**Migração de cadastro único (16/11/2026):** o código do pacote usa exclusivamente `Fornecedores` para configurar fontes; a lista `c.fontes` é calculada em memória. A aba antiga `Fontes - Pedidos` permanece temporariamente na planilha de laboratório **apenas para compatibilidade com um eventual Apps Script ainda não atualizado**. Primeiro instale os seis módulos vigentes do repositório, execute `testarRegrasConsolidadoraV3()` e `diagnosticarConsolidadoraV3()`, confira sincronização e validação de NF, e só então exclua a aba antiga. Os testes registrados, os lotes homologados e seus vínculos não devem ser reimportados ou limpos para esta migração.
 
 ## Retomada e rastreabilidade
 
