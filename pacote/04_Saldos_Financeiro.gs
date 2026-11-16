@@ -372,7 +372,7 @@ function ceSaldosLabLerNota_(nota) {
 function ceSaldosLabDiferenca_(a,b) {
   return typeof a==='number'&&typeof b==='number'?Math.abs(a-b)>0.000001:a!==b;
 }
-function ceSaldosLabPlano_(c,alvo) {
+function ceSaldosLabPlano_(c,alvo,saldos,transitos) {
   ceAmbiente_();
   ceAssert_(CE_SALDOS_LAB.ativo===true&&CE_CONFIG.AMBIENTE==='TESTE','Sincronizacao LAB desativada.');
   ceAssert_(c.ss.getId()===CE_SALDOS_LAB.consolidadora,'A origem V3 nao e a planilha de LAB autorizada.');
@@ -391,15 +391,24 @@ function ceSaldosLabPlano_(c,alvo) {
   ceAssert_(ceId_(cfg.idMontagem)===alvo.montagem,'ID em Configuracoes nao corresponde ao destino.');
   // Os dois historicos sao exclusivamente TESTE e nao precisam ser iguais.
   // Exigimos os dois IDs exatos para impedir trocas silenciosas de origem.
+  ceAssert_(ceTxt_(cfg.idFornecedor)===alvo.fornecedor,'ID fornecedor mudou na montagem.');
   ceAssert_(ceId_(cfg.historico)===alvo.historicoMontagem,'Historico da montagem mudou.');
   ceAssert_(ceId_(cfg.consolidadora)===CE_SALDOS_LAB.consolidadora,'Origem V3 diferente.');
   ceAssert_(ceNorm_(cfg.estado)==='DESATIVADA','Publicacao comercial deve permanecer DESATIVADA.');
+  ceAssert_(ceNorm_(cfg.autorizacaoLab)===ceNorm_(CE_SALDOS_LAB.autorizacao),
+    'Autorizacao explicita LAB ausente ou modificada.');
+  const historicoFonte=ceId_(fonte.historico),alternativo=ceId_(cfg.historicoV3Alternativo);
+  if(ceId_(cfg.historico)!==historicoFonte)
+    ceAssert_(alternativo===historicoFonte,
+      'Historico V3 divergente: configure Histórico V3 alternativo (ID) com o ID exato da fonte.');
+  else ceAssert_(!alternativo||alternativo===historicoFonte,
+      'Historico V3 alternativo desatualizado.');
   const cadastro=ss.getSheetByName('Cadastro'),pedido=ss.getSheetByName('Pedido'),resumo=ss.getSheetByName('Resumo');
   ceAssert_(cadastro&&pedido&&resumo,'Aba Cadastro, Pedido ou Resumo ausente.');
   const cab=pedido.getRange(10,1,1,17).getDisplayValues()[0];
   ceAssert_(cab[0]==='COD FORN'&&cab[5]==='SALDO FÁBRICA'&&cab[6]==='EM TRANSPORTE'&&
     cab[8]==='QTD PEDIR'&&cab[16]==='SKU','Cabecalho Pedido alterado.');
-  const cfgLinhas=ss.getSheetByName('Configurações').getRange(1,1,40,3).getDisplayValues();
+  const cfgLinhas=ss.getSheetByName('Configurações').getRange(1,1,Math.min(ss.getSheetByName('Configurações').getLastRow(),100),3).getDisplayValues();
   const linhaCfg=label=>cfgLinhas.findIndex(row=>ceNorm_(row[0])===ceNorm_(label))+1;
   const rIni=linhaCfg('Primeira linha de itens'),rFim=linhaCfg('Última linha de itens');
   ceAssert_(rIni>0&&rFim>0,'Parametros de linhas ausentes.');
@@ -409,11 +418,10 @@ function ceSaldosLabPlano_(c,alvo) {
   const last=cadastro.getLastRow();
   const tabela=last>1?cadastro.getRange(2,1,last-1,13).getDisplayValues():[];
   const destino=pedido.getRange(ini,1,fim-ini+1,17).getDisplayValues();
-  const origem=cePreviaSaldos_(c),transitos=ceTransitoNfs_(c);
+  const listaSaldos=saldos||cePreviaSaldos_(c).saldos,listaTransitos=transitos||ceTransitoNfs_(c);
   const plano=cePublicacaoAnalisarCatalogo_({cnpj,cadastro:tabela,montagem:destino,linhaInicial:ini,
-    saldos:origem.saldos,transitos});
-  ceAssert_(plano.total>0&&(plano.prontos>0||plano.pendencias.length>0),
-    'Nenhum SKU com cobertura confiavel ou NF pendente; nenhuma escrita.');
+    saldos:listaSaldos,transitos:listaTransitos});
+  ceAssert_(plano.total>0,'Cadastro de SKUs ativos vazio; nenhuma escrita.');
   // Inconsistencias estruturais continuam bloqueando toda a sincronizacao.
   // Somente NF sem vinculo fica isolada no SKU para nao paralisar os demais.
   const pendentes=plano.linhas.filter(l=>!['COBERTO','COBERTO_PROVISORIO',
@@ -430,7 +438,7 @@ function ceSaldosLabPlano_(c,alvo) {
     'Layout de indicadores do Resumo foi alterado.');
   for(const etiqueta of ['Publicação de saldos','Última atualização saldos','Cobertura de saldos'])
     ceAssert_(linhaCfg(etiqueta)>0,'Indicador ausente em Configurações: '+etiqueta);
-  return {alvo,ss,pedido,resumo,cfgLinhas,linhaCfg,ini,fim,plano};
+  return {alvo,ss,cfg,pedido,resumo,cfgLinhas,linhaCfg,ini,fim,plano};
 }
 /**
  * Preflight de todas as linhas antes da primeira escrita. O marcador da nota
@@ -502,7 +510,7 @@ function ceSaldosLabAtualizarIndicadores_(ctx,origem) {
   });
   resumo.getRange(21,2,5,2).setValues([
     ['DESATIVADA (EXTERNA)','Sincronização de saldos apenas em TESTE; nenhum financeiro externo'],
-    [data,'Atualização no arquivo antigo de montagem EuroRoma via '+origem],
+    [data,'Atualização da montagem '+ctx.alvo.fornecedor+' via '+origem],
     [cobertos+'/'+plano.total+' SKUs',aberto+' nao estao cobertos; '+pendencias+' com NF pendente'],
     [plano.fabricaCoberta+' UN (TESTE)','Somente SKUs cobertos, inclusive conciliacao provisoria'],
     [plano.transporteCoberto+' UN (TESTE)',
