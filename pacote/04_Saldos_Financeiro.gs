@@ -176,9 +176,11 @@ function cePublicacaoConfiguracoes_(sh) {
     map.set(chave,{valor:ceTxt_(linha[1]),linha:i+1});
   });
   const busca=(nome)=>{const item=map.get(ceNorm_(nome));return item?item.valor:'';};
-  return {cnpj:busca('CNPJ fornecedor'),idMontagem:busca('ID planilha montagem'),
-    historico:busca('ID histórico pedidos'),estado:busca('Publicação de saldos'),
-    consolidadora:busca('ID Consolidadora V3')};
+  return {idFornecedor:busca('ID fornecedor'),cnpj:busca('CNPJ fornecedor'),
+    idMontagem:busca('ID planilha montagem'),historico:busca('ID histórico pedidos'),
+    estado:busca('Publicação de saldos'),consolidadora:busca('ID Consolidadora V3'),
+    autorizacaoLab:busca('Sincronização LAB de saldos'),
+    historicoV3Alternativo:busca('Histórico V3 alternativo (ID)')};
 }
 /**
  * Funcao pura usada tanto em diagnostico quanto nos testes Node. Nao acessa Drive.
@@ -312,27 +314,54 @@ function cePublicarSaldosComerciaisV3() {
 }
 
 /**
- * ETAPA 1.2 - SINCRONIZACAO AUTOMATICA EXCLUSIVAMENTE ENTRE ARQUIVOS DE TESTE.
- * A V3 continua em TESTE; CE_CONFIG.PUBLICAR_SALDOS continua FALSE.
- * Ativa apenas o fluxo explicitamente autorizado abaixo. O codigo e generico,
- * mas outros fornecedores exigem inclusao intencional na lista.
- *
- * A rotina NAO importa pedidos nem grava FAT/REC; projeta saldos de pedidos
- * homologados na V3, validados pelo calculo existente (ceSaldoPedido_).
+ * ETAPA 1.3 — SINCRONIZACAO LAB MULTIFORNECEDOR.
+ * A fonte ativa da V3 é descoberta automaticamente; um novo fornecedor
+ * NÃO é autorizado até ter o opt-in na própria montagem:
+ * Configurações: Sincronização LAB de saldos = AUTORIZADA TESTE
+ * Publicação comercial deve continuar DESATIVADA.
  */
-const CE_SALDOS_LAB = Object.freeze({
-  ativo: true,
-  consolidadora: '15E_t21P8x_EBHQD3Qjm7D0aQvElaowhszVTjoee13m0',
-  destinos: Object.freeze([
-    Object.freeze({
-      fornecedor: 'EUROROMA',
-      cnpj: '07182774000120',
-      montagem: '1IHgGRuZN3Q9afTybkw6Dd0MhtqpClVsGwtxxAVcdVGU',
-      historicoV3: '1XaoaRV8_UvGi9lG20onLyF5i1yxu_DNie0vSR54A35o',
-      historicoMontagem: '1NgD6YhE3F3IADNzN3Ruv5O9DPajw8CELMDsfFYbXFAY'
-    })
-  ])
+const CE_SALDOS_LAB=Object.freeze({
+  ativo:true,consolidadora:CE_CONFIG.PLANILHA_ID,autorizacao:'AUTORIZADA TESTE'
 });
+function ceSaldosLabDescobrir_(c) {
+  ceAmbiente_();
+  ceAssert_(CE_SALDOS_LAB.ativo===true&&CE_CONFIG.AMBIENTE==='TESTE',
+    'Sincronização LAB não está autorizada.');
+  ceAssert_(c.ss.getId()===CE_SALDOS_LAB.consolidadora,
+    'Origem V3 de TESTE incorreta.');
+  ceAssert_(CE_CONFIG.PUBLICAR_SALDOS===false&&CE_CONFIG.ENVIAR_FINANCEIRO===false,
+    'Publicação externa ou financeiro habilitados: sincronização bloqueada.');
+  const fontes=c.fontes.lista.filter(f=>ceNorm_(f.ativo)==='SIM');
+  const contagem=new Map();
+  fontes.forEach(f=>{
+    const id=ceId_(f.montagem);contagem.set(id,(contagem.get(id)||0)+1);
+  });
+  const autorizados=[],ignorados=[],bloqueados=[];
+  for(const f of fontes) {
+    const fornecedor=ceTxt_(f.id);
+    try {
+      ceAssert_(/^[A-Z0-9_-]{2,30}$/.test(fornecedor),'ID fornecedor inválido.');
+      ceFornecedor_(c,f.cnpj,true);
+      const montagem=ceId_(f.montagem);
+      ceAssert_(/^[A-Za-z0-9_-]{20,}$/.test(montagem),'ID montagem inválido.');
+      ceAssert_(contagem.get(montagem)===1,'Montagem repetida em duas fontes ativas.');
+      const ss=SpreadsheetApp.openById(montagem);
+      const cfg=cePublicacaoConfiguracoes_(ss.getSheetByName('Configurações'));
+      const opt=ceNorm_(cfg.autorizacaoLab);
+      if(!opt||opt==='DESATIVADA'){
+        ignorados.push({fornecedor,montagem,motivo:opt?'DESATIVADA':'SEM_AUTORIZACAO_EXPLICITA'});
+        continue;
+      }
+      ceAssert_(opt===ceNorm_(CE_SALDOS_LAB.autorizacao),
+        'Valor de Sincronização LAB de saldos inesperado.');
+      autorizados.push({fornecedor,cnpj:ceCnpj_(f.cnpj),montagem,
+        historicoV3:ceId_(f.historico),historicoMontagem:ceId_(cfg.historico)});
+    } catch(e) {
+      bloqueados.push({fornecedor,resultado:'BLOQUEADO',motivo:String(e&&e.message||e)});
+    }
+  }
+  return {fontesAtivas:fontes.length,autorizados,ignorados,bloqueados};
+}
 function ceSaldosLabNota_(sku,col,numero) {
   return 'CEV3|SALDOS_LAB|V1|'+sku+'|'+col+'|'+numero;
 }
