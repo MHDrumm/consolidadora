@@ -38,7 +38,7 @@ A aprovação de um documento, a aprovação de um pedido, o faturamento e o rec
 3. Substitua os módulos `.gs` da exportação anterior — ou o arquivo único entregue antes — pelos **seis** arquivos da pasta `pacote`. Não mantenha os antigos junto dos novos. Preserve `appsscript.json` e a configuração do projeto.
 4. Os nomes `01_...` a `06_...` ajudam a organização; o código não depende da ordem de carregamento. Não instalar na montagem EuroRoma e não substituir o script de PDF/histórico daquela planilha.
 5. Confira os IDs e a pasta de XML no início de `01_Configuracoes_Nucleo.gs`. Todos os IDs operacionais centrais ficam ali. **Fornecedores** é agora a única aba de cadastro e configuração das fontes de pedidos (colunas A:L).
-6. Execute `testarRegrasConsolidadoraV3()`. Esperado: 17 aprovados, zero falhas, dadosAlterados = 0.
+6. Execute `testarRegrasConsolidadoraV3()`. Esperado: 20 aprovados, zero falhas, dadosAlterados = 0.
 7. Execute `diagnosticarConsolidadoraV3()`. Avisos de pedidos/NFs legados são esperados. Erros de cabeçalho, duplicidade ou integridade precisam ser resolvidos antes de operar. O diagnóstico informa até 25 exemplos para não truncar o log.
 8. Atualize a página da planilha. O menu **Consolidadora > Abrir painel central** abre a interface. Também é possível executar `abrirPainelCentralConsolidadoraV2()` no editor.
 9. Execute `instalarSincronizacaoAutomaticaF13_5()` e confira que existe somente um gatilho `f135SincronizacaoAgendada`, a cada 15 minutos. Remova gatilhos diretos antigos de importação/vínculo. Gatilhos de outras contas precisam ser conferidos por seus proprietários.
