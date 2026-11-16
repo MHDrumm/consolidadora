@@ -49,7 +49,7 @@
 | Consolidadora V3 | `15E_t21P8x_EBHQD3Qjm7D0aQvElaowhszVTjoee13m0` | mesmo ID |
 | Pasta PDF (ID) | vazia | vazia |
 
-**Histórico EuroRoma conciliado (16/11/2026):** a V3 foi reconfigurada para o histórico da montagem `1NgD6YhE3F3IADNzN3Ruv5O9DPajw8CELMDsfFYbXFAY`. O antigo histórico LAB `1XaoaRV8_UvGi9lG20onLyF5i1yxu_DNie0vSR54A35o` fica preservado apenas para auditoria dos testes anteriores. O código da V3 agora lê as fontes de pedidos na própria aba `Fornecedores` (E:L), sem duplicar cadastro; a aba legada `Fontes - Pedidos` somente pode ser excluída após atualizar os módulos Apps Script da V3 e validar os diagnósticos.
+**Histórico EuroRoma conciliado (16/11/2026):** a V3 foi reconfigurada para o histórico da montagem `1NgD6YhE3F3IADNzN3Ruv5O9DPajw8CELMDsfFYbXFAY`. O antigo histórico LAB `1XaoaRV8_UvGi9lG20onLyF5i1yxu_DNie0vSR54A35o` fica preservado apenas para auditoria dos testes anteriores. O código da V3 agora lê as fontes de pedidos na própria aba `Fornecedores` (E:L), sem duplicar cadastro; a aba legada `Fontes - Pedidos` foi excluída da V3 de laboratório em 16/11/2026 após testes 20/20, diagnóstico `INTEGRIDADE_OK` e comparação dos cadastros; resta validar os fluxos funcionais após a exclusão.
 
 **Pasta PDF vazia:** por compatibilidade, o pacote utiliza a primeira pasta da planilha quando não informada. É recomendável preencher `Pasta PDF (ID)` com uma pasta de laboratório explícita antes de testar a criação de PDF. Não precisa modificar o código para trocar o destino.
 
