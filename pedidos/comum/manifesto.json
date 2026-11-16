@@ -1,0 +1,17 @@
+{
+  "nome": "Pedidos Unificados V1",
+  "ambiente": "TESTE",
+  "instalar_em_cada_projeto": [
+    "01_Config_Nucleo.gs",
+    "02_Numeracao_F132.gs",
+    "03_Pedido_PDF_Historico.gs",
+    "04_Menu_Diagnosticos.gs"
+  ],
+  "fontes": {
+    "circulo": "F13.8 + F13.7 enviados pelo usuário",
+    "euroroma": "pedidos/euroroma/apps-script/Codigo.gs e diagnósticos, revisão de 16-11-2026"
+  },
+  "nao_instalar": ["MenuSaldosF11.gs", "AuditoriaFinalF13_6.gs", "F13.2/F13.3/F13.4 avulsos", "F13.7 antigo com V2"],
+  "publicacao_comercial": false,
+  "envio_financeiro_externo": false
+}
