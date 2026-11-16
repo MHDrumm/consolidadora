@@ -323,16 +323,62 @@ function cePublicarSaldosComerciaisV3() {
 const CE_SALDOS_LAB = Object.freeze({
   ativo: true,
   consolidadora: '15E_t21P8x_EBHQD3Qjm7D0aQvElaowhszVTjoee13m0',
-  destinos: Object.freeze([
-    Object.freeze({
-      fornecedor: 'EUROROMA',
-      cnpj: '07182774000120',
-      montagem: '1IHgGRuZN3Q9afTybkw6Dd0MhtqpClVsGwtxxAVcdVGU',
-      historicoV3: '1XaoaRV8_UvGi9lG20onLyF5i1yxu_DNie0vSR54A35o',
-      historicoMontagem: '1NgD6YhE3F3IADNzN3Ruv5O9DPajw8CELMDsfFYbXFAY'
-    })
-  ])
+  abaDestinos: 'Destinos - Saldos LAB',
+  maxDestinos: 30
 });
+/**
+ * Cadastro explícito de autorizações, independente do código. Cada nova fonte
+ * necessita também de cadastro ATIVO em "Fontes - Pedidos", Configurações
+ * coerentes na montagem e aprovação humana SIM na aba Destinos - Saldos LAB.
+ * NAO/SIM são estados de LAB, não de publicação comercial.
+ */
+function ceSaldosLabDestinos_(c) {
+  ceAmbiente_();
+  ceAssert_(CE_SALDOS_LAB.ativo===true&&CE_CONFIG.AMBIENTE==='TESTE',
+    'Sincronização LAB desativada.');
+  ceAssert_(c.ss.getId()===CE_SALDOS_LAB.consolidadora,
+    'A origem V3 não é a planilha de laboratório autorizada.');
+  ceAssert_(CE_CONFIG.PUBLICAR_SALDOS===false&&CE_CONFIG.ENVIAR_FINANCEIRO===false,
+    'Publicação comercial ou financeiro externo não podem estar habilitados.');
+  const sh=c.ss.getSheetByName(CE_SALDOS_LAB.abaDestinos);
+  ceAssert_(sh,'Aba de destinos LAB ausente. Configurar antes de sincronizar.');
+  ceAssert_(sh.getLastRow()>=2&&sh.getLastRow()<=CE_SALDOS_LAB.maxDestinos+1,
+    'Quantidade de linhas do cadastro de destinos fora do limite.');
+  const esperado=['ID FORNECEDOR','CNPJ','ID MONTAGEM','ID HISTORICO V3',
+    'ID HISTORICO MONTAGEM','AUTORIZADO LAB','OBSERVACOES'];
+  const cab=sh.getRange(1,1,1,7).getDisplayValues()[0].map(ceNorm_);
+  ceAssert_(esperado.every((v,i)=>cab[i]===v),
+    'Cabeçalhos de Destinos - Saldos LAB incompatíveis.');
+  const rows=sh.getRange(2,1,sh.getLastRow()-1,7).getDisplayValues(),ativos=[];
+  const ids=new Set(),montagens=new Set(),cnpjs=new Set();
+  for(let i=0;i<rows.length;i++) {
+    const r=rows[i],id=ceTxt_(r[0]),estado=ceNorm_(r[5]);
+    if(!r.some(v=>ceTxt_(v)))continue;
+    ceAssert_(id,'Destino LAB sem identificador na linha '+(i+2));
+    ceAssert_(['SIM','NAO'].includes(estado),
+      'Autorização LAB deve ser SIM ou NÃO na linha '+(i+2));
+    if(estado!=='SIM')continue;
+    const fornecedor=id.toUpperCase(),cnpj=ceCnpj_(r[1]),
+      montagem=ceId_(r[2]),historicoV3=ceId_(r[3]),
+      historicoMontagem=ceId_(r[4]);
+    ceAssert_(cnpj.length===14&&/^\d{14}$/.test(cnpj)&&
+      !!montagem&&!!historicoV3&&!!historicoMontagem,
+      'Destino LAB ativo incompleto: '+fornecedor);
+    ceAssert_(!ids.has(fornecedor)&&!montagens.has(montagem)&&!cnpjs.has(cnpj),
+      'Destino LAB duplicado/ambíguo: '+fornecedor);
+    ids.add(fornecedor);montagens.add(montagem);cnpjs.add(cnpj);
+    const fontes=c.fontes.lista.filter(f=>ceTxt_(f.id)===fornecedor&&
+      ceNorm_(f.ativo)==='SIM');
+    ceAssert_(fontes.length===1,'Fonte ativa não encontrada ou ambígua: '+fornecedor);
+    const fonte=fontes[0];
+    ceAssert_(ceCnpj_(fonte.cnpj)===cnpj&&
+      ceId_(fonte.montagem)===montagem&&ceId_(fonte.historico)===historicoV3,
+      'Cadastro LAB diverge de Fontes - Pedidos: '+fornecedor);
+    ativos.push({fornecedor,cnpj,montagem,historicoV3,historicoMontagem});
+  }
+  ceAssert_(ativos.length>0,'Nenhum fornecedor explicitamente autorizado no LAB.');
+  return ativos;
+}
 function ceSaldosLabNota_(sku,col,numero) {
   return 'CEV3|SALDOS_LAB|V1|'+sku+'|'+col+'|'+numero;
 }
@@ -473,43 +519,88 @@ function ceSaldosLabAtualizarIndicadores_(ctx,origem) {
   });
   resumo.getRange(21,2,5,2).setValues([
     ['DESATIVADA (EXTERNA)','Sincronização de saldos apenas em TESTE; nenhum financeiro externo'],
-    [data,'Atualização no arquivo antigo de montagem EuroRoma via '+origem],
+    [data,'Atualização da montagem '+ctx.alvo.fornecedor+' via '+origem],
     [cobertos+'/'+plano.total+' SKUs',aberto+' nao estao cobertos; '+pendencias+' com NF pendente'],
     [plano.fabricaCoberta+' UN (TESTE)','Somente SKUs cobertos, inclusive conciliacao provisoria'],
     [plano.transporteCoberto+' UN (TESTE)',
       'Somente SKUs cobertos; NF nao conciliadas ficam em NF - Em Trânsito, fora deste total']
   ]);
 }
-function ceSaldosLabExecutar_(c,origem) {
-  const destinos=CE_SALDOS_LAB.destinos;
-  ceAssert_(destinos.length===1,'Fluxo LAB da Etapa 1.2 autorizado somente para EuroRoma.');
-  const ctx=ceSaldosLabPlano_(c,destinos[0]),tarefas=ceSaldosLabAlteracoes_(ctx);
-  // Evita sobrescrever alterações feitas durante o preflight.
+/**
+ * Preparação em todos os destinos antes da primeira gravação.
+ * Um fornecedor bloqueado não impede os outros, mas nunca recebe escrita.
+ * A configuração central (cabeçalhos, IDs, autorização) falha fechada.
+ */
+function ceSaldosLabPreparar_(c) {
+  const destinos=ceSaldosLabDestinos_(c),aprovados=[],bloqueados=[];
+  destinos.forEach(alvo=>{
+    try {
+      const ctx=ceSaldosLabPlano_(c,alvo),tarefas=ceSaldosLabAlteracoes_(ctx);
+      aprovados.push({ctx,tarefas});
+    } catch(err) {
+      const motivo=String(err&&err.message||err);
+      Logger.log('CEV3 LAB fornecedor '+alvo.fornecedor+' BLOQUEADO: '+motivo);
+      bloqueados.push({fornecedor:alvo.fornecedor,destino:alvo.montagem,
+        resultado:'BLOQUEADO',motivo,linhasAtualizadas:0});
+    }
+  });
+  return {destinos,aprovados,bloqueados};
+}
+function ceSaldosLabAplicar_(item,origem) {
+  const {ctx,tarefas}=item;
+  // O preflight de todas as alterações já foi calculado. Revalidar cada linha
+  // antes de escrever; a planilha de um fornecedor nunca é destino de outro.
   for(const t of tarefas.alteracoes){
     const r=ctx.pedido.getRange(t.linha,6,1,2);
     ceAssert_(ceStable_(r.getValues()[0])===ceStable_(t.antes)&&
       ceStable_(r.getNotes()[0])===ceStable_(t.notasAntes),
-      'Dados mudaram durante a prévia: Pedido F'+t.linha+':G'+t.linha);
+      'Dados mudaram durante a prévia: '+ctx.alvo.fornecedor+
+      ' Pedido F'+t.linha+':G'+t.linha);
     r.setValues([t.depois]);r.setNotes([t.notasDepois]);
   }
   SpreadsheetApp.flush();
-  for(const t of tarefas.alteracoes) {
+  for(const t of tarefas.alteracoes){
     const r=ctx.pedido.getRange(t.linha,6,1,2);
     ceAssert_(ceStable_(r.getValues()[0])===ceStable_(t.depois)&&
       ceStable_(r.getNotes()[0])===ceStable_(t.notasDepois),
-      'Sincronização não foi confirmada: linha '+t.linha);
+      'Gravação LAB não confirmada em '+ctx.alvo.fornecedor+' linha '+t.linha);
   }
   ceSaldosLabAtualizarIndicadores_(ctx,origem);
-  return {etapa:'ETAPA_1_2_SALDOS_TESTE',origem,ambiente:'TESTE',fornecedor:ctx.alvo.fornecedor,
-    destino:ctx.alvo.montagem,resultado:'SINCRONIZADO',cobertos:tarefas.gerenciados,
+  return {fornecedor:ctx.alvo.fornecedor,destino:ctx.alvo.montagem,
+    resultado:'SINCRONIZADO',cobertos:tarefas.gerenciados,
     semCobertura:tarefas.semCobertura,linhasAtualizadas:tarefas.alteracoes.length,
     linhasComQuantidadeAlterada:tarefas.alteracoes.filter(t=>
       ceSaldosLabDiferenca_(t.antes[0],t.depois[0])||
       ceSaldosLabDiferenca_(t.antes[1],t.depois[1])).length,
-    fabricaTotal:ctx.plano.fabricaCoberta,transporteTotal:ctx.plano.transporteCoberto,
-    conciliacoesProvisorias:ctx.plano.provisorios,pendenciasConciliacao:ctx.plano.pendencias.length,
-    pendencias:ctx.plano.pendencias.slice(0,10).map(l=>({sku:l.sku,codigo:l.codigo,unidade:l.unidade,
-      transitoSemVinculo:l.nfSemVinculo,motivo:l.motivo})),
+    fabricaTotal:ctx.plano.fabricaCoberta,
+    transporteTotal:ctx.plano.transporteCoberto,
+    conciliacoesProvisorias:ctx.plano.provisorios,
+    pendenciasConciliacao:ctx.plano.pendencias.length,
+    pendencias:ctx.plano.pendencias.slice(0,10).map(l=>
+      ({sku:l.sku,codigo:l.codigo,unidade:l.unidade,
+        transitoSemVinculo:l.nfSemVinculo,motivo:l.motivo})),
+    publicacaoComercial:false,envioFinanceiroExterno:false};
+}
+function ceSaldosLabExecutar_(c,origem) {
+  const plano=ceSaldosLabPreparar_(c),resultados=[],bloqueados=plano.bloqueados.slice();
+  plano.aprovados.forEach(item=>{
+    try {resultados.push(ceSaldosLabAplicar_(item,origem));}
+    catch(err) {
+      const motivo=String(err&&err.message||err);
+      Logger.log('CEV3 LAB gravação '+item.ctx.alvo.fornecedor+' BLOQUEADA: '+motivo);
+      bloqueados.push({fornecedor:item.ctx.alvo.fornecedor,
+        destino:item.ctx.alvo.montagem,resultado:'BLOQUEADO',
+        motivo,linhasAtualizadas:null,
+        aviso:'Se houve falha durante escrita, confira F/G antes de repetir.'});
+    }
+  });
+  return {etapa:'ETAPA_1_2_SALDOS_TESTE',origem,ambiente:'TESTE',
+    resultado:bloqueados.length?
+      (resultados.length?'PARCIALMENTE_SINCRONIZADO':'BLOQUEADO'):'SINCRONIZADO',
+    fornecedores:resultados,bloqueados,
+    destinosAutorizados:plano.destinos.length,
+    fornecedoresSincronizados:resultados.length,
+    linhasAtualizadas:resultados.reduce((n,r)=>n+r.linhasAtualizadas,0),
     publicacaoComercial:false,envioFinanceiroExterno:false};
 }
 function ceSaldosLabTentar_(c,origem) {
@@ -526,22 +617,32 @@ function cePainelSincronizarSaldosTeste() {
 }
 
 /** Prévia exclusiva do LAB: usa as mesmas validacoes e nao grava. */
+/** Prévia de todos os destinos autorizados no LAB, sem qualquer escrita. */
 function cePainelPreviaSincronizacaoSaldosTeste() {
   return ceLock_(()=>{
-    const ctx=ceSaldosLabPlano_(ceContexto_(),CE_SALDOS_LAB.destinos[0]);
-    const tarefas=ceSaldosLabAlteracoes_(ctx);
-    return {etapa:'ETAPA_1_2_SALDOS_TESTE',modo:'PREVIA_SEM_GRAVACAO',
-      ambiente:'TESTE',destino:ctx.alvo.montagem,fornecedor:ctx.alvo.fornecedor,
-      cobertura:ctx.plano.prontos,totalSkus:ctx.plano.total,
-     semCobertura:tarefas.semCobertura,pendenciasConciliacao:tarefas.pendentesConciliacao,
-     conciliacoesProvisorias:ctx.plano.provisorios,linhasComMudanca:tarefas.alteracoes.length,
+    const preparado=ceSaldosLabPreparar_(ceContexto_());
+    const fornecedores=preparado.aprovados.map(({ctx,tarefas})=>({
+      fornecedor:ctx.alvo.fornecedor,destino:ctx.alvo.montagem,
+      resultado:'PREVIA_OK',cobertura:ctx.plano.prontos,totalSkus:ctx.plano.total,
+      semCobertura:tarefas.semCobertura,
+      pendenciasConciliacao:tarefas.pendentesConciliacao,
+      conciliacoesProvisorias:ctx.plano.provisorios,
+      linhasComMudanca:tarefas.alteracoes.length,
       linhasComQuantidadeAlterada:tarefas.alteracoes.filter(t=>
         ceSaldosLabDiferenca_(t.antes[0],t.depois[0])||
         ceSaldosLabDiferenca_(t.antes[1],t.depois[1])).length,
       totais:{fabrica:ctx.plano.fabricaCoberta,transporte:ctx.plano.transporteCoberto},
-     exemplos:ctx.plano.linhas.filter(l=>['COBERTO','COBERTO_PROVISORIO'].includes(l.situacao)).slice(0,10),
-     pendencias:ctx.plano.pendencias.slice(0,10).map(l=>({sku:l.sku,codigo:l.codigo,
-       unidade:l.unidade,transitoSemVinculo:l.nfSemVinculo,motivo:l.motivo})),
+      exemplos:ctx.plano.linhas.filter(l=>['COBERTO','COBERTO_PROVISORIO']
+        .includes(l.situacao)).slice(0,10),
+      pendencias:ctx.plano.pendencias.slice(0,10).map(l=>({
+        sku:l.sku,codigo:l.codigo,unidade:l.unidade,
+        transitoSemVinculo:l.nfSemVinculo,motivo:l.motivo}))
+    }));
+    return {etapa:'ETAPA_1_2_SALDOS_TESTE',modo:'PREVIA_SEM_GRAVACAO',
+      ambiente:'TESTE',destinosAutorizados:preparado.destinos.length,
+      fornecedores,bloqueados:preparado.bloqueados,
+      resultado:preparado.bloqueados.length?
+        (fornecedores.length?'PREVIA_PARCIAL':'PREVIA_BLOQUEADA'):'PREVIA_OK',
       usoComercial:false,envioFinanceiroExterno:false,alteracoes:0};
   });
 }

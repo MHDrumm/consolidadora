@@ -173,16 +173,16 @@ function ceHtmlPainel_() {
         .withFailureHandler(e=>{setBusy(false);target.textContent='';fail(e);})
         .cePainelPreviaPublicacaoSaldos();
     },true);
-    button(actions,'Prévia da sincronização EuroRoma (TESTE)',()=>{
-      const target=$('publicacaoPrevia');target.textContent='Conferindo a sincronização exclusiva de TESTE...';
+    button(actions,'Prévia de saldos — fornecedores autorizados (TESTE)',()=>{
+      const target=$('publicacaoPrevia');target.textContent='Conferindo todos os destinos de sincronização autorizados em TESTE...';
       setBusy(true);
       google.script.run.withSuccessHandler(r=>{setBusy(false);target.textContent=JSON.stringify(r,null,2);})
         .withFailureHandler(e=>{setBusy(false);target.textContent='';fail(e);})
         .cePainelPreviaSincronizacaoSaldosTeste();
     },true);
-    button(actions,'Sincronizar saldos da EuroRoma (TESTE)',()=>{
-      if(!confirm('Executar a sincronizacao somente na montagem EuroRoma de TESTE? Saldos sem cobertura permanecem vazios. Nenhum envio financeiro externo.'))return;
-      const target=$('publicacaoPrevia');target.textContent='Validando vinculos e atualizando a montagem EuroRoma de teste...';
+    button(actions,'Sincronizar saldos — fornecedores autorizados (TESTE)',()=>{
+      if(!confirm('Sincronizar F/G nas montagens dos fornecedores autorizados na aba Destinos - Saldos LAB? Fornecedores bloqueados serão listados. Saldos sem cobertura permanecem vazios. Nenhum envio financeiro externo.'))return;
+      const target=$('publicacaoPrevia');target.textContent='Validando vínculos e atualizando montagens autorizadas em TESTE...';
       setBusy(true);
       google.script.run.withSuccessHandler(r=>{
         setBusy(false);ultimoResultadoSaldos=JSON.stringify(r,null,2);target.textContent=ultimoResultadoSaldos;load();
@@ -370,7 +370,7 @@ function ceHtmlPainel_() {
     add(card,el('h3','Conferir saldos e propagação'));
     table(card,['Pedido homologado','Código','Fábrica','Transporte'],sim.pedidos.map(p=>[p.id,p.codigo,p.fabrica,p.transporte]));
     const p=add(card,el('pre'));
-    button(card,'Consultar prévia EuroRoma sem gravar',()=>simRun('cePainelPreviaSincronizacaoSaldosTeste',{},x=>p.textContent=JSON.stringify(x,null,2)),true);
+    button(card,'Consultar prévia multifornecedor sem gravar',()=>simRun('cePainelPreviaSincronizacaoSaldosTeste',{},x=>p.textContent=JSON.stringify(x,null,2)),true);
     add(card,el('p','O gatilho f135 continua responsável pela atualização automática. Use a aba Saldos para sincronização manual.','muted'));
   }
   function simulacoes(root){
