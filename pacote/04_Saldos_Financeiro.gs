@@ -517,68 +517,103 @@ function ceSaldosLabAtualizarIndicadores_(ctx,origem) {
       'Somente SKUs cobertos; NF nao conciliadas ficam em NF - Em Trânsito, fora deste total']
   ]);
 }
-function ceSaldosLabExecutar_(c,origem) {
-  const destinos=CE_SALDOS_LAB.destinos;
-  ceAssert_(destinos.length===1,'Fluxo LAB da Etapa 1.2 autorizado somente para EuroRoma.');
-  const ctx=ceSaldosLabPlano_(c,destinos[0]),tarefas=ceSaldosLabAlteracoes_(ctx);
-  // Evita sobrescrever alterações feitas durante o preflight.
+/** Preparar TODOS os destinos antes de qualquer escrita em F/G. */
+function ceSaldosLabPreparar_(c) {
+  const descoberta=ceSaldosLabDescobrir_(c),prontos=[],bloqueados=descoberta.bloqueados.slice();
+  if(descoberta.autorizados.length) {
+    const saldos=cePreviaSaldos_(c).saldos,transitos=ceTransitoNfs_(c);
+    for(const alvo of descoberta.autorizados) {
+      try {
+        const ctx=ceSaldosLabPlano_(c,alvo,saldos,transitos);
+        const tarefas=ceSaldosLabAlteracoes_(ctx);
+        prontos.push({ctx,tarefas});
+      }catch(e){
+        bloqueados.push({fornecedor:alvo.fornecedor,resultado:'BLOQUEADO',
+          motivo:String(e&&e.message||e)});
+      }
+    }
+  }
+  return {descoberta,prontos,bloqueados};
+}
+function ceSaldosLabResumo_(ctx,tarefas,resultado) {
+  const p=ctx.plano;
+  return {fornecedor:ctx.alvo.fornecedor,destino:ctx.alvo.montagem,resultado,
+    cobertos:tarefas.gerenciados,totalSkus:p.total,
+    semCobertura:tarefas.semCobertura,pendenciasConciliacao:tarefas.pendentesConciliacao,
+    conciliacoesProvisorias:p.provisorios,linhasComMudanca:tarefas.alteracoes.length,
+    linhasComQuantidadeAlterada:tarefas.alteracoes.filter(t=>
+      ceSaldosLabDiferenca_(t.antes[0],t.depois[0])||
+      ceSaldosLabDiferenca_(t.antes[1],t.depois[1])).length,
+    totais:{fabrica:p.fabricaCoberta,transporte:p.transporteCoberto},
+    exemplos:p.linhas.filter(l=>['COBERTO','COBERTO_PROVISORIO'].includes(l.situacao)).slice(0,5),
+    pendencias:p.pendencias.slice(0,5).map(l=>({sku:l.sku,codigo:l.codigo,
+      unidade:l.unidade,transitoSemVinculo:l.nfSemVinculo,motivo:l.motivo}))};
+}
+function ceSaldosLabAplicar_(ctx,tarefas,origem) {
+  // Se configuração/autorização mudar após a prévia, não alterar F/G.
+  const atual=cePublicacaoConfiguracoes_(ctx.ss.getSheetByName('Configurações'));
+  ceAssert_(ceStable_(atual)===ceStable_(ctx.cfg),
+    'Configurações mudaram após a prévia; repita a sincronização.');
+  ceAssert_(CE_CONFIG.AMBIENTE==='TESTE'&&CE_CONFIG.PUBLICAR_SALDOS===false&&
+    CE_CONFIG.ENVIAR_FINANCEIRO===false,'Bloqueio comercial/financeiro removido.');
   for(const t of tarefas.alteracoes){
     const r=ctx.pedido.getRange(t.linha,6,1,2);
     ceAssert_(ceStable_(r.getValues()[0])===ceStable_(t.antes)&&
       ceStable_(r.getNotes()[0])===ceStable_(t.notasAntes),
-      'Dados mudaram durante a prévia: Pedido F'+t.linha+':G'+t.linha);
+      'Dados mudaram durante a prévia: '+ctx.alvo.fornecedor+
+      ' Pedido F'+t.linha+':G'+t.linha);
     r.setValues([t.depois]);r.setNotes([t.notasDepois]);
   }
   SpreadsheetApp.flush();
-  for(const t of tarefas.alteracoes) {
+  for(const t of tarefas.alteracoes){
     const r=ctx.pedido.getRange(t.linha,6,1,2);
     ceAssert_(ceStable_(r.getValues()[0])===ceStable_(t.depois)&&
       ceStable_(r.getNotes()[0])===ceStable_(t.notasDepois),
-      'Sincronização não foi confirmada: linha '+t.linha);
+      'Sincronização não confirmada: '+ctx.alvo.fornecedor+' linha '+t.linha);
   }
   ceSaldosLabAtualizarIndicadores_(ctx,origem);
-  return {etapa:'ETAPA_1_2_SALDOS_TESTE',origem,ambiente:'TESTE',fornecedor:ctx.alvo.fornecedor,
-    destino:ctx.alvo.montagem,resultado:'SINCRONIZADO',cobertos:tarefas.gerenciados,
-    semCobertura:tarefas.semCobertura,linhasAtualizadas:tarefas.alteracoes.length,
-    linhasComQuantidadeAlterada:tarefas.alteracoes.filter(t=>
-      ceSaldosLabDiferenca_(t.antes[0],t.depois[0])||
-      ceSaldosLabDiferenca_(t.antes[1],t.depois[1])).length,
-    fabricaTotal:ctx.plano.fabricaCoberta,transporteTotal:ctx.plano.transporteCoberto,
-    conciliacoesProvisorias:ctx.plano.provisorios,pendenciasConciliacao:ctx.plano.pendencias.length,
-    pendencias:ctx.plano.pendencias.slice(0,10).map(l=>({sku:l.sku,codigo:l.codigo,unidade:l.unidade,
-      transitoSemVinculo:l.nfSemVinculo,motivo:l.motivo})),
+  return Object.assign(ceSaldosLabResumo_(ctx,tarefas,'SINCRONIZADO'),
+    {linhasAtualizadas:tarefas.alteracoes.length});
+}
+function ceSaldosLabExecutar_(c,origem) {
+  const p=ceSaldosLabPreparar_(c),fornecedores=[],bloqueados=p.bloqueados.slice();
+  // Uma fonte com inconsistência não interrompe outras montagens independentes.
+  for(const {ctx,tarefas} of p.prontos){
+    try {fornecedores.push(ceSaldosLabAplicar_(ctx,tarefas,origem));}
+    catch(e){
+      bloqueados.push({fornecedor:ctx.alvo.fornecedor,resultado:'BLOQUEADO',
+        motivo:String(e&&e.message||e),
+        aviso:'Confira F/G desta montagem antes de repetir; pode existir gravação parcial.'});
+    }
+  }
+  const resultado=bloqueados.length?(fornecedores.length?'PARCIAL':'BLOQUEADO'):
+    (fornecedores.length?'SINCRONIZADO':'SEM_FORNECEDORES_AUTORIZADOS');
+  return {etapa:'ETAPA_1_3_SALDOS_MULTIFORNECEDOR',ambiente:'TESTE',origem,resultado,
+    fontesAtivas:p.descoberta.fontesAtivas,autorizados:p.descoberta.autorizados.length,
+    fornecedores,ignorados:p.descoberta.ignorados,bloqueados,
+    linhasAtualizadas:fornecedores.reduce((s,f)=>s+f.linhasAtualizadas,0),
     publicacaoComercial:false,envioFinanceiroExterno:false};
 }
 function ceSaldosLabTentar_(c,origem) {
-  try{return ceSaldosLabExecutar_(c,origem);}catch(e){
+  try {return ceSaldosLabExecutar_(c,origem);}catch(e){
     const mensagem=String(e&&e.message||e);
     Logger.log('CEV3 SALDOS LAB BLOQUEADO ['+origem+']: '+mensagem);
-    return {etapa:'ETAPA_1_2_SALDOS_TESTE',resultado:'BLOQUEADO',origem,mensagem,
-      linhasAtualizadas:null,aviso:'Se a falha ocorreu durante gravação, confira a montagem antes de repetir.'};
+    return {etapa:'ETAPA_1_3_SALDOS_MULTIFORNECEDOR',
+      resultado:'BLOQUEADO',origem,mensagem,linhasAtualizadas:null,
+      aviso:'Confira montagens se a falha ocorreu durante gravação.'};
   }
 }
-/** Botao manual do painel: reusa o mesmo codigo do gatilho de 15 minutos. */
 function cePainelSincronizarSaldosTeste() {
   return ceLock_(()=>ceSaldosLabExecutar_(ceContexto_(),'PAINEL'));
 }
-
-/** Prévia exclusiva do LAB: usa as mesmas validacoes e nao grava. */
 function cePainelPreviaSincronizacaoSaldosTeste() {
   return ceLock_(()=>{
-    const ctx=ceSaldosLabPlano_(ceContexto_(),CE_SALDOS_LAB.destinos[0]);
-    const tarefas=ceSaldosLabAlteracoes_(ctx);
-    return {etapa:'ETAPA_1_2_SALDOS_TESTE',modo:'PREVIA_SEM_GRAVACAO',
-      ambiente:'TESTE',destino:ctx.alvo.montagem,fornecedor:ctx.alvo.fornecedor,
-      cobertura:ctx.plano.prontos,totalSkus:ctx.plano.total,
-     semCobertura:tarefas.semCobertura,pendenciasConciliacao:tarefas.pendentesConciliacao,
-     conciliacoesProvisorias:ctx.plano.provisorios,linhasComMudanca:tarefas.alteracoes.length,
-      linhasComQuantidadeAlterada:tarefas.alteracoes.filter(t=>
-        ceSaldosLabDiferenca_(t.antes[0],t.depois[0])||
-        ceSaldosLabDiferenca_(t.antes[1],t.depois[1])).length,
-      totais:{fabrica:ctx.plano.fabricaCoberta,transporte:ctx.plano.transporteCoberto},
-     exemplos:ctx.plano.linhas.filter(l=>['COBERTO','COBERTO_PROVISORIO'].includes(l.situacao)).slice(0,10),
-     pendencias:ctx.plano.pendencias.slice(0,10).map(l=>({sku:l.sku,codigo:l.codigo,
-       unidade:l.unidade,transitoSemVinculo:l.nfSemVinculo,motivo:l.motivo})),
-      usoComercial:false,envioFinanceiroExterno:false,alteracoes:0};
+    const p=ceSaldosLabPreparar_(ceContexto_());
+    const fornecedores=p.prontos.map(x=>ceSaldosLabResumo_(x.ctx,x.tarefas,'PRONTO'));
+    return {etapa:'ETAPA_1_3_SALDOS_MULTIFORNECEDOR',
+      modo:'PREVIA_SEM_GRAVACAO',ambiente:'TESTE',alteracoes:0,
+      fontesAtivas:p.descoberta.fontesAtivas,autorizados:p.descoberta.autorizados.length,
+      fornecedores,ignorados:p.descoberta.ignorados,bloqueados:p.bloqueados,
+      publicacaoComercial:false,envioFinanceiroExterno:false};
   });
 }
