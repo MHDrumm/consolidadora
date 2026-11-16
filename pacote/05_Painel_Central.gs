@@ -173,16 +173,16 @@ function ceHtmlPainel_() {
         .withFailureHandler(e=>{setBusy(false);target.textContent='';fail(e);})
         .cePainelPreviaPublicacaoSaldos();
     },true);
-    button(actions,'Prévia da sincronização EuroRoma (TESTE)',()=>{
-      const target=$('publicacaoPrevia');target.textContent='Conferindo a sincronização exclusiva de TESTE...';
+    button(actions,'Prévia dos saldos por fornecedor (TESTE)',()=>{
+      const target=$('publicacaoPrevia');target.textContent='Conferindo os fornecedores autorizados e saldos de TESTE...';
       setBusy(true);
       google.script.run.withSuccessHandler(r=>{setBusy(false);target.textContent=JSON.stringify(r,null,2);})
         .withFailureHandler(e=>{setBusy(false);target.textContent='';fail(e);})
         .cePainelPreviaSincronizacaoSaldosTeste();
     },true);
-    button(actions,'Sincronizar saldos da EuroRoma (TESTE)',()=>{
-      if(!confirm('Executar a sincronizacao somente na montagem EuroRoma de TESTE? Saldos sem cobertura permanecem vazios. Nenhum envio financeiro externo.'))return;
-      const target=$('publicacaoPrevia');target.textContent='Validando vinculos e atualizando a montagem EuroRoma de teste...';
+    button(actions,'Sincronizar fornecedores autorizados (TESTE)',()=>{
+      if(!confirm('Sincronizar F/G apenas nas montagens com autorização LAB explícita? Saldos sem cobertura permanecem vazios. Sem publicação comercial ou envio financeiro externo.'))return;
+      const target=$('publicacaoPrevia');target.textContent='Validando vínculos e atualizando as montagens autorizadas de TESTE...';
       setBusy(true);
       google.script.run.withSuccessHandler(r=>{
         setBusy(false);ultimoResultadoSaldos=JSON.stringify(r,null,2);target.textContent=ultimoResultadoSaldos;load();
