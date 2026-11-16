@@ -328,7 +328,7 @@ const CE_SALDOS_LAB = Object.freeze({
 });
 /**
  * Cadastro explícito de autorizações, independente do código. Cada nova fonte
- * necessita também de cadastro ATIVO em "Fontes - Pedidos", Configurações
+ * necessita também de fonte ativa na aba "Fornecedores", configurações
  * coerentes na montagem e aprovação humana SIM na aba Destinos - Saldos LAB.
  * NAO/SIM são estados de LAB, não de publicação comercial.
  */
@@ -373,7 +373,7 @@ function ceSaldosLabDestinos_(c) {
     const fonte=fontes[0];
     ceAssert_(ceCnpj_(fonte.cnpj)===cnpj&&
       ceId_(fonte.montagem)===montagem&&ceId_(fonte.historico)===historicoV3,
-      'Cadastro LAB diverge de Fontes - Pedidos: '+fornecedor);
+      'Cadastro LAB diverge de Fornecedores: '+fornecedor);
     ativos.push({fornecedor,cnpj,montagem,historicoV3,historicoMontagem});
   }
   ceAssert_(ativos.length>0,'Nenhum fornecedor explicitamente autorizado no LAB.');
