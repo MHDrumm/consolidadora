@@ -69,7 +69,7 @@ Todos esses passos são de teste. Os testes locais entregues não substituem est
 
 Não é necessário copiar funções por marca. Layout diferente demanda adaptar o perfil comum; o sistema não interpreta PDF ou pedido informal como histórico estruturado.
 
-**Migração de cadastro único (16/11/2026):** o código do pacote usa exclusivamente `Fornecedores` para configurar fontes; a lista `c.fontes` é calculada em memória. A aba antiga `Fontes - Pedidos` permanece temporariamente na planilha de laboratório **apenas para compatibilidade com um eventual Apps Script ainda não atualizado**. Primeiro instale os seis módulos vigentes do repositório, execute `testarRegrasConsolidadoraV3()` e `diagnosticarConsolidadoraV3()`, confira sincronização e validação de NF, e só então exclua a aba antiga. Os testes registrados, os lotes homologados e seus vínculos não devem ser reimportados ou limpos para esta migração.
+**Migração de cadastro único (16/11/2026):** o código do pacote usa exclusivamente `Fornecedores` para configurar fontes; a lista `c.fontes` é calculada em memória. A aba antiga `Fontes - Pedidos` foi **excluída da Consolidadora V3 de laboratório em 16/11/2026** após migração e comparação integral dos registros dos dois fornecedores, atualização do código e execução informada dos testes (20/20 aprovados) e diagnóstico (`INTEGRIDADE_OK`, zero erros/avisos). Repita o diagnóstico após a exclusão e faça os testes funcionais de sincronização e validação de NF antes de considerar essa migração operacionalmente homologada. Os testes registrados, os lotes homologados e seus vínculos não devem ser reimportados ou limpos para esta migração.
 
 ## Retomada e rastreabilidade
 
