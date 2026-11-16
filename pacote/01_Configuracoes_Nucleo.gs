@@ -21,52 +21,19 @@ const CE_CONFIG = Object.freeze({
 });
 
 const CE_TABELAS = Object.freeze({
-  "fontes": {
-    "aba": "Fontes - Pedidos",
-    "keys": [
-      "id",
-      "nome",
-      "cnpj",
-      "montagem",
-      "historico",
-      "aba",
-      "prefixo",
-      "modo",
-      "ativo",
-      "obs"
-    ],
-    "id": [
-      "id"
-    ],
-    "headers": [
-      "ID Fornecedor",
-      "Fornecedor",
-      "CNPJ",
-      "ID Planilha Montagem",
-      "ID Planilha Histórico",
-      "Aba Montagem",
-      "Prefixo Histórico",
-      "Modo Integração",
-      "Ativo",
-      "Observações"
-    ]
-  },
   "fornecedores": {
     "aba": "Fornecedores",
     "keys": [
-      "id",
-      "nome",
-      "cnpj",
-      "ativo"
+      "id", "nome", "cnpj", "ativo",
+      "idFonte", "montagem", "historico", "aba",
+      "prefixo", "modo", "fonteAtiva", "obs"
     ],
-    "id": [
-      "id"
-    ],
+    "id": ["id"],
     "headers": [
-      "ID Fornecedor",
-      "Nome",
-      "CNPJ",
-      "Ativo"
+      "ID Fornecedor", "Nome", "CNPJ", "Ativo",
+      "ID Fonte Pedidos", "ID Planilha Montagem", "ID Planilha Histórico",
+      "Aba Montagem", "Prefixo Histórico", "Modo Integração",
+      "Fonte Pedidos Ativa", "Observações"
     ]
   },
   "lotes": {
@@ -619,8 +586,34 @@ function ceTabela_(ss,chave) {
     idx.set(id,r);lista.push(r);
   }); return {ss,sh,def,idx,lista,chave};
 }
+/**
+ * Cadastro único de fornecedores e de fontes de pedidos.
+ * c.fontes é uma projeção em memória, não uma segunda aba.
+ */
+function ceFontesDoCadastro_(cadastro) {
+  const idx=new Map(), lista=[];
+  cadastro.lista.forEach(r=>{
+    const campos=[r.idFonte,r.montagem,r.historico,r.aba,r.prefixo,r.modo,r.fonteAtiva];
+    if(campos.every(v=>!ceTxt_(v)))return;
+    ceAssert_(campos.every(v=>!!ceTxt_(v)),'Fonte de pedidos incompleta para '+ceTxt_(r.nome)+'.');
+    const id=ceTxt_(r.idFonte),ativo=ceNorm_(r.fonteAtiva);
+    ceAssert_(/^[A-Za-z0-9_-]+$/.test(id),'ID da fonte deve usar letras, números, hífen ou sublinhado.');
+    ceAssert_(['SIM','NAO'].includes(ativo),'Fonte Pedidos Ativa deve ser SIM ou NÃO para '+id+'.');
+    ceAssert_(!idx.has(id),'ID Fonte Pedidos duplicado: '+id);
+    const fonte={
+      id, nome:r.nome, cnpj:r.cnpj, montagem:r.montagem,
+      historico:r.historico, aba:r.aba, prefixo:r.prefixo,
+      modo:r.modo, ativo:r.fonteAtiva, obs:r.obs
+    };
+    idx.set(id,fonte); lista.push(fonte);
+  });
+  return {idx,lista,chave:'fontes'};
+}
 function ceContexto_() {
-  const ss=ceSS_(), c={ss}; Object.keys(CE_TABELAS).forEach(k=>c[k]=ceTabela_(ss,k)); return c;
+  const ss=ceSS_(), c={ss};
+  Object.keys(CE_TABELAS).forEach(k=>c[k]=ceTabela_(ss,k));
+  c.fontes=ceFontesDoCadastro_(c.fornecedores);
+  return c;
 }
 function ceCell_(t,r,key,valor) {
   const col=t.def.keys.indexOf(key)+1; ceAssert_(col>0,'Campo desconhecido: '+key);
