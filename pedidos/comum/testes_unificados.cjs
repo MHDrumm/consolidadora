@@ -1,0 +1,139 @@
+'use strict';
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const vm=require('node:vm');
+const path=require('node:path');
+const dir=__dirname;
+const modules=['01_Config_Nucleo.gs','02_Numeracao_F132.gs','03_Pedido_PDF_Historico.gs','04_Menu_Diagnosticos.gs'];
+const source=modules.map(f=>fs.readFileSync(path.join(dir,f),'utf8')).join('\n');
+let tests=0;
+function test(label,fn){fn();tests++;console.log('✓ '+label);}
+const V3='15E_t21P8x_EBHQD3Qjm7D0aQvElaowhszVTjoee13m0';
+const eur={name:'EUROROMA',prefix:'ER',cnpj:'07182774000120',montagem:'1IHgGRuZN3Q9afTybkw6Dd0MhtqpClVsGwtxxAVcdVGU',historico:'1NgD6YhE3F3IADNzN3Ruv5O9DPajw8CELMDsfFYbXFAY',ultima:310};
+const cir={name:'CIRCULO',prefix:'CI',cnpj:'84043009000170',montagem:'17ZNpWUT5izJCFNVZ04KXy64Rai59wnK6U5A2PKiZ-I0',historico:'1f1L_n5didFvVQNQV3XLTZan0gP8HE8blagIjl7JFi4w',ultima:2294};
+function fixture(f,cfgOver={},pedOver={}) {
+ const rows=[
+ ['CONFIGURAÇÕES', 'VALOR'],
+ ['ID fornecedor',f.name],['Fornecedor',f.name],['CNPJ fornecedor',f.cnpj],['Prefixo pedido',f.prefix],
+ ['ID planilha montagem',f.montagem],['ID histórico pedidos',f.historico],
+ ['Primeira linha de itens',11],['Última linha de itens',f.ultima],['Coluna quantidade',9],
+ ['Pasta PDF (ID)',''],['Publicação de saldos','DESATIVADA'],['ID Consolidadora V3',V3]
+ ];
+ for(const [key,value] of Object.entries(cfgOver)){let target=rows.find(x=>x[0]===key);if(target)target[1]=value;else rows.push([key,value]);}
+ const selected=f.name==='CIRCULO'
+ ? {code:'360449.1205',sku:'CI-00172',product:'AMIGURUMI',cor:'1205',name:'MAGNÓLIA',internal:'0050',price:9.82}
+ : {code:'120/100',sku:'ER-0001',product:'EUROROMA NATURAL 700',cor:'100',name:'Cru',internal:'0100',price:12.5};
+ Object.assign(selected,pedOver);
+ const pedidoRow=[selected.code,selected.product,selected.cor,selected.name,'',2,0,2,4,'UN','', '', '',selected.price,4*selected.price,selected.internal,selected.sku,'Barbantes'];
+ const catalogRow=[selected.sku,selected.internal,selected.code,selected.product,'família',selected.cor,selected.name,'','UN','','',selected.price,'SIM','teste'];
+ const pedido={
+  getRange(...args){const key=args.join(','); if(key==='B5')return {getDisplayValue:()=>f.prefix+'-20261116-001'};
+   if(key==='A10:R10')return {getDisplayValues:()=>[['COD FORN','PRODUTO','COR','NOME COR','CONTAGEM','SALDO FÁBRICA','EM TRANSPORTE','SUGERIDO','QTD PEDIR','UNIDADE','UN/PACOTE','ESTOQUE MÍN.','ESTOQUE MÁX.','PREÇO UN (R$)','TOTAL (R$)','COD INTERNO','SKU','FAMÍLIA']]};
+   if(args[0]===11&&args[1]===1&&args[3]===18)return {getValues:()=>[pedidoRow].concat(Array.from({length:args[2]-1},()=>Array(18).fill(''))),getDisplayValues:()=>[pedidoRow.map(v=>v===null?'':String(v))].concat(Array.from({length:args[2]-1},()=>Array(18).fill('')))};
+   if(args[0]===11&&args[1]===9&&args[3]===1)return {getValues:()=>[[4]].concat(Array.from({length:args[2]-1},()=>['']))};
+   if(['I10','C5','A5'].includes(args[0]))return {getDisplayValue:()=>({I10:'QTD PEDIR',C5:'SEQ.:',A5:'Nº PEDIDO:'})[args[0]]};
+   if(args[0]==='B5')return {getDisplayValue:()=>f.prefix+'-20261116-001',getFormula:()=>`="${f.prefix}-"&...`};
+   throw Error('pedido range not mocked: '+key);
+  }
+ };
+ const sheets={
+  'Configurações':{getLastRow:()=>rows.length,getRange(){return {getDisplayValues:()=>rows}}},
+  'Pedido':pedido,
+  'Cadastro':{getLastRow:()=>2,getRange:()=>({getDisplayValues:()=>[catalogRow.map(v=>v===null?'':String(v))]})}
+ };
+ const ss={getId:()=>f.montagem,getSheetByName:n=>sheets[n],getName:()=>f.name};
+ const ctx={
+  SpreadsheetApp:{getActiveSpreadsheet:()=>ss},Logger:{log(){}},
+  ScriptApp:{getProjectTriggers:()=>[]},console
+ };
+ vm.createContext(ctx);vm.runInContext(source,ctx);
+ return {ctx,ss,pedido,sheets,selected,source};
+}
+test('Arquivos têm sintaxe válida e nenhum símbolo global duplicado',()=>{
+  for(const f of modules)new vm.Script(fs.readFileSync(path.join(dir,f),'utf8'),{filename:f});
+  const publicFns=['onOpen','gerarPDF','salvarPedido','verPedido','instalarReservaAutomaticaF13_2','f132AoEditarPedido','diagnosticarMultifornecedorF13_7'];
+  for(const f of publicFns)assert.equal((source.match(new RegExp('^function '+f+'\\(','gm'))||[]).length,1,f);
+});
+for(const f of [eur,cir]){
+ const fx=fixture(f);const {ctx,pedido}=fx;
+ test(f.name+' identifica fornecedor e arquivos pelo mesmo núcleo',()=>{
+  const cfg=vm.runInContext('pedConfiguracao_()',ctx);
+  assert.equal(cfg.idFornecedor,f.name);assert.equal(cfg.idMontagem,f.montagem);
+  assert.equal(cfg.idHistorico,f.historico);assert.equal(cfg.ultimaLinha,f.ultima);
+  assert.equal(cfg.idConsolidadoraV3,V3);
+ });
+ test(f.name+' valida o prefixo comercial da planilha sem código fixo',()=>{
+  assert.equal(ctx.pedNumero_(pedido),f.prefix+'-20261116-001');
+  assert.throws(()=>ctx.pedNumero_({getRange:()=>({getDisplayValue:()=>`OUTRO-20261116-001`})}),/inválido/);
+ });
+ test(f.name+' lê snapshot A:J com quantidade e preço corretos',()=>{
+  const rows=ctx.pedSnapshot_(pedido);assert.equal(rows.length,1);
+  assert.equal(rows[0][1],fx.selected.code);assert.equal(rows[0][4],4);
+  assert.equal(rows[0][5],'UN');assert.equal(rows[0][8],fx.selected.price);
+ });
+ test(f.name+' reserva número exclusivo no dia usando configuração',()=>{
+  const proximo=ctx.f132Proximo_('20261116',{usados:{[f.prefix+'-20261116-001']:true,[f.prefix+'-20261115-999']:true}});
+  assert.equal(proximo.numero,f.prefix+'-20261116-002');
+ });
+}
+test('IDs podem vir de URLs, sem alterar parâmetros comerciais',()=>{
+ const {ctx}=fixture(cir,{'ID histórico pedidos':'https://docs.google.com/spreadsheets/d/'+cir.historico+'/edit'});
+ assert.equal(vm.runInContext('pedConfiguracao_()',ctx).idHistorico,cir.historico);
+});
+test('Montagem diferente da instalada é bloqueada',()=>{
+ const {ctx}=fixture(cir,{'ID planilha montagem':'ID_DE_OUTRA_PLANILHA'});
+ assert.throws(()=>vm.runInContext('pedConfiguracao_()',ctx),/Configurações inconsistentes/);
+});
+test('Quantidade I negativa é bloqueada antes de PDF/histórico',()=>{
+ const {ctx,pedido}=fixture(cir);
+ const old=pedido.getRange.bind(pedido);
+ pedido.getRange=(...a)=>(a.length===4 && a[0]===11 && a[1]===9)?{getValues:()=>[[-1]].concat(Array.from({length:a[2]-1},()=>['']))}:old(...a);
+ assert.throws(()=>ctx.pedQtdPedida_(pedido),/I11/);
+});
+test('SKU ausente no Cadastro é bloqueado pelo snapshot',()=>{
+ const {ctx,pedido}=fixture(cir);
+ const old=pedido.getRange.bind(pedido);
+ pedido.getRange=(...a)=>{const r=old(...a);if(a[0]===11&&a[1]===1&&a[3]===18){const getter=r.getDisplayValues.bind(r);r.getDisplayValues=()=>{const all=getter();all[0][16]='CI-INEXISTENTE';return all;}}return r;};
+ assert.throws(()=>ctx.pedSnapshot_(pedido),/SKU/);
+});
+test('SKU sem código interno preserva fallback explícito e rastreável',()=>{
+ const {ctx,pedido}=fixture(cir,{},{internal:''});
+ assert.equal(ctx.pedSnapshot_(pedido)[0][0],'CI-00172');
+});
+test('Unidade alterada no pedido é bloqueada antes de salvar',()=>{
+ const {ctx,pedido}=fixture(cir);
+ const old=pedido.getRange.bind(pedido);
+ pedido.getRange=(...a)=>{const r=old(...a);if(a[0]===11 && a[1]===1 && a[3]===18){const getter=r.getDisplayValues.bind(r);r.getDisplayValues=()=>{const all=getter();all[0][9]='CX';return all}}return r};
+ assert.throws(()=>ctx.pedSnapshot_(pedido),/divergente/);
+});
+test('Nenhuma publicação de saldos nem atualização de F/G pelo pacote',()=>{
+ assert.match(source,/SALDOS_LIBERADOS:false/);
+ assert.doesNotMatch(source,/function atualizarSaldosFabricaTransporte\s*\(/);
+ assert.match(source,/getRange\(CONFIG\.PRIMEIRA_LINHA,9,[\s\S]{0,130}\.clearContent\(\)/);
+ assert.match(source,/CONTAGENS_PRESERVADAS/);
+ assert.doesNotMatch(source,/PERMITIR_PUBLICACAO:true/);
+});
+test('Auditoria usa V3 em Configurações e não endpoint V2',()=>{
+ assert.match(source,/function pedConsolidadoraId_\(\)/);
+ assert.match(source,/ID Consolidadora V3/);
+ assert.doesNotMatch(source,/1-9pBa3H7_83azxxPqPssnzkfn3JY-GXLDCtrwME75iU/);
+});
+test('Criação do PDF tem proteção contra alterações e reutilização de número',()=>{
+ assert.match(source,/function pedPDFConferido_\(/);
+ assert.match(source,/provaDepois\.hash!==prova\.hash/);
+ assert.match(source,/PDF_JA_EXISTENTE/);
+ assert.match(source,/validarNumeroAntesDoPDFF13_2\(\)/);
+});
+test('Histórico compatível com a V3 mantém A:J, L:M, N:S e não repete número',()=>{
+ assert.match(source,/\['COD','COD FORN','PRODUTO','COR','QUANTIDADE','UNIDADE'/);
+ assert.match(source,/aba\.getRange\(1,14,1,6\)/);
+ assert.match(source,/aba\.getRange\(1,12,comerciais\.length,2\)/);
+ assert.match(source,/Pedido já salvo no índice/);
+});
+test('Um só onOpen e um só gatilho de reserva; menu antigo F11 fora do pacote',()=>{
+ assert.equal((source.match(/function onOpen\(/g)||[]).length,1);
+ assert.equal((source.match(/function f132AoEditarPedido\(/g)||[]).length,1);
+ assert.doesNotMatch(source,/function instalarMenuSaldosF11\(/);
+ assert.match(source,/getHandlerFunction\(\) === 'f132AoEditarPedido'/);
+});
+console.log('\nTESTES UNIFICADOS: '+tests+' APROVADOS');
