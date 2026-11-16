@@ -63,6 +63,20 @@ function testarRegrasConsolidadoraV3() {
   teste('JSON corrompido bloqueia',()=>bloqueia(()=>ceMeta_('obs\n[CEV3]{')));
   teste('Prévia alterada bloqueia',()=>bloqueia(()=>ceConfirmar_({confirmado:true,token:'outro'},{tipo:'TESTE'})));
   teste('Confirmação explícita obrigatória',()=>bloqueia(()=>ceConfirmar_({token:ceToken_({tipo:'TESTE'})},{tipo:'TESTE'})));
+  teste('Fonte derivada do cadastro único',()=>{
+    const fonte=ceFontesDoCadastro_({lista:[{
+      id:'07182774000120',nome:'EuroRoma',cnpj:'07182774000120',ativo:'Sim',
+      idFonte:'EUROROMA',montagem:'MONTAGEM',historico:'HISTORICO',
+      aba:'Pedido',prefixo:'Pedido_',modo:'SOMENTE PREPARAÇÃO',fonteAtiva:'SIM',obs:'teste'
+    }]});
+    ceAssert_(fonte.lista.length===1 && fonte.idx.get('EUROROMA').cnpj==='07182774000120' &&
+      fonte.idx.get('EUROROMA').historico==='HISTORICO','Projeção da fonte incorreta.');
+  });
+  teste('Fornecedor sem fonte de pedidos é permitido',()=>ceAssert_(
+    ceFontesDoCadastro_({lista:[{id:'12345678901234',nome:'Sem pedidos',cnpj:'12345678901234',ativo:'SIM'}]}).lista.length===0,
+    'Fornecedor sem integração foi rejeitado.'));
+  teste('Fonte incompleta bloqueada',()=>bloqueia(()=>ceFontesDoCadastro_({lista:[
+    {id:'07182774000120',nome:'EuroRoma',idFonte:'EUROROMA',montagem:'MONTAGEM'}]})));
   teste('Publicação externa bloqueada em teste',()=>ceAssert_(CE_CONFIG.AMBIENTE==='TESTE'&&!CE_CONFIG.PUBLICAR_SALDOS&&!CE_CONFIG.ENVIAR_FINANCEIRO,'Modo indevido'));
   const r={modo:'TESTES_EM_MEMORIA',total:testes.length,aprovados:testes.filter(t=>t.ok).length,falhas:testes.filter(t=>!t.ok),dadosAlterados:0};
   Logger.log(JSON.stringify(r,null,2));return r;
