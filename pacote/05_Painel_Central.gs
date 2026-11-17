@@ -212,55 +212,12 @@ function ceHtmlPainel_() {
     const row=add(root,el('div',undefined,'actions'));button(row,'Atualizar triagem F12',()=>maintenance('TRIAGEM','Atualizar a triagem F12'),true);button(row,'Atualizar visão de trânsito NF',()=>maintenance('TRANSITO','Atualizar trânsito das notas já importadas'),true);button(row,'Recalcular saldos locais',()=>maintenance('SALDOS','Recalcular saldos de teste'),true);button(row,'Retomar operações',()=>maintenance('RETOMAR','Retomar operações e conciliar fila'),true);
   }
 
-  /** Painel de simulações sem scripts descartáveis; utiliza a aprovação normal da V3. */
-  let simModo='PEDIDO',simCache=null,simPreview=null;
+  /** Operações de homologação, faturamento, recebimento e saldos em TESTE. */
+  let simModo='HOMOLOGAR';
   function simRun(fn,req,onOk){
     setBusy(true);
     google.script.run.withSuccessHandler(v=>{setBusy(false);onOk(v);})
       .withFailureHandler(fail)[fn](req);
-  }
-  function simDecision(root,prever,executar,build){
-    const actions=add(root,el('div',undefined,'actions'));
-    const out=add(root,el('pre'));out.id='simPrevia';
-    const previewBtn=button(actions,'1. Gerar prévia',()=>{
-      simPreview=null;confirmBtn.disabled=true;out.textContent='Conferindo dados...';
-      let d;try{d=build();}catch(e){fail(e);return;}
-      simRun(prever,d,r=>{simPreview=r;out.textContent=JSON.stringify(r.previa,null,2);confirmBtn.disabled=false;});
-    },true);
-    const confirmBtn=button(actions,'2. Confirmar simulação',()=>{
-      if(!simPreview||!confirm('Confirmar a simulação exatamente como exibida na prévia?'))return;
-      const p=simPreview;simRun(executar,{plano:p.previa,token:p.token,confirmado:true},result=>{
-        simPreview=null;msg(JSON.stringify(result,null,2));load();
-      });
-    });confirmBtn.disabled=true;
-    const limpar=()=>{simPreview=null;confirmBtn.disabled=true;out.textContent='Prévia invalidada após alteração. Gere outra.';};
-    root.querySelectorAll('input,select,textarea').forEach(x=>{
-      x.addEventListener('input',limpar);x.addEventListener('change',limpar);
-    });
-  }
-  function simFormPedido(root,sim){
-    const card=add(root,el('div',undefined,'card'));
-    add(card,el('h3','Criar e homologar um pedido fictício'));
-    add(card,el('p','O histórico configurado receberá um novo pedido; a V3 o importará e homologará usando as funções originais.','muted'));
-    const fornecedor=select(sim.fornecedores.map(x=>({value:x.id,text:x.nome+' · '+x.cnpj})));add(card,fornecedor);
-    const area=add(card,el('div'));
-    function cat(){area.textContent='Carregando produtos ativos...';const sel=fornecedor.value;
-      simRun('ceSimulacaoCatalogo',{fornecedor:sel},r=>{
-        if(fornecedor.value!==sel)return;area.textContent='';
-        if(!r.itens.length){add(area,el('p','Fornecedor sem produtos ativos.','notice'));return;}
-        const product=select(r.itens.map(x=>({value:x.sku,text:x.sku+' · '+x.produto+' · '+x.nomeCor+' · '+x.codigo+' / '+x.unidade})));
-        add(area,el('p','Produto'));add(area,product);
-        const line=add(area,el('div',undefined,'row'));
-        const qtd=field(line,'Quantidade do pedido','4','number');
-        const preco=field(line,'Preço unitário simulado (R$)','12.50','number');
-        const op=operator(area,{responsavel:'OPERADOR TESTE',documento:'SIMULAÇÃO V3 — PEDIDO FICTÍCIO'});
-        simDecision(area,'ceSimulacaoPreviaPedido','ceSimulacaoCriarPedido',()=>({
-          fornecedor:sel,sku:product.value,qtd:Number(qtd.value),preco:Number(preco.value),
-          responsavel:op.responsavel.value,documento:op.documento.value}));
-      });
-    }
-    fornecedor.onchange=()=>{simPreview=null;cat();};if(sim.fornecedores.length)cat();
-    else add(area,el('p','Nenhum fornecedor de testes está ativo.','notice'));
   }
   function simFormHomologar(root,sim){
     const card=add(root,el('div',undefined,'card'));add(card,el('h3','Homologar pedido já existente no histórico'));
@@ -278,28 +235,11 @@ function ceHtmlPainel_() {
     }
     sel.onchange=refresh;refresh();
   }
-  function simFormNF(root,sim){
-    const card=add(root,el('div',undefined,'card'));
-    add(card,el('h3','Criar nota fiscal fictícia'));
-    add(card,el('p','Somente pedidos homologados com saldo na fábrica. A NF será preparada sem FAT ou REC, mas entrará automaticamente na visão de trânsito. Para testar importação real prefira XML de TESTE na pasta de entrada.','muted'));
-    const validos=sim.pedidos.filter(p=>p.fabrica>0);
-    if(!validos.length){add(card,el('p','Nenhum pedido com saldo livre na fábrica. Crie primeiro um pedido fictício.','notice'));return;}
-    const ped=select(validos.map(p=>({value:p.id,text:p.id+' · '+p.produto+' · '+p.fabrica+' '+p.unidade+' na fábrica'})));
-    add(card,ped);
-    const line=add(card,el('div',undefined,'row'));
-    const qtd=field(line,'Quantidade a faturar',String(validos[0].fabrica),'number');
-    const preco=field(line,'Preço unitário fictício (R$)','12.50','number');
-    const venc=field(line,'Vencimento fictício','2026-12-20','date');
-    const op=operator(card,{responsavel:'OPERADOR TESTE',documento:'SIMULAÇÃO V3 — NF FICTÍCIA SEM XML'});
-    simDecision(card,'ceSimulacaoPreviaNF','ceSimulacaoCriarNF',()=>({
-      pedido:ped.value,qtd:Number(qtd.value),preco:Number(preco.value),vencimento:venc.value,
-      responsavel:op.responsavel.value,documento:op.documento.value}));
-  }
   function simFormFat(root,sim){
     const card=add(root,el('div',undefined,'card'));add(card,el('h3','Vincular NF sem recebimento (opcional)'));
     add(card,el('p','A NF já aparece em trânsito desde a importação. Esta opção registra somente FAT para vínculo com pedido; não confirma recebimento e não cria uma segunda carga em transporte. Para receber, use a opção de recebimento abaixo.','notice'));
     const nfs=sim.nfs.filter(n=>!n.faturada&&n.itens.length===1);
-    if(!nfs.length){add(card,el('p','Nenhuma NF fictícia aguardando FAT.','muted'));return;}
+    if(!nfs.length){add(card,el('p','Nenhuma NF de teste aguardando FAT.','muted'));return;}
     const nf=select(nfs.map(n=>({value:n.chave,text:'NF '+n.numero+' · '+n.itens[0].produto+' · '+n.itens[0].qtd+' '+n.itens[0].unidade})));add(card,nf);
     const area=add(card,el('div'));
     function refresh(){area.textContent='';const n=nfs.find(x=>x.chave===nf.value),i=n.itens[0];
@@ -375,18 +315,16 @@ function ceHtmlPainel_() {
   }
   function simulacoes(root){
     const nav=add(root,el('div',undefined,'card'));
-    add(nav,el('p','Todas as simulações são internas. Nenhuma NF gerada aqui é documento fiscal. Não enviar dados ao financeiro externo.','notice'));
-    const choices=[['PEDIDO','Criar pedido fictício'],['HOMOLOGAR','Homologar pedido do histórico'],['NF','Criar NF fictícia'],['FAT','Faturar sem receber'],['REC','Receber NF importada / complementar'],['SALDOS','Conferir saldos']];
+    add(nav,el('p','Os pedidos são criados somente nas planilhas dos fornecedores. Notas fiscais entram pela importação de XML. Este painel apenas homologa e processa registros em TESTE; não envia dados ao financeiro externo.','notice'));
+    const choices=[['HOMOLOGAR','Homologar pedido do histórico'],['FAT','Faturar sem receber'],['REC','Receber NF importada / complementar'],['SALDOS','Conferir saldos']];
     button(nav,'Sincronizar pedidos do histórico',()=>maintenance('SINCRONIZAR','Importar novos pedidos de TESTE'),true);
     const choice=select(choices.map(([value,text])=>({value,text})),simModo);add(nav,choice);
-    choice.onchange=()=>{simModo=choice.value;simPreview=null;render();};
+    choice.onchange=()=>{simModo=choice.value;render();};
     const body=add(root,el('div'));add(body,el('p','Carregando contexto da simulação...','muted'));
     simRun('ceSimulacaoDados',{},sim=>{
       if(page!=='Simulações')return;
-      body.textContent='';simCache=sim;
-      if(simModo==='PEDIDO')simFormPedido(body,sim);
-      else if(simModo==='HOMOLOGAR')simFormHomologar(body,sim);
-      else if(simModo==='NF')simFormNF(body,sim);
+      body.textContent='';
+      if(simModo==='HOMOLOGAR')simFormHomologar(body,sim);
       else if(simModo==='FAT')simFormFat(body,sim);
       else if(simModo==='REC')simFormRec(body,sim);
       else simFormSaldos(body,sim);
@@ -404,37 +342,8 @@ function ceSimProtecao_() {
   ceAssert_(CE_CONFIG.PUBLICAR_SALDOS === false && CE_CONFIG.ENVIAR_FINANCEIRO === false,
     'Simulações exigem publicação comercial e envio financeiro externo desativados.');
 }
-function ceSimFonte_(c, id) {
-  ceSimProtecao_();
-  const fonte=c.fontes.lista.find(f=>f.id===ceTxt_(id)&&ceNorm_(f.ativo)==='SIM');
-  ceAssert_(fonte,'Fornecedor não possui fonte de testes ativa.');
-  ceFornecedor_(c,fonte.cnpj,true);
-  ceAssert_(ceId_(fonte.historico) && ceId_(fonte.montagem),'Histórico/montagem de testes não configurados.');
-  return fonte;
-}
-function ceSimCatalogo_(c,fonte) {
-  const book=SpreadsheetApp.openById(ceId_(fonte.montagem));
-  const sh=book.getSheetByName('Cadastro'); ceAssert_(sh,'Cadastro do fornecedor não encontrado.');
-  const vals=sh.getDataRange().getDisplayValues();
-  const headers=vals.shift().map(ceNorm_);const index=k=>headers.indexOf(k);
-  const a=index('SKU'),b=index('COD FORNECEDOR'),c0=index('PRODUTO'),u=index('UNIDADE'),ativo=index('ATIVO');
-  ceAssert_([a,b,c0,u,ativo].every(x=>x>=0),'Cadastro sem SKU, código, produto, unidade ou ativo.');
-  const cor=index('NOME DA COR'),codCor=index('COD COR'),familia=index('FAMILIA'),interno=index('COD INTERNO');
-  const list=vals.filter(r=>ceNorm_(r[ativo])==='SIM'&&r[a]&&r[b]&&r[u]).map(r=>({
-    sku:ceTxt_(r[a]),codigo:ceTxt_(r[b]),produto:ceTxt_(r[c0]),
-    nomeCor:cor>=0?ceTxt_(r[cor]):'',cor:codCor>=0?ceTxt_(r[codCor]):'',familia:familia>=0?ceTxt_(r[familia]):'',codigoInterno:interno>=0?ceTxt_(r[interno]):'',
-    unidade:ceNorm_(r[u])}));
-  const ids=new Set();list.forEach(x=>{ceAssert_(!ids.has(x.sku),'SKU duplicado em Cadastro: '+x.sku);ids.add(x.sku);});
-  ceAssert_(list.length<=5000,'Catálogo de simulação acima do limite de 5000 SKUs.');
-  return list;
-}
-function ceSimulacaoCatalogo(req) {
-  const c=ceContexto_(),f=ceSimFonte_(c,req.fornecedor);
-  return {fornecedor:f.id,itens:ceSimCatalogo_(c,f)};
-}
 function ceSimulacaoDados() {
   const c=ceContexto_();ceSimProtecao_();
-  const fornecedores=c.fontes.lista.filter(f=>ceNorm_(f.ativo)==='SIM').map(f=>({id:f.id,cnpj:f.cnpj,nome:f.nome}));
   const pedidos=c.pedidos.lista.map(p=>{
     const s=ceSaldoPedido_(c,p.id);
     return {id:p.id,cnpj:p.fornecedor,codigo:p.codigo,produto:p.produto,unidade:p.unidade,
@@ -455,155 +364,5 @@ function ceSimulacaoDados() {
       vinculos:fat&&fat.estado==='CONCLUIDO'?fat.plano.linhas.map(l=>({item:l.item,pedido:l.pedido,
         qtd:l.qtd,recebido:ceRecebido_(c,l.item,l.pedido,''),restante:ceQtd_(l.qtd-ceRecebido_(c,l.item,l.pedido,''))})):[]};
   });
-  return {ambiente:'TESTE',fornecedores,pedidos,pendentes,nfs};
-}
-function ceSimStamp_() {return Utilities.formatDate(new Date(),'America/Sao_Paulo','yyyy-MM-dd_HH-mm-ss');}
-function ceSimPlanoPedido_(c,d) {
-  const f=ceSimFonte_(c,d.fornecedor),catalogo=ceSimCatalogo_(c,f);
-  const item=catalogo.find(x=>x.sku===ceTxt_(d.sku));ceAssert_(item,'SKU de teste ausente/inativo.');
-  const qtd=ceNum_(d.qtd),preco=ceNum_(d.preco),stamp=ceTxt_(d.stamp||ceSimStamp_());
-  ceAssert_(/^\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}$/.test(stamp),'Identificador do pedido inválido.');
-  const data=ceData_(stamp.slice(0,10)),prefixo=ceTxt_(f.prefixo)||'Pedido_';
-  const aba=prefixo+stamp,seq=stamp.replace(/\D/g,''),numero='LAB-'+f.id+'-'+seq;
-  ceAssert_(numero.length<80 && Math.abs(preco*100-Math.round(preco*100))<0.00001 &&
-    Math.abs(qtd*preco*100-Math.round(qtd*preco*100))<0.00001,'Preço/total devem representar centavos inteiros.');
-  const op=ceOperador_(d),oficial='LAB-FORN-'+f.id+'-'+seq;
-  return {tipo:'PEDIDO_SIMULADO',ambiente:'TESTE',fornecedor:f.id,cnpj:f.cnpj,historico:ceId_(f.historico),
-    montagem:ceId_(f.montagem),sku:item.sku,codigo:item.codigo,codigoInterno:item.codigoInterno,
-    produto:item.produto,nomeCor:item.nomeCor,cor:item.cor,familia:item.familia,unidade:item.unidade,qtd,preco,
-    total:Math.round(qtd*preco*100)/100,data,stamp,aba,numero,oficial,
-    responsavel:op.responsavel,documento:op.documento};
-}
-function ceSimulacaoPreviaPedido(d) {
-  const c=ceContexto_(),p=ceSimPlanoPedido_(c,d);
-  ceAssert_(!SpreadsheetApp.openById(p.historico).getSheetByName(p.aba),'Já existe pedido com esse identificador. Gere outra prévia.');
-  return ceResultado_(p);
-}
-function ceSimulacaoCriarPedido(req) {
-  return ceLock_(()=>{
-    const c=ceContexto_(),p=ceSimPlanoPedido_(c,req.plano);ceConfirmar_({confirmado:req.confirmado,token:req.token},p);
-    const f=ceSimFonte_(c,p.fornecedor),book=SpreadsheetApp.openById(p.historico),indice=book.getSheetByName('Índice');
-    const controle=book.getSheetByName('Controle - Numeração');
-    ceAssert_(indice&&controle,'Histórico precisa das abas Índice e Controle - Numeração.');
-    const lote=f.id+'|'+p.aba,id=lote+'|2';
-    let sh=book.getSheetByName(p.aba);
-    if(!sh){
-      sh=book.insertSheet(p.aba);sh.getRange('A1:J1').setValues([['COD','COD FORN','PRODUTO','COR','QUANTIDADE','UNIDADE','UN por Pacote','Nome COR','$ UN','$']]);
-      sh.getRange('A2:D2').setNumberFormat('@');sh.getRange('F2:H2').setNumberFormat('@');
-      sh.getRange('A2:J2').setValues([[p.codigoInterno,p.codigo,p.produto,p.cor,p.qtd,p.unidade,'',p.nomeCor,p.preco,p.total]]);
-      sh.getRange('L1:M3').setValues([['Nº pedido',p.numero],['Salvo em',p.stamp.slice(0,10)+' '+p.stamp.slice(11).replace(/-/g,':')],['Data do pedido',p.data]]);
-      sh.getRange('N1:O2').setValues([['SKU','FAMÍLIA'],[p.sku,p.familia]]);
-      sh.getRange('L9:M9').setValues([['Observações','DOCUMENTO FICTÍCIO — EXCLUSIVAMENTE TESTE V3.']]);
-    }else{
-      const x=sh.getRange('A2:J2').getDisplayValues()[0];
-      ceAssert_(x[1]===p.codigo&&Number(x[4].replace(/\./g,'').replace(',','.'))===p.qtd&&x[5]===p.unidade,
-        'Aba de simulação existente com dados divergentes.');
-      ceAssert_(sh.getRange('M1').getDisplayValue()===p.numero,'Número existente divergente.');
-    }
-    const last=indice.getLastRow(),nomes=last>=4?indice.getRange(4,1,last-3,1).getDisplayValues().flat():[];
-    ceAssert_(nomes.filter(x=>x===p.numero).length<=1,'Número duplicado no índice.');
-    if(!nomes.includes(p.numero)){
-      const r=Math.max(4,last+1);indice.getRange(r,1,1,6).setValues([[p.numero,p.stamp.replace('_',' '),
-        '=HYPERLINK("#gid='+sh.getSheetId()+'";"Abrir pedido")',1,p.qtd,p.total]]);
-    }
-    const nControle=controle.getLastRow(),registrados=nControle>=2?
-      controle.getRange(2,1,nControle-1,1).getDisplayValues().flat():[];
-    ceAssert_(registrados.filter(x=>x===p.numero).length<=1,'Número duplicado no controle.');
-    if(!registrados.includes(p.numero)){
-      controle.getRange(Math.max(2,nControle+1),1,1,12).setValues([[
-        p.numero,f.id,p.data,Number(p.stamp.slice(11).replace(/-/g,'')),
-        'SALVO',p.montagem,p.stamp.slice(0,10)+' '+p.stamp.slice(11).replace(/-/g,':'),
-        p.aba,p.stamp.slice(0,10)+' '+p.stamp.slice(11).replace(/-/g,':'),
-        'SIMULAÇÃO V3 - PEDIDO FICTÍCIO','PAINEL SIMULAÇÕES','TESTE V3'
-      ]]);
-    }
-    // Importação e homologação pelas funções originais da V3.
-    const sync=ceSincronizar_(c,true);ceAssert_(c.lotes.idx.has(lote),'Lote criado não foi reconhecido.');
-    if(!c.pedidos.idx.has(id)){
-      const plano=cePlanejarPedido_(c,{lote,oficial:p.oficial,responsavel:p.responsavel,documento:p.documento,
-        itens:[{id,codigo:p.codigo,unidade:p.unidade,qtd:p.qtd,resolvido:false,justificativa:''}]});
-      ceAplicarPedido_(c,plano);
-    }else cePedidoGerenciado_(c,id);
-    return {status:'PEDIDO_FICTICIO_HOMOLOGADO_TESTE',fornecedor:p.fornecedor,numero:p.numero,
-      pedido:id,qtd:p.qtd,unidade:p.unidade,produto:p.produto,referencia:sh.getSheetId(),sincronizacao:sync};
-  });
-}
-function ceSimDigito_(seq) {
-  let soma=0,peso=2;for(let i=seq.length-1;i>=0;i--){soma+=Number(seq[i])*peso;peso=peso===9?2:peso+1;}
-  const r=soma%11;return r===0||r===1?0:11-r;
-}
-function ceSimChave_(cnpj,numero,stamp) {
-  const aamm=stamp.slice(2,4)+stamp.slice(5,7);
-  const base='42'+aamm+cnpj+'55'+'999'+numero+'1'+numero.slice(-8);
-  ceAssert_(base.length===43,'Base da chave de simulação inválida.');
-  return ceChaveNf_(base+String(ceSimDigito_(base)));
-}
-function ceSimProximoNumero_(c) {
-  const usados=c.nfs.lista.map(n=>ceTxt_(n.numero)).filter(n=>/^99\d{7}$/.test(n)).map(Number);
-  const numero=String(Math.max(990000000,...usados)+1);
-  ceAssert_(/^99\d{7}$/.test(numero),'Faixa de NFs fictícias esgotada.');return numero;
-}
-function ceSimPlanoNF_(c,d) {
-  ceSimProtecao_();const pedido=cePedidoGerenciado_(c,ceTxt_(d.pedido)).pedido;
-  const fonte=ceSimFonte_(c,c.fontes.lista.find(f=>f.cnpj===pedido.fornecedor)?.id);
-  const saldo=ceSaldoPedido_(c,pedido.id),qtd=ceNum_(d.qtd),preco=ceNum_(d.preco);
-  ceAssert_(qtd<=saldo.fabrica,'Quantidade supera saldo livre na fábrica.');
-  const numero=ceTxt_(d.numero||ceSimProximoNumero_(c));
-  const existe=c.nfs.idx.get(ceTxt_(d.chave));
-  ceAssert_((existe&&existe.numero===numero)||numero===ceSimProximoNumero_(c),'Número fictício ficou desatualizado. Gere outra prévia.');
-  const stamp=ceTxt_(d.stamp||ceSimStamp_());ceAssert_(/^\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}$/.test(stamp),'Data simulada inválida.');
-  const data=ceData_(stamp.slice(0,10)),vencimento=ceData_(ceTxt_(d.vencimento||'2026-12-20'));
-  ceAssert_(data>=pedido.data.slice(0,10),'NF fictícia não pode ser anterior ao pedido.');
-  const chave=ceSimChave_(fonte.cnpj,numero,stamp),total=Math.round(qtd*preco*100)/100;
-  if(existe)ceAssert_(existe.chave===chave&&existe.cnpj===fonte.cnpj,'NF simulada existente conflitante.');
-  ceAssert_(total>0&&Math.abs(preco*100-Math.round(preco*100))<0.00001&&
-    Math.abs(qtd*preco*100-total*100)<0.001,'Total fictício inválido. Use valor unitário em centavos.');
-  const op=ceOperador_(d);
-  return {tipo:'NF_SIMULADA',ambiente:'TESTE',fornecedor:fonte.id,cnpj:fonte.cnpj,pedido:pedido.id,
-    codigo:pedido.codigo,produto:pedido.produto,unidade:pedido.unidade,qtd,preco,total,
-    numero,chave,stamp,data,vencimento,responsavel:op.responsavel,documento:op.documento};
-}
-function ceSimulacaoPreviaNF(d) {return ceResultado_(ceSimPlanoNF_(ceContexto_(),d));}
-function ceSimulacaoCriarNF(req) {
-  return ceLock_(()=>{
-    const c=ceContexto_(),p=ceSimPlanoNF_(c,req.plano);
-    ceConfirmar_({confirmado:req.confirmado,token:req.token},p);
-    const item={id:p.chave+'|1',chave:p.chave,nItem:1,numero:p.numero,
-      data:p.data+'T12:00:00-03:00',cnpj:p.cnpj,codigo:p.codigo,
-      produto:p.produto+' — SIMULAÇÃO SEM VALIDADE FISCAL',qtd:p.qtd,
-      unidade:p.unidade,preco:p.preco,valor:p.total,
-      arquivo:'SIMULACAO_INTERNA_SEM_XML_'+p.numero,
-      status:'SIMULAÇÃO INTERNA · SEM VALIDADE FISCAL · CEV3'};
-    const centavos=Math.round(p.total*100);
-    const hash=ceHash_([p.chave,p.numero,p.cnpj,centavos,centavos,centavos,
-      [['001',p.vencimento,centavos]]]);
-    const documentoHash=ceHash_([hash,[ceFiscalItem_(item)]]);
-    const meta={versao:3,tipo:'NF',ambiente:'TESTE',xml:{hash:documentoHash,estado:'CONCLUIDO',origem:'SIMULACAO_INTERNA_SEM_XML'},
-      faturamento:null,simulado:true,nota:'DOCUMENTO FICTÍCIO SEM SEFAZ. APENAS TESTE.'};
-    const existente=c.nfs.idx.get(p.chave);
-    if(existente){
-      const conferido=ceRegistroNf_(c,p.chave,false);
-      ceAssert_(conferido.nf.numero===p.numero&&conferido.itens.length===1 &&
-        conferido.itens[0].qtd===p.qtd&&conferido.itens[0].codigo===p.codigo,'NF simulada existente diverge do plano.');
-      const transito=ceAtualizarTransitoNf_(c);
-      return {status:'NF_FICTICIA_JA_EXISTE',numero:p.numero,chave:p.chave,pedido:p.pedido,transito};
-    }
-    const parcial=c.parcelas.idx.get(p.chave+'|001');
-    const now=parcial?parcial.importado:ceAgora_();
-    cePut_(c.nfItens,item);
-    cePut_(c.parcelas,{id:p.chave+'|001',chave:p.chave,numero:p.numero,cnpj:p.cnpj,
-      parcela:'001',vencimento:p.vencimento,valor:p.total,arquivo:item.arquivo,
-      status:'SIMULAÇÃO INTERNA · NÃO É COBRANÇA',hash,importado:now});
-    cePut_(c.nfs,{chave:p.chave,numero:p.numero,cnpj:p.cnpj,razao:p.fornecedor+' — DADOS SIMULADOS',
-      data:item.data,total:p.total,produtos:p.total,liquido:p.total,totalDuplicatas:p.total,
-      numeroParcelas:1,cobranca:'PARCELAS CONFERIDAS',arquivo:item.arquivo,
-      protocolo:'SEM AUTORIZACAO SEFAZ - SIMULACAO',tipo:'SIMULACAO INTERNA · NAO E NOTA FISCAL',
-      status:ceComMeta_('SIMULAÇÃO INTERNA — SEM VALIDADE FISCAL',meta),
-      resumo:'001 '+p.vencimento+' R$ '+p.total.toFixed(2)+' (SIMULADO)',hash,importado:now});
-    ceRegistroNf_(c,p.chave,false);
-    const transito=ceAtualizarTransitoNf_(c);
-    return {status:'NF_FICTICIA_PREPARADA',numero:p.numero,chave:p.chave,item:item.id,
-      pedido:p.pedido,qtd:p.qtd,valor:p.total,recebimentosNovos:0,transito,
-      proximaAcao:'AGUARDAR RECEBIMENTO FISICO OU VINCULAR E RECEBER NO PAINEL'};
-  });
+  return {ambiente:'TESTE',pedidos,pendentes,nfs};
 }
