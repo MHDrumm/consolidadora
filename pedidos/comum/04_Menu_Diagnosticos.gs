@@ -57,6 +57,17 @@ function diagnosticarConsolidacaoPedidosF13_8() {
  */
 function pedConsolidadoraId_(){ return pedConfiguracao_().idConsolidadoraV3; }
 
+/** Projeção em memória de uma linha do cadastro único Fornecedores da V3. */
+function pedFonteCadastroV3_(r) {
+  if (!Array.isArray(r) || r.length < 12)
+    throw new Error('Linha de Fornecedores V3 incompleta.');
+  return {
+    idFornecedor:r[0], nome:r[1], cnpj:r[2], ativoFornecedor:r[3],
+    idFonte:r[4], montagem:r[5], historico:r[6], abaMontagem:r[7],
+    prefixoHistorico:r[8], modo:r[9], fonteAtiva:r[10], observacoes:r[11]
+  };
+}
+
 function diagnosticarMultifornecedorF13_7() {
   var erros = [], pendencias = [], observacoes = [];
   var ss = SpreadsheetApp.getActiveSpreadsheet();
@@ -191,17 +202,34 @@ function diagnosticarMultifornecedorF13_7() {
   if (!centralId) throw new Error('Informe ID Consolidadora V3 em Configurações antes de auditar.');
   var central = SpreadsheetApp.openById(centralId);
   exigir(central.getId()===centralId, 'CONSOLIDADORA_V3_ID_DIVERGENTE');
-  var fontesAba = aba(central, 'Fontes - Pedidos');
-  var fontes = fontesAba.getLastRow() > 1 ? fontesAba.getRange(2,1,fontesAba.getLastRow()-1,10).getDisplayValues() : [];
-  var registrosFonte = fontes.filter(function(r) { return idPlanilha(r[3]) === montagemId; });
+
+  // V3: a fonte de pedidos está no cadastro único Fornecedores (A:L).
+  // A antiga aba "Fontes - Pedidos" foi eliminada e não deve ser recriada.
+  var fornecedoresAba = aba(central, 'Fornecedores');
+  var cabV3 = fornecedoresAba.getRange(1, 1, 1, 12).getDisplayValues()[0];
+  var esperadoV3 = ['ID Fornecedor','Nome','CNPJ','Ativo','ID Fonte Pedidos',
+    'ID Planilha Montagem','ID Planilha Histórico','Aba Montagem',
+    'Prefixo Histórico','Modo Integração','Fonte Pedidos Ativa','Observações'];
+  var esquemaV3Valido = esperadoV3.every(function(t, i) {
+    return rotulo(cabV3[i]) === rotulo(t);
+  });
+  exigir(esquemaV3Valido, 'CABECALHOS_FORNECEDORES_V3_DIVERGENTES');
+  var fornecedores = esquemaV3Valido && fornecedoresAba.getLastRow() > 1 ?
+    fornecedoresAba.getRange(2, 1, fornecedoresAba.getLastRow() - 1, 12).getDisplayValues() : [];
+  var registrosFonte = fornecedores.map(pedFonteCadastroV3_).filter(function(r) {
+    return idPlanilha(r.montagem) === montagemId;
+  });
   avisar(registrosFonte.length === 1, 'FONTE_CENTRAL_CADASTROS_ENCONTRADOS_' + registrosFonte.length);
   if (registrosFonte.length === 1) {
     var r = registrosFonte[0];
-    exigir(rotulo(r[0]) === rotulo(fornecedor), 'FONTE_CENTRAL_ID_FORNECEDOR_DIVERGENTE');
-    exigir(cnpj(r[2]) === cnpjCfg, 'FONTE_CENTRAL_CNPJ_DIVERGENTE');
-    exigir(idPlanilha(r[4]) === historicoId, 'FONTE_CENTRAL_HISTORICO_DIVERGENTE');
-    avisar(rotulo(r[8]) === 'SIM', 'FONTE_CENTRAL_INATIVA');
-    avisar(rotulo(r[7]) === 'SOMENTEPREPARACAO', 'MODO_FONTE_FORA_DE_SOMENTE_PREPARACAO_REVISAR');
+    exigir(rotulo(r.idFonte) === rotulo(fornecedor), 'FONTE_CENTRAL_ID_FORNECEDOR_DIVERGENTE');
+    exigir(cnpj(r.cnpj) === cnpjCfg, 'FONTE_CENTRAL_CNPJ_DIVERGENTE');
+    exigir(idPlanilha(r.historico) === historicoId, 'FONTE_CENTRAL_HISTORICO_DIVERGENTE');
+    exigir(rotulo(r.ativoFornecedor) === 'SIM', 'FORNECEDOR_CENTRAL_INATIVO');
+    avisar(rotulo(r.fonteAtiva) === 'SIM', 'FONTE_CENTRAL_INATIVA');
+    avisar(rotulo(r.modo) === 'SOMENTEPREPARACAO', 'MODO_FONTE_FORA_DE_SOMENTE_PREPARACAO_REVISAR');
+    avisar(rotulo(r.abaMontagem) === 'PEDIDO', 'FONTE_CENTRAL_ABA_MONTAGEM_DIVERGENTE');
+    avisar(texto(r.prefixoHistorico) === 'Pedido_', 'FONTE_CENTRAL_PREFIXO_HISTORICO_DIVERGENTE');
   }
 
   var saida = {
@@ -212,7 +240,7 @@ function diagnosticarMultifornecedorF13_7() {
     catalogo:{sku:total,ativos:ativos,semCodigoInterno:semCodigoInterno,inativosSemCodigoFornecedor:inativosSemCodigo,ativosSemCodigoFornecedor:ativosSemCodigo,ativosSemUnidade:ativosSemUnidade,duplicatasCodigoUnidade:duplicacoes.slice(0,10)},
     montagem:{itensComQuantidade:itensPedindo,quantidadesInvalidas:qtyInvalida,itensSemCodigoInterno:itensSemCodigoInterno,itensInvalidos:itensInvalidos.slice(0,10),numeroAtual:pedido.getRange('B5').getDisplayValue()},
     historico:{reservasAtivas:reservas.map(function(r){return r[0];}),qtdAbasPedido:hist.getSheets().filter(function(sh){return /^Pedido_\d{4}-\d\d-\d\d_/.test(sh.getName());}).length},
-    central:{fontesEncontradas:registrosFonte.length,modoFonte:registrosFonte[0]?registrosFonte[0][7]:'SEM_CADASTRO'},
+    central:{fontesEncontradas:registrosFonte.length,modoFonte:registrosFonte[0]?registrosFonte[0].modo:'SEM_CADASTRO'},
     rotinas:{gerarPDF:typeof gerarPDF==='function',salvarPedido:typeof salvarPedido==='function',f132AoEditarPedido:typeof f132AoEditarPedido==='function'},
     gatilhos:trig, errosCriticos:erros, pendencias:pendencias, observacoes:observacoes,
     celulasAlteradas:0, pedidosCriados:0, pdfsCriados:0, gatilhosCriados:0, homologacaoAlterada:false,
