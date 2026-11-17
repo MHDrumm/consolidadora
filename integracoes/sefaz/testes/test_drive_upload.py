@@ -78,6 +78,14 @@ class TestesDriveOffline(unittest.TestCase):
             nfe.eh_nfe_completa, nfe.extrair_chave_acesso, media_falsa,
         )
 
+    def test_destino_padrao_confirmado_sem_autorizacao(self):
+        self.assertEqual(
+            drive.PASTA_DRIVE_PADRAO,
+            "19bTKlyYiWpedZvyq4ufA4Ou1-BZpNPck",
+        )
+        drive._validar_pasta_drive(drive.PASTA_DRIVE_PADRAO)
+        self.assertFalse(drive.INTEGRACAO_DRIVE_HABILITADA)
+
     def test_integracao_desativada_mesmo_com_env(self):
         self.assertFalse(drive.INTEGRACAO_DRIVE_HABILITADA)
         self.assertEqual(
