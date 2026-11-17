@@ -1,6 +1,6 @@
 # Pedidos Unificados V1 — EuroRoma, Círculo e próximos fornecedores
 
-**Estado:** proposta técnica para revisão e instalação **somente em TESTE**. Os quatro arquivos `.gs` constituem **um único pacote**: instale o mesmo conteúdo em cada projeto Apps Script vinculado a uma montagem. As diferenças entre fornecedores devem existir em `Configurações!A:B` e na disposição dos produtos, nunca em cópias divergentes do motor.
+**Estado:** proposta técnica para revisão e instalação **somente em TESTE**. Os cinco arquivos `.gs` constituem **um único pacote**: instale o mesmo conteúdo em cada projeto Apps Script vinculado a uma montagem. As diferenças entre fornecedores devem existir em `Configurações!A:B` e na disposição dos produtos, nunca em cópias divergentes do motor.
 
 **Não instalado:** esta entrega não altera os Apps Scripts vinculados, gatilhos, dados de pedidos, PDFs ou a Consolidadora. O pacote pode ser testado localmente com `node testes_unificados.cjs`, mas o teste em Apps Script/Drive ainda é necessário.
 
@@ -27,12 +27,13 @@
 2. `02_Numeracao_F132.gs` — reserva única, conferência do número e `f132AoEditarPedido`; conserva o nome do gatilho existente.
 3. `03_Pedido_PDF_Historico.gs` — snapshot do pedido, PDF com assinatura SHA256 e gravação no histórico no formato da V3.
 4. `04_Menu_Diagnosticos.gs` — único menu de pedidos e auditorias F13.7/F13.8 em leitura; verifica histórico, cabeçalho, códigos, lote e gatilhos.
+5. `05_Exportacao_XLSX.gs` — exportação do pedido comercial em Excel, individual ou junto ao PDF, com proteção de número e assinatura.
 
 `testes_unificados.cjs` e `manifesto.json` **não** são arquivos do Apps Script. Não instale o script antigo ao lado desses arquivos, pois `CONFIG`, `onOpen`, `gerarPDF`, `salvarPedido` e `f132...` ficariam duplicados.
 
 ### Funções públicas preservadas
 
-`onOpen`, `verPedido`, `gerarPDF`, `salvarPedido`, `instalarReservaAutomaticaF13_2`, `f132AoEditarPedido`, `reservarNumeroPedidoF13_2`, `validarNumeroAntesDoPDFF13_2`, `conciliarReservasSalvasF13_2`, `diagnosticarNumeracaoPedidoF13_2`, `diagnosticarConsolidacaoPedidosF13_8`, `diagnosticarMultifornecedorF13_7`. O alias desabilitado `atualizarNumeroPedidoEuroRoma()` permanece para bloquear comandos de numeração antigos.
+`onOpen`, `verPedido`, `gerarPDF`, `gerarXLSX`, `gerarPDFeXLSX`, `salvarPedido`, `instalarReservaAutomaticaF13_2`, `f132AoEditarPedido`, `reservarNumeroPedidoF13_2`, `validarNumeroAntesDoPDFF13_2`, `conciliarReservasSalvasF13_2`, `diagnosticarNumeracaoPedidoF13_2`, `diagnosticarConsolidacaoPedidosF13_8`, `diagnosticarMultifornecedorF13_7`. O alias desabilitado `atualizarNumeroPedidoEuroRoma()` permanece para bloquear comandos de numeração antigos.
 
 ## 3. Parâmetros reais já presentes em Configurações
 
@@ -57,7 +58,7 @@
 
 1. Fazer backup do **projeto Apps Script de cada planilha**, com todos os arquivos e lista de gatilhos atuais. Fazer o teste primeiro na Círculo, sem migrar a EuroRoma no mesmo momento.
 2. Antes de substituir qualquer projeto, conferir se não existe pedido **RESERVADO** ou PDF já emitido aguardando salvamento. PDFs antigos `PEDIDO_F13_4` podem não ser aceitos pelo validador F13.8: não repetir ou reemitir um pedido antigo sem revisão.
-3. Remover/substituir os scripts principais antigos, mantendo **somente os quatro módulos comuns**. `MenuSaldosF11.gs`, `AuditoriaFinalF13_6.gs` e F13.7 com ID V2 não devem coexistir com o pacote.
+3. Remover/substituir os scripts principais antigos, mantendo **somente os cinco módulos comuns**. `MenuSaldosF11.gs`, `AuditoriaFinalF13_6.gs` e F13.7 com ID V2 não devem coexistir com o pacote.
 4. Em **Gatilhos** do projeto da montagem, remover somente os gatilhos obsoletos `f11MenuAoAbrirPedido` e `f133ConstruirMenu_` se existirem. Preservar `f132AoEditarPedido` **uma única vez**. Não tocar nos gatilhos `f135` da Consolidadora V3, que pertencem a outro projeto.
 5. Executar `diagnosticarGatilhosPedidosUnificados()` e `diagnosticarMultifornecedorF13_7()` **sem gravação**. Conferir divergências, especialmente histórico/ID do fornecedor. Se não houver gatilho de reserva, executar **uma vez** `instalarReservaAutomaticaF13_2()`.
 6. Atualizar a página da montagem e confirmar que aparece um único menu `📦 Pedidos <ID_FORNECEDOR>`.
@@ -81,3 +82,15 @@
 - A F13.7 pode apontar problemas no catálogo (itens sem código, duplicados) e não os corrige; não interprete ausência de saldos como zero.
 - O envio financeiro externo e a publicação comercial permanecem **desativados**.
 - Todos os dados são de **TESTE** até decisão expressa de início de produção.
+
+## 7. Exportação comercial em Excel (.xlsx) — laboratório
+
+O menu da planilha de montagem passa a oferecer **Exportar pedido em PDF**, **Exportar pedido em Excel (.xlsx)** e **Exportar PDF + Excel**. O XLSX utiliza a mesma aba `Pedido PDF` e o mesmo recorte comercial **A:F e 11 + número de itens selecionados**, como o exportador PDF atual. A planilha temporária contém apenas a aba `Pedido comercial`, sem `Cadastro`, `Configurações`, `Pedido` ou demais dados internos. Fórmulas são substituídas pelos valores calculados na origem, com formatação e mesclagens preservadas na medida suportada pela conversão do Google Sheets para XLSX.
+
+- Arquivos: `Pedido_<FORNECEDOR>_<NUMERO>.pdf` e `Pedido_<FORNECEDOR>_<NUMERO>.xlsx`, salvos na pasta já definida em `Pasta PDF (ID)` (ou na pasta da planilha, se a configuração estiver vazia).
+- O mesmo número gera **no máximo um arquivo de cada formato** na pasta; a descrição do arquivo guarda assinatura SHA-256 do conteúdo comercial. Se houver divergência, a rotina bloqueia a substituição automática.
+- A reserva F13.2, validação de produtos e quantidades são obrigatórias; a exportação não cria pedido no histórico e não homologa. **Para salvar no histórico continua obrigatório um PDF válido**; o XLSX sozinho não libera o salvamento.
+- Para converter uma única aba em XLSX, o script cria uma planilha temporária no Drive, faz cópia visual, congela valores e exporta pelo endpoint autorizado. A cópia temporária é enviada à lixeira automaticamente (erro de limpeza fica registrado no log).
+- `gerarPDF(true)` suprime somente o aviso do PDF, permitindo que `gerarPDFeXLSX()` mostre **um único aviso** com os links dos dois arquivos.
+- A exportação XLSX é **código novo, ainda não executado no ambiente Apps Script real**. Fazer primeiro um pedido fictício da Círculo, conferir o Excel aberto em aplicativo compatível e testar a limpeza do temporário; em seguida testar EuroRoma. O layout de impressão pode ter diferenças entre PDF e Excel.
+- Instalar `05_Exportacao_XLSX.gs` junto dos quatro módulos existentes e atualizar `04_Menu_Diagnosticos.gs` e `03_Pedido_PDF_Historico.gs`. Não acrescentar um segundo `onOpen` nem duplicar funções legadas.
