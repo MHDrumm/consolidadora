@@ -1,0 +1,15 @@
+# Arquivos locais e credenciais do utilitário NF-e
+**/*.pfx
+**/*.p12
+**/*.pem
+**/.env
+**/.env.*
+**/__pycache__/
+**/*.pyc
+/integracoes/sefaz/dados_locais/
+/integracoes/sefaz/xmls_nfe/
+/integracoes/sefaz/relatorios/
+/integracoes/sefaz/ultimo_nsu.json
+/integracoes/sefaz/chaves_manifestadas.json
+/integracoes/sefaz/chaves_planilhadas.json
+/integracoes/sefaz/*.log
