@@ -89,7 +89,7 @@ def _sincronizar_com_servico(servico, pasta_xml, pasta_id, eh_completo,
         raise FileNotFoundError("Pasta local de XMLs não encontrada: " + str(pasta))
 
     resultado = {
-        "status": "TESTE_COM_CLIENTE_INJETADO",
+        "status": "SINCRONIZACAO_CONCLUIDA",
         "enviados": 0,
         "ja_existentes": 0,
         "conflitos": 0,
