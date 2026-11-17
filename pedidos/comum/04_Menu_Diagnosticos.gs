@@ -6,7 +6,9 @@ function onOpen(){
     .addItem('Conferir numeração (sem gravar)','diagnosticarNumeracaoPedidoF13_2')
     .addItem('Auditoria do pedido / V3 (sem gravar)','diagnosticarPedidosUnificados')
     .addSeparator()
-    .addItem('Gerar PDF seguro','gerarPDF')
+    .addItem('Exportar pedido em PDF','gerarPDF')
+    .addItem('Exportar pedido em Excel (.xlsx)','gerarXLSX')
+    .addItem('Exportar PDF + Excel','gerarPDFeXLSX')
     .addItem('Salvar pedido no histórico','salvarPedido')
     .addToUi();
 }

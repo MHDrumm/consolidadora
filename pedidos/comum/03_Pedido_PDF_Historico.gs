@@ -127,7 +127,7 @@ function pedPDFConferido_(pasta, numero, hash) {
 }
 
 /** Gera no máximo um PDF por número; alterações posteriores não passam em silêncio. */
-function gerarPDF() {
+function gerarPDF(semAlerta) {
   var lock=LockService.getScriptLock();
   if(!lock.tryLock(30000))throw new Error('Outro pedido está sendo emitido. Tente novamente.');
   var saida;
@@ -173,7 +173,7 @@ function gerarPDF() {
         arquivo:arquivo.getName(),url:arquivo.getUrl(),itens:situa.itens,pasta:pasta.getName()});
     }
   } finally {lock.releaseLock();}
-  SpreadsheetApp.getUi().alert(
+  if (!semAlerta) SpreadsheetApp.getUi().alert(
     saida.status==='PDF_JA_EXISTENTE'?'PDF já disponível':'PDF gerado',
     saida.arquivo+'\n'+saida.url,SpreadsheetApp.getUi().ButtonSet.OK);
   return saida;
