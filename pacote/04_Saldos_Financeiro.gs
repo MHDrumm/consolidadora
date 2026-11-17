@@ -221,11 +221,12 @@ function cePublicacaoAnalisarCatalogo_(args) {
     nfsSemVinculo.get(k).push(t);
   });
   // Uma atribuicao PROVISORIA e somente uma projecao, nunca um FAT nem um REC.
-  // Exige pedido unico em aberto, datas coerentes e saldo que cubra TODAS as NFs sem vinculo.
+  // Projeta por SKU com o saldo acumulado dos pedidos existentes na data de cada NF.
   const linhas=cad.map(item=>{
     const dest=destinos.get(item.sku)||[],s=mapSaldo.get(item.key),pendentes=nfsSemVinculo.get(item.key)||[];
     const quantidadeNf=ceQtd_(pendentes.reduce((total,nf)=>total+nf.transito,0));
     let situacao='COBERTO',motivo='Saldo derivado de pedido homologado e movimentos verificados.';
+    let nfPendente=0;
     let fabrica=s?s.fabrica:null,transporte=s?s.transporte:null;
     if(!item.codigo||!item.unidade){situacao='CADASTRO_INCOMPLETO';motivo='Codigo do fornecedor ou unidade ausente.';}
     else if(ids.get(item.sku)>1){situacao='SKU_DUPLICADO';motivo='SKU repetido no cadastro.';}
@@ -234,31 +235,36 @@ function cePublicacaoAnalisarCatalogo_(args) {
     else if(dest[0].codigo!==item.codigo||dest[0].unidade!==item.unidade){situacao='CODIGO_UNIDADE_DIVERGENTES';motivo='Cadastro e Pedido nao correspondem (sem conversao automatica).';}
     else if(pendentes.length){
       const abertos=s&&Array.isArray(s.pedidosAbertos)?s.pedidosAbertos:[];
-      const unico=abertos.length===1?abertos[0]:null;
-      const datasValidas=unico&&/^\d{4}-\d{2}-\d{2}$/.test(unico.data)&&
-        pendentes.every(nf=>/^\d{4}-\d{2}-\d{2}$/.test(ceTxt_(nf.data))&&
-          ceTxt_(nf.data)>=unico.data);
-      if(unico&&datasValidas&&Number.isFinite(unico.qtd)&&
-        quantidadeNf<=unico.qtd&&s&&quantidadeNf<=s.fabrica){
+      const dataValida=data=>/^\d{4}-\d{2}-\d{2}$/.test(data);
+      const elegiveis=abertos.filter(p=>dataValida(p.data)&&Number.isFinite(p.qtd)&&p.qtd>0);
+      const porData=pendentes.filter(nf=>dataValida(ceTxt_(nf.data)))
+        .sort((a,b)=>ceTxt_(a.data).localeCompare(ceTxt_(b.data)));
+      let projetado=0;
+      for(const nf of porData){
+        const capacidade=elegiveis.reduce((total,p)=>p.data<=ceTxt_(nf.data)?total+p.qtd:total,0);
+        const disponivel=Math.max(0,ceQtd_(Math.min(s?s.fabrica:0,capacidade)-projetado));
+        projetado=ceQtd_(projetado+Math.min(nf.transito,disponivel));
+      }
+      if(projetado>0){
         situacao='COBERTO_PROVISORIO';
-        fabrica=ceQtd_(s.fabrica-quantidadeNf);transporte=ceQtd_(s.transporte+quantidadeNf);
-        motivo='Projecao provisoria de '+quantidadeNf+' '+item.unidade+' em transporte ('+
-          pendentes.length+' NF/itens, pedido unico '+unico.id+'). Sem registrar FAT/REC; confirmar no recebimento.';
+        fabrica=ceQtd_(s.fabrica-projetado);
+        transporte=ceQtd_(s.transporte+projetado);
+        motivo='Projecao por SKU de '+projetado+' '+item.unidade+' em transporte.';
       }else{
         situacao='NF_PENDENTE_CONCILIACAO';
         fabrica=null;transporte=null;
-        motivo='NF sem vinculo ('+quantidadeNf+' '+item.unidade+', '+pendentes.length+
-          ' item(ns)); pedidos em aberto: '+abertos.length+
-          '. Vinculo/saldo/data insuficiente ou ambiguo. Nao publicar valores presumidos.';
       }
+      nfPendente=ceQtd_(quantidadeNf-projetado);
+      if(nfPendente>0)motivo=(projetado>0?motivo+' ':'')+nfPendente+' '+item.unidade+
+        ' sem saldo compativel na data da NF, aguardando conciliacao.';
     }else if(!s){situacao='SEM_COBERTURA';motivo='Nenhum pedido homologado para este SKU; NAO assumir saldo zero.';}
     return {sku:item.sku,codigo:item.codigo,unidade:item.unidade,
       linha:dest.length===1?dest[0].linha:null,fabrica,transporte,
-      situacao,motivo,nfSemVinculo:quantidadeNf};
+      situacao,motivo,nfSemVinculo:quantidadeNf,nfPendente};
   });
   const contagem={};linhas.forEach(l=>{contagem[l.situacao]=(contagem[l.situacao]||0)+1;});
   const cobertas=linhas.filter(l=>['COBERTO','COBERTO_PROVISORIO'].includes(l.situacao));
-  const pendencias=linhas.filter(l=>l.situacao==='NF_PENDENTE_CONCILIACAO');
+  const pendencias=linhas.filter(l=>l.nfPendente>0);
   const chavesCatalogo=new Set(cad.map(l=>l.key));
   for(const [k,nfs] of nfsSemVinculo)if(!chavesCatalogo.has(k))
     issues.push('NF_SEM_SKU_CADASTRADO: '+k+' ('+nfs.length+' item(ns))');
@@ -579,7 +585,7 @@ function ceSaldosLabAplicar_(item,origem) {
     pendenciasConciliacao:ctx.plano.pendencias.length,
     pendencias:ctx.plano.pendencias.slice(0,10).map(l=>
       ({sku:l.sku,codigo:l.codigo,unidade:l.unidade,
-        transitoSemVinculo:l.nfSemVinculo,motivo:l.motivo})),
+        transitoSemVinculo:l.nfSemVinculo,quantidadePendente:l.nfPendente,motivo:l.motivo})),
     publicacaoComercial:false,envioFinanceiroExterno:false};
 }
 function ceSaldosLabExecutar_(c,origem) {
@@ -623,7 +629,7 @@ function cePainelPreviaSincronizacaoSaldosTeste() {
         .includes(l.situacao)).slice(0,10),
       pendencias:ctx.plano.pendencias.slice(0,10).map(l=>({
         sku:l.sku,codigo:l.codigo,unidade:l.unidade,
-        transitoSemVinculo:l.nfSemVinculo,motivo:l.motivo}))
+        transitoSemVinculo:l.nfSemVinculo,quantidadePendente:l.nfPendente,motivo:l.motivo}))
     }));
     return {etapa:'ETAPA_1_2_SALDOS_TESTE',modo:'PREVIA_SEM_GRAVACAO',
       ambiente:'TESTE',destinosAutorizados:preparado.destinos.length,
