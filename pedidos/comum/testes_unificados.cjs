@@ -4,7 +4,7 @@ const fs=require('node:fs');
 const vm=require('node:vm');
 const path=require('node:path');
 const dir=__dirname;
-const modules=['01_Config_Nucleo.gs','02_Numeracao_F132.gs','03_Pedido_PDF_Historico.gs','04_Menu_Diagnosticos.gs'];
+const modules=['01_Config_Nucleo.gs','02_Numeracao_F132.gs','03_Pedido_PDF_Historico.gs','04_Menu_Diagnosticos.gs','05_Exportacao_XLSX.gs'];
 const source=modules.map(f=>fs.readFileSync(path.join(dir,f),'utf8')).join('\n');
 let tests=0;
 function test(label,fn){fn();tests++;console.log('✓ '+label);}
@@ -51,7 +51,7 @@ function fixture(f,cfgOver={},pedOver={}) {
 }
 test('Arquivos têm sintaxe válida e nenhum símbolo global duplicado',()=>{
   for(const f of modules)new vm.Script(fs.readFileSync(path.join(dir,f),'utf8'),{filename:f});
-  const publicFns=['onOpen','gerarPDF','salvarPedido','verPedido','instalarReservaAutomaticaF13_2','f132AoEditarPedido','diagnosticarMultifornecedorF13_7'];
+  const publicFns=['onOpen','gerarPDF','gerarXLSX','gerarPDFeXLSX','salvarPedido','verPedido','instalarReservaAutomaticaF13_2','f132AoEditarPedido','diagnosticarMultifornecedorF13_7'];
   for(const f of publicFns)assert.equal((source.match(new RegExp('^function '+f+'\\(','gm'))||[]).length,1,f);
 });
 for(const f of [eur,cir]){
@@ -135,5 +135,34 @@ test('Um só onOpen e um só gatilho de reserva; menu antigo F11 fora do pacote'
  assert.equal((source.match(/function f132AoEditarPedido\(/g)||[]).length,1);
  assert.doesNotMatch(source,/function instalarMenuSaldosF11\(/);
  assert.match(source,/getHandlerFunction\(\) === 'f132AoEditarPedido'/);
+});
+test('Exportação XLSX protege strings literais com sinal de igual',()=>{
+ const {ctx}=fixture(cir);
+ const valores=ctx.pedValoresXLSX_([['=1+1','COR',3.5],['','+123','-123']]);
+ assert.equal(valores[0][0],"'=1+1");
+ assert.equal(valores[0][1],'COR');
+ assert.equal(valores[0][2],3.5);
+ assert.equal(valores[1][1],'+123');
+});
+test('PDF silencioso é compatível com emissão combinada e preserva histórico',()=>{
+ assert.match(source,/function gerarPDF\(semAlerta\)/);
+ assert.match(source,/if \(!semAlerta\) SpreadsheetApp\.getUi\(\)\.alert/);
+ assert.match(source,/const pdf=gerarPDF\(true\)/);
+ assert.match(source,/const excel=gerarXLSX\(true\)/);
+ assert.match(source,/pedPDFConferido_\(pedPastaPDF_/);
+});
+test('Excel é gerado sem outras abas, sem fórmulas e com limpeza de temporário',()=>{
+ assert.match(source,/origem\.copyTo\(temporaria\)/);
+ assert.match(source,/destino\.setValues\(valores\)/);
+ assert.match(source,/temporaria\.deleteSheet\(s\)/);
+ assert.match(source,/\.setTrashed\(true\)/);
+ assert.match(source,/const linhas=11\+situa\.itens/);
+ assert.match(source,/getRange\(1,1,linhas,6\)/);
+});
+test('XLSX tem assinatura, recusa divergência e não altera a condição do histórico',()=>{
+ assert.match(source,/PEDIDO_XLSX_V1/);
+ assert.match(source,/pedXLSXNaPasta_\(pasta,numero\)/);
+ assert.match(source,/XLSX já existente diverge da montagem/);
+ assert.match(source,/pedPDFConferido_\(pedPastaPDF_\(ss\),numero,prova\.hash\)/);
 });
 console.log('\nTESTES UNIFICADOS: '+tests+' APROVADOS');
