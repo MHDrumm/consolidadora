@@ -29,6 +29,8 @@ Não se trata apenas de repartir o arquivo anterior: há um único motor para ca
 
 A aprovação de um documento, a aprovação de um pedido, o faturamento e o recebimento são decisões distintas. A integração remove motores paralelos; não transforma uma decisão em autorização automática para todas as etapas seguintes.
 
+**Origem única dos pedidos e NFs (revisão em 16/11/2026):** pedidos novos são montados e salvos exclusivamente nas planilhas de pedido de cada fornecedor, e a Consolidadora importa os históricos. Notas entram pelo importador de XML de TESTE (inclusive simulações XML explicitamente marcadas, quando aplicável). O painel central **não oferece mais criação direta de pedido fictício nem de NF fictícia**; suas funções de homologação, FAT, REC, saldos e auditoria permanecem. A alteração está somente no GitHub e **não foi instalada no Apps Script da planilha** nesta revisão. Agendar a substituição de `pacote/05_Painel_Central.gs` junto com uma próxima rodada de mudanças relevantes.
+
 ## Instalação
 
 **Destino:** projeto Apps Script vinculado à Consolidadora V2, ID `1-9pBa3H7_83azxxPqPssnzkfn3JY-GXLDCtrwME75iU`.
