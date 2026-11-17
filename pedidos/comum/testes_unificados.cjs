@@ -113,6 +113,15 @@ test('Nenhuma publicação de saldos nem atualização de F/G pelo pacote',()=>{
  assert.match(source,/CONTAGENS_PRESERVADAS/);
  assert.doesNotMatch(source,/PERMITIR_PUBLICACAO:true/);
 });
+test('Diagnóstico F13.7 lê o cadastro único Fornecedores V3',()=>{
+ const {ctx}=fixture(eur);
+ const row=[eur.cnpj,'EuroRoma',eur.cnpj,'SIM','EUROROMA',eur.montagem,eur.historico,'Pedido','Pedido_','SOMENTE PREPARAÇÃO','SIM',''];
+ const found=ctx.pedFonteCadastroV3_(row);
+ assert.equal(found.idFonte,'EUROROMA');
+ assert.equal(found.montagem,eur.montagem);
+ assert.equal(found.historico,eur.historico);
+ assert.ok(source.includes("aba(central, 'Fornecedores')"));
+});
 test('Auditoria usa V3 em Configurações e não endpoint V2',()=>{
  assert.match(source,/function pedConsolidadoraId_\(\)/);
  assert.match(source,/ID Consolidadora V3/);
