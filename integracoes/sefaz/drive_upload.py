@@ -1,0 +1,207 @@
+"""Upload opt-in de XMLs completos para uma pasta do Google Drive.
+
+SEGURANÇA: integrado à Consolidadora apenas como código de TESTE. O ponto
+público de entrada permanece bloqueado mesmo com variáveis configuradas.
+A rotina interna aceita cliente falso para testes offline, sem autenticação.
+"""
+
+import hashlib
+import logging
+import os
+import re
+from contextlib import contextmanager
+from pathlib import Path
+
+# Bloqueio deliberado: só uma revisão posterior poderá habilitar o acesso.
+INTEGRACAO_DRIVE_HABILITADA = False
+
+# ID da pasta informada para o projeto (somente configuracao; NAO autoriza upload).
+# Pode ser substituida pela variavel GOOGLE_DRIVE_FOLDER_ID sem editar o codigo.
+PASTA_DRIVE_PADRAO = "19bTKlyYiWpedZvyq4ufA4Ou1-BZpNPck"
+
+# OAuth do proprietário da pasta. Este escopo permite acesso amplo ao Drive:
+# só solicitar consentimento explícito e usar conta/pasta de laboratório.
+SCOPES = ["https://www.googleapis.com/auth/drive"]
+logger = logging.getLogger(__name__)
+
+
+def _validar_pasta_drive(pasta_id):
+    if not re.fullmatch(r"[A-Za-z0-9_-]{10,128}", pasta_id or ""):
+        raise ValueError("GOOGLE_DRIVE_FOLDER_ID ausente ou inválido")
+
+
+def _escapar_consulta(valor):
+    return valor.replace("\\", "\\\\").replace("'", "\\'")
+
+
+def _hash_arquivo(caminho):
+    digest = hashlib.sha256()
+    with caminho.open("rb") as arq:
+        for bloco in iter(lambda: arq.read(1024 * 1024), b""):
+            digest.update(bloco)
+    return digest.hexdigest()
+
+
+@contextmanager
+def _bloqueio_local(pasta):
+    """Impede duas sincronizações simultâneas no mesmo diretório local."""
+    caminho = pasta / ".drive_upload.lock"
+    try:
+        fd = os.open(caminho, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+    except FileExistsError as exc:
+        raise RuntimeError(
+            "Upload já em execução, ou bloqueio antigo presente em: " + str(caminho)
+        ) from exc
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as arq:
+            arq.write(str(os.getpid()))
+        yield
+    finally:
+        caminho.unlink(missing_ok=True)
+
+
+def _localizar_no_drive(servico, pasta_id, chave, nome):
+    """Consulta antes de enviar, inclusive após execução interrompida."""
+    consulta = (
+        f"'{pasta_id}' in parents and trashed = false and ("
+        f"appProperties has {{ key='chave_nfe' and value='{chave}' }} "
+        f"or name = '{_escapar_consulta(nome)}')"
+    )
+    arquivos = []
+    pagina = None
+    while True:
+        resposta = servico.files().list(
+            q=consulta,
+            fields="nextPageToken,files(id,name,appProperties)",
+            pageSize=100,
+            pageToken=pagina,
+            supportsAllDrives=True,
+            includeItemsFromAllDrives=True,
+        ).execute(num_retries=2)
+        arquivos.extend(resposta.get("files", []))
+        pagina = resposta.get("nextPageToken")
+        if not pagina:
+            return arquivos
+
+
+def _sincronizar_com_servico(servico, pasta_xml, pasta_id, eh_completo,
+                            extrair_chave, media_factory):
+    """Núcleo testável: envia somente NF-e completa, nunca apaga originais."""
+    _validar_pasta_drive(pasta_id)
+    pasta = Path(pasta_xml).resolve()
+    if not pasta.is_dir():
+        raise FileNotFoundError("Pasta local de XMLs não encontrada: " + str(pasta))
+
+    resultado = {
+        "status": "SINCRONIZACAO_CONCLUIDA",
+        "enviados": 0,
+        "ja_existentes": 0,
+        "conflitos": 0,
+        "ignorados": 0,
+    }
+    chaves_vistas = set()
+    with _bloqueio_local(pasta):
+        for caminho in sorted(pasta.rglob("*.xml")):
+            if not caminho.is_file() or caminho.is_symlink():
+                resultado["ignorados"] += 1
+                continue
+            xml_bytes = caminho.read_bytes()
+            if not eh_completo(xml_bytes):
+                resultado["ignorados"] += 1
+                continue
+            chave = extrair_chave(xml_bytes)
+            if not re.fullmatch(r"\d{44}", chave or ""):
+                logger.warning("XML sem chave válida ignorado: %s", caminho.name)
+                resultado["ignorados"] += 1
+                continue
+            if chave in chaves_vistas:
+                resultado["ignorados"] += 1
+                continue
+            chaves_vistas.add(chave)
+            digest = _hash_arquivo(caminho)
+
+            # A API só vê metadados; nunca baixa ou altera o XML remoto.
+            encontrados = _localizar_no_drive(servico, pasta_id, chave, caminho.name)
+            if encontrados:
+                compativeis = [
+                    remoto for remoto in encontrados
+                    if (remoto.get("appProperties") or {}).get("chave_nfe") == chave
+                    and (remoto.get("appProperties") or {}).get("sha256") == digest
+                ]
+                if len(encontrados) == 1 and len(compativeis) == 1:
+                    resultado["ja_existentes"] += 1
+                    continue
+                # Nome igual, chave divergente, XML alterado ou 2 cópias: não sobrescrever.
+                resultado["conflitos"] += 1
+                logger.warning("Conflito no Drive; XML preservado localmente: %s", caminho.name)
+                continue
+
+            media = media_factory(str(caminho), mimetype="application/xml", resumable=True)
+            metadados = {
+                "name": caminho.name,
+                "parents": [pasta_id],
+                "mimeType": "application/xml",
+                "appProperties": {"chave_nfe": chave, "sha256": digest},
+            }
+            # Não repetir automaticamente um POST ambíguo (risco de duplicata).
+            criado = servico.files().create(
+                body=metadados,
+                media_body=media,
+                fields="id,name,appProperties",
+                supportsAllDrives=True,
+            ).execute(num_retries=0)
+            if not criado.get("id"):
+                raise RuntimeError("Drive não confirmou o ID do XML: " + caminho.name)
+            resultado["enviados"] += 1
+            logger.info("XML enviado ao Drive: %s (id %s)", caminho.name, criado["id"])
+    return resultado
+
+
+def _criar_servico_oauth(caminho_cliente, caminho_token):
+    """Autenticação OAuth instalada (browser local) sem salvar segredos no git."""
+    from google.auth.transport.requests import Request
+    from google.oauth2.credentials import Credentials
+    from google_auth_oauthlib.flow import InstalledAppFlow
+    from googleapiclient.discovery import build
+
+    if not Path(caminho_cliente).is_file():
+        raise FileNotFoundError("Arquivo OAuth do Google não encontrado")
+    token = Path(caminho_token)
+    credenciais = None
+    if token.is_file():
+        credenciais = Credentials.from_authorized_user_file(str(token), SCOPES)
+    if not credenciais or not credenciais.valid:
+        if credenciais and credenciais.expired and credenciais.refresh_token:
+            credenciais.refresh(Request())
+        else:
+            fluxo = InstalledAppFlow.from_client_secrets_file(str(caminho_cliente), SCOPES)
+            credenciais = fluxo.run_local_server(port=0)
+        token.parent.mkdir(parents=True, exist_ok=True)
+        temporario = token.with_name(token.name + ".tmp")
+        with temporario.open("w", encoding="utf-8") as arq:
+            arq.write(credenciais.to_json())
+        os.chmod(temporario, 0o600)
+        os.replace(temporario, token)
+    return build("drive", "v3", credentials=credenciais, cache_discovery=False)
+
+
+def sincronizar_xmls_drive(pasta_xml, eh_completo, extrair_chave):
+    """Ponto de entrada: bloqueado até revisão explícita do código."""
+    if not INTEGRACAO_DRIVE_HABILITADA:
+        logger.info("Google Drive: integração bloqueada no ambiente de TESTE")
+        return {"status": "BLOQUEADO", "enviados": 0}
+
+    pasta_id = os.environ.get("GOOGLE_DRIVE_FOLDER_ID") or PASTA_DRIVE_PADRAO
+    _validar_pasta_drive(pasta_id)
+    cliente = os.environ.get("GOOGLE_DRIVE_CLIENT_SECRET_JSON", "")
+    if not cliente:
+        raise ValueError("GOOGLE_DRIVE_CLIENT_SECRET_JSON não configurado")
+    token = os.environ.get(
+        "GOOGLE_DRIVE_TOKEN_JSON",
+        str(Path(pasta_xml).resolve().parent / "google_drive_token.json"),
+    )
+    from googleapiclient.http import MediaFileUpload
+    servico = _criar_servico_oauth(cliente, token)
+    return _sincronizar_com_servico(
+        servico, pasta_xml, pasta_id, eh_completo, extrair_chave, MediaFileUpload,
+    )

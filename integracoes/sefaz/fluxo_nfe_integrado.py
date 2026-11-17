@@ -1978,6 +1978,17 @@ def main():
             f"Falha na geração do relatório: {e}"
         )
 
+    # ETAPA 4 - Sincronização opt-in dos XMLs completos com o Drive.
+    # Segue bloqueada por drive_upload.INTEGRACAO_DRIVE_HABILITADA=False.
+    try:
+        from drive_upload import sincronizar_xmls_drive
+        resumo_drive = sincronizar_xmls_drive(
+            PASTA_DOWNLOAD, eh_nfe_completa, extrair_chave_acesso,
+        )
+        logger.info("Sincronização Drive: %s", resumo_drive)
+    except Exception as e:
+        logger.exception("Falha na sincronização com Google Drive: %s", e)
+
     logger.info("=" * 70)
     logger.info(
         "FLUXO INTEGRADO NF-e - FIM"
