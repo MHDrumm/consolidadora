@@ -1,12 +1,18 @@
 /** Único onOpen do projeto: não cria gatilhos nem altera células. */
 function onOpen(){
   var c=pedConfiguracao_();
-  SpreadsheetApp.getUi().createMenu('📦 Pedidos '+c.idFornecedor)
-    .addItem('Ver pedido','verPedido')
+  var menu=SpreadsheetApp.getUi().createMenu('📦 Pedidos '+c.idFornecedor);
+  menu.addItem('Ver pedido','verPedido')
     .addItem('Conferir numeração (sem gravar)','diagnosticarNumeracaoPedidoF13_2')
     .addItem('Auditoria do pedido / V3 (sem gravar)','diagnosticarPedidosUnificados')
-    .addSeparator()
-    .addItem('Salvar pedido no histórico','salvarPedido')
+    .addSeparator();
+  if(PED_EXPORTACAO_HABILITADA){
+    menu.addItem('Exportar PDF','gerarPDF')
+      .addItem('Exportar Excel (XLSX)','gerarXLSX')
+      .addItem('Exportar PDF + Excel','gerarPDFeXLSX')
+      .addSeparator();
+  }
+  menu.addItem('Salvar pedido no histórico','salvarPedido')
     .addToUi();
 }
 function diagnosticarPedidosUnificados(){ return diagnosticarMultifornecedorF13_7(); }
