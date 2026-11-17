@@ -21,11 +21,33 @@ test('Uma NF sem FAT com pedido unico e 4 unidades e conciliada provisoriamente'
 test('Provisao 0/4 propaga somente os saldos',()=>{let a=labSync();assert.equal(pedido.rows[10][5],0);assert.equal(pedido.rows[10][6],4);assert.equal(a.fornecedores[0].conciliacoesProvisorias,1);assert.equal(a.fornecedores[0].pendenciasConciliacao,0)});
 test('Idempotencia da conciliacao provisoria',()=>{assert.equal(labSync().linhasAtualizadas,0)});
 setScenario(4,0,[{id:uidPedido,data:'2026-11-14',qtd:4}],[item('990001007',4),item('990001008',2)]);
-test('Excesso real 6 para pedido 4 sinalizado SEM presumir vinculo',()=>{const p=labPlan().plano,l=p.linhas.find(x=>x.codigo===key);assert.equal(l.situacao,'NF_PENDENTE_CONCILIACAO');assert.equal(l.nfSemVinculo,6);assert.equal(l.fabrica,null);assert.equal(l.transporte,null);assert.equal(p.prontos,1);assert.equal(p.pendencias.length,1)});
-test('NF sem vinculo nao bloqueia SKU independente e limpa SOMENTE 120/100',()=>{const a=labSync();assert.equal(a.resultado,'SINCRONIZADO');assert.equal(a.fornecedores[0].pendenciasConciliacao,1);assert.equal(a.linhasAtualizadas,1);assert.equal(pedido.rows[10][5],'');assert.equal(pedido.rows[10][6],'');assert.equal(pedido.notes[10][5],'');assert.equal(pedido.notes[10][6],'');assert.equal(pedido.rows[202][5],0);assert(pedido.notes[202][5].startsWith('CEV3|SALDOS_LAB|'))});
-test('Repetir pendencia nao altera a planilha',()=>{assert.equal(labSync().linhasAtualizadas,0)});
-setScenario(4,0,[{id:uidPedido,data:'2026-11-14',qtd:4},{id:'PEDIDO-B',data:'2026-11-14',qtd:2}],[item('990001008',2)]);
-test('Varios pedidos em aberto exigem conciliacao, mesmo com NF pequena',()=>{assert.equal(labPlan().plano.pendencias.length,1)});
+test('Excesso de 2 UN preserva a projeção de 4 UN',()=>{
+  const plano=labPlan().plano,linha=plano.linhas.find(x=>x.codigo===key);
+  assert.equal(linha.situacao,'COBERTO_PROVISORIO');
+  assert.equal(linha.nfPendente,2);
+  assert.equal(plano.pendencias.length,1);
+  assert.equal(labSync().fornecedores[0].pendencias[0].quantidadePendente,2);
+  assert.equal(pedido.rows[10][5],0);
+  assert.equal(pedido.rows[10][6],4);
+  assert.equal(labSync().linhasAtualizadas,0);
+});
+const doisPedidos=[
+  {id:uidPedido,data:'2026-11-14',qtd:4},
+  {id:'PEDIDO-B',data:'2026-11-15',qtd:6}
+];
+setScenario(10,0,doisPedidos,[item('990001008',7)]);
+test('Somar dois pedidos compatíveis publica 3 na fábrica e 7 em transporte',()=>{
+  assert.equal(labSync().fornecedores[0].pendenciasConciliacao,0);
+  assert.equal(pedido.rows[10][5],3);
+  assert.equal(pedido.rows[10][6],7);
+});
+setScenario(10,0,doisPedidos,[item('990001009',3),item('990001008',7,{data:'2026-11-14'})]);
+test('Processar por data impede compensar a NF antiga com um pedido posterior',()=>{
+  const linha=labPlan().plano.linhas.find(x=>x.codigo===key);
+  assert.equal(linha.fabrica,3);
+  assert.equal(linha.transporte,7);
+  assert.equal(linha.nfPendente,3);
+});
 setScenario(4,0,[{id:uidPedido,data:'2026-11-16',qtd:4}],[item('990001008',2)]);
 test('NF anterior ao pedido nao pode gerar conciliacao provisoria',()=>{assert.equal(labPlan().plano.pendencias.length,1)});
 setScenario(4,0,[{id:uidPedido,data:'2026-11-14',qtd:4}],[item('990001008',2)]);
