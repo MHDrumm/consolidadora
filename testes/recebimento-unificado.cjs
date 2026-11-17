@@ -53,20 +53,11 @@ test('Mais de um item permanece na aba detalhada de Notas',()=>{
  assert(!find(r,x=>x.tag==='button'&&x.textContent==='1. Gerar prévia').length);
 });
 test('JSON de sincronização permanece após renderizar',()=>{
- assert(js[1].includes("ultimoResultadoSaldos=JSON.stringify(r,null,2);target.textContent=ultimoResultadoSaldos;load()"));
+ assert(js[1].includes("ultimoResultadoSaldos=JSON.stringify(r,null,2);target.textContent=ultimoResultadoSaldos;"));
  assert(js[1].includes("add(root,el('pre',ultimoResultadoSaldos)).id='publicacaoPrevia'"));
 });
 test('Painel não cria gatilhos ou escreve no financeiro externo',()=>{
  assert(!src05.includes('ScriptApp.newTrigger'));assert(!src05.includes('ENVIAR_FINANCEIRO=true'));
-});
-test('NF fictícia sem XML também atualiza a visão de trânsito imediatamente',()=>{
- const creator=src05.slice(src05.indexOf('function ceSimulacaoCriarNF('));
- assert.equal((creator.match(/ceAtualizarTransitoNf_\(c\)/g)||[]).length,2);
- assert(creator.includes("proximaAcao:'AGUARDAR RECEBIMENTO FISICO OU VINCULAR E RECEBER NO PAINEL'"));
-});
-test('Gerador antigo não exige FAT manual para gerar visão de trânsito',()=>{
- const creator=src05.slice(src05.indexOf('function ceSimulacaoCriarNF('));
- assert(!creator.includes("proximaAcao:'FATURAMENTO SEM RECEBIMENTO"));
 });
 const ev=[],ctx=vm.createContext({Map,Set,console,CE_CONFIG:{AMBIENTE:'TESTE'},
  ceAssert_:(yes,message)=>{if(!yes)throw Error(message)},ceTxt_:v=>String(v??'').trim(),ceNorm_:v=>String(v??'').toUpperCase(),

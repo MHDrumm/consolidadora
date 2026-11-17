@@ -128,6 +128,7 @@ function pedPDFConferido_(pasta, numero, hash) {
 
 /** Gera no máximo um PDF por número; alterações posteriores não passam em silêncio. */
 function gerarPDF(semAlerta) {
+  pedExigirExportacao_();
   var lock=LockService.getScriptLock();
   if(!lock.tryLock(30000))throw new Error('Outro pedido está sendo emitido. Tente novamente.');
   var saida;
@@ -144,7 +145,8 @@ function gerarPDF(semAlerta) {
     if (existente) {
       if(pedStr_(existente.getDescription()) !== pedMarcaPDF_(numero,prova.hash))
         throw new Error('Já existe um PDF com este número, mas o conteúdo não confere com a montagem. Não foi criado outro arquivo.');
-      saida=pedEmitir_({status:'PDF_JA_EXISTENTE',numero:numero,
+      SpreadsheetApp.flush();
+    saida=pedEmitir_({status:'PDF_JA_EXISTENTE',numero:numero,
         arquivo:existente.getName(),url:existente.getUrl(),itens:situa.itens,
         aviso:'PDF reaproveitado; nenhum arquivo novo criado.'});
     } else {
@@ -169,7 +171,8 @@ function gerarPDF(semAlerta) {
       if (provaDepois.hash!==prova.hash)throw new Error('Pedido alterado durante a exportação. PDF não foi salvo.');
       const arquivo=pasta.createFile(resposta.getBlob().setName(pedNomeArquivoPDF_(numero)));
       arquivo.setDescription(pedMarcaPDF_(numero,prova.hash));
-      saida=pedEmitir_({status:'PDF_GERADO',numero:numero,
+      SpreadsheetApp.flush();
+    saida=pedEmitir_({status:'PDF_GERADO',numero:numero,
         arquivo:arquivo.getName(),url:arquivo.getUrl(),itens:situa.itens,pasta:pasta.getName()});
     }
   } finally {lock.releaseLock();}
@@ -229,8 +232,10 @@ function salvarPedido() {
     const {ss,pedido}=pedPedido_();
     const numero=pedNumero_(pedido);
     pedValidarReservaF13_4_(pedido,pedAba_(ss,CONFIG.ABA_PDF));
-    const prova=pedAssinaturaPedidoF13_4_(pedido,numero);
-    pedPDFConferido_(pedPastaPDF_(ss),numero,prova.hash);
+    if(PED_EXPORTACAO_HABILITADA){
+      const prova=pedAssinaturaPedidoF13_4_(pedido,numero);
+      pedPDFConferido_(pedPastaPDF_(ss),numero,prova.hash);
+    }
     const historico=SpreadsheetApp.openById(CONFIG.PLANILHA_HISTORICO_ID);
     const indice=pedAba_(historico,CONFIG.ABA_HISTORICO_INDICE);
     const itens=pedSnapshot_(pedido);
@@ -249,20 +254,24 @@ function salvarPedido() {
     const dataAgora=new Date();
     const nome='Pedido_'+Utilities.formatDate(dataAgora,CONFIG.FUSO,'yyyy-MM-dd_HH-mm-ss');
     if(historico.getSheetByName(nome))throw new Error('Já existe aba '+nome+'; tente novamente depois de conferir o índice.');
+    // Foto adicional da decisão de compra; importador oficial continua lendo A:J.
+    const basePedido = pedido.getRange(CONFIG.PRIMEIRA_LINHA,1,
+      CONFIG.ULTIMA_LINHA-CONFIG.PRIMEIRA_LINHA+1,18).getValues();
+    const planejamento = basePedido.filter(r => typeof r[8]==='number' && r[8]>0)
+      .map(r => [r[16]||'',r[17]||'',r[4]||'',r[5]||'',r[6]||'',r[7]||'']);
+    if(planejamento.length !== itens.length)throw new Error('Inconsistência na foto da compra. Recarregue a montagem.');
     const titulo=['COD','COD FORN','PRODUTO','COR','QUANTIDADE','UNIDADE','UN por Pacote','Nome COR','$ UN','$'];
+    const linha=indice.getLastRow()+1;
+    if(linha<4)throw new Error('Índice sem cabeçalho esperado.');
     const aba=historico.insertSheet(nome);
+    aba.getRange('U1').setValue('CEV3|HISTORICO|PREPARADO');
+    SpreadsheetApp.flush();
     aba.getRange(1,1,1,10).setValues([titulo]);
     // Texto obrigatório: códigos preservam zeros, barras e pontuação.
     aba.getRange(2,1,itens.length,4).setNumberFormat('@');
     aba.getRange(2,6,itens.length,1).setNumberFormat('@');
     aba.getRange(2,8,itens.length,1).setNumberFormat('@');
     aba.getRange(2,1,itens.length,10).setValues(itens);
-    // Foto adicional da decisão de compra; importador oficial continua lendo A:J.
-    const basePedido = pedido.getRange(CONFIG.PRIMEIRA_LINHA,1,
-      CONFIG.ULTIMA_LINHA-CONFIG.PRIMEIRA_LINHA+1,18).getValues();
-    const planejamento = basePedido.filter(r => typeof r[8]==='number' && r[8]>0)
-      .map(r => [r[16]||'',r[17]||'',r[4]||'',r[5]||'',r[6]||'',r[7]||'']);
-    if(planejamento.length !== itens.length)throw new Error('Inconsistência na foto da compra. Verificar histórico antes de repetir.');
     aba.getRange(1,14,1,6).setValues([[
       'SKU','FAMÍLIA','CONTAGEM LOJA','SALDO FÁBRICA','EM TRANSPORTE','SUGERIDO'
     ]]);
@@ -287,8 +296,6 @@ function salvarPedido() {
     aba.getRange(1,12,comerciais.length,1).setFontWeight('bold');
     aba.setColumnWidth(3,220);aba.setColumnWidth(8,145);aba.setColumnWidth(13,220);
     // Índice: o formato A:F já existente continua o mesmo.
-    const linha=indice.getLastRow()+1;
-    if(linha<4)throw new Error('Índice sem cabeçalho esperado.');
     const quantidade=itens.reduce((s,r)=>s+r[4],0);
     const valor=itens.reduce((s,r)=>s+(Number(r[9])||0),0);
     indice.getRange(linha,1,1,6).setValues([[
@@ -297,6 +304,8 @@ function salvarPedido() {
     ]]);
     indice.getRange(linha,3).setFormula('=HYPERLINK("#gid='+aba.getSheetId()+'";"Abrir pedido")');
     SpreadsheetApp.flush();
+    aba.getRange('U1').setValue('CEV3|HISTORICO|CONCLUIDO');
+    SpreadsheetApp.flush();
     // Limpar somente após o histórico e o índice terem sido gravados.
     pedido.getRange(CONFIG.PRIMEIRA_LINHA,9,
       CONFIG.ULTIMA_LINHA-CONFIG.PRIMEIRA_LINHA+1,1).clearContent();
@@ -304,6 +313,7 @@ function salvarPedido() {
     // F e G nunca são apagadas ao salvar, pois vêm da Consolidadora.
     const seq=Number(pedido.getRange('D5').getValue())||1;
     if(seq<999)pedido.getRange('D5').setValue(seq+1);
+    SpreadsheetApp.flush();
     saida=pedEmitir_({status:'SALVO',numero,abaHistorico:nome,linhaIndice:linha,
       itens:itens.length,quantidade,valor:Math.round(valor*100)/100,
       saldosFabricaTransportePreservados:true,

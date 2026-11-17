@@ -1,6 +1,6 @@
 # Pedidos Unificados V1 — EuroRoma, Círculo e próximos fornecedores
 
-**Estado:** proposta técnica para revisão e instalação **somente em TESTE**. Os cinco arquivos `.gs` constituem **um único pacote**: instale o mesmo conteúdo em cada projeto Apps Script vinculado a uma montagem. As diferenças entre fornecedores devem existir em `Configurações!A:B` e na disposição dos produtos, nunca em cópias divergentes do motor.
+**Estado:** revisão para instalação **somente em TESTE**. Consulte o [roteiro consolidado](../../docs/REVISAO_V3_TESTE.md). Os cinco arquivos `.gs` constituem **um único pacote**: instale o mesmo conteúdo em cada projeto Apps Script vinculado a uma montagem. As diferenças entre fornecedores devem existir em `Configurações!A:B` e na disposição dos produtos, nunca em cópias divergentes do motor.
 
 **Não instalado:** esta entrega não altera os Apps Scripts vinculados, gatilhos, dados de pedidos, PDFs ou a Consolidadora. O pacote pode ser testado localmente com `node testes_unificados.cjs`, mas o teste em Apps Script/Drive ainda é necessário.
 
@@ -11,7 +11,7 @@
 | Fonte das configurações | IDs/limite/código `ER` fixos | Lê `Configurações!A:B` | Lê `Configurações!A:B` em ambos |
 | Limite de itens | `Pedido!I11:I310` | `Pedido!I11:I2294` | Dinâmico (valida contra o grid, teto 10.000) |
 | Numeração | Reserva F13.2, `f132AoEditarPedido` | Mesmo fluxo F13.2 | Preservado, um único gatilho em cada projeto |
-| PDF | Reserva + hash + PDF antes de histórico | Mesmo, marcado `PEDIDO_F13_8` | Usa F13.8 para os dois; PDF anterior com marca diferente deve ser tratado antes de migrar |
+| PDF | Reserva + hash + PDF antes de histórico | Mesmo, marcado `PEDIDO_F13_8` | Exportação bloqueada nesta revisão de TESTE |
 | Histórico | A:J; planejamento N:S; comercial L:M | Igual, com validação mais forte de SKU/código/unidade/ativo | Igual para preservar o importador da V3 |
 | Código interno ausente | Bloqueia item | Usa SKU como fallback **identificado** | Mantém fallback de teste, com diagnóstico |
 | Contagens por família | Limpa vários intervalos fixos da EuroRoma | Preserva contagens | Preserva contagens em todos; só limpa I após salvar |
@@ -52,7 +52,7 @@
 
 **Histórico EuroRoma conciliado (16/11/2026):** a V3 foi reconfigurada para o histórico da montagem `1NgD6YhE3F3IADNzN3Ruv5O9DPajw8CELMDsfFYbXFAY`. O antigo histórico LAB `1XaoaRV8_UvGi9lG20onLyF5i1yxu_DNie0vSR54A35o` fica preservado apenas para auditoria dos testes anteriores. O código da V3 agora lê as fontes de pedidos na própria aba `Fornecedores` (E:L), sem duplicar cadastro; a aba legada `Fontes - Pedidos` foi excluída da V3 de laboratório em 16/11/2026 após testes 20/20, diagnóstico `INTEGRIDADE_OK` e comparação dos cadastros; resta validar os fluxos funcionais após a exclusão.
 
-**Pasta PDF vazia:** por compatibilidade, o pacote utiliza a primeira pasta da planilha quando não informada. É recomendável preencher `Pasta PDF (ID)` com uma pasta de laboratório explícita antes de testar a criação de PDF. Não precisa modificar o código para trocar o destino.
+**Pasta PDF vazia:** por compatibilidade, o pacote utiliza a primeira pasta da planilha quando não informada. Esse destino só é usado pelo exportador, bloqueado nesta revisão.
 
 ## 4. Migração segura, sem duplicações
 
@@ -62,7 +62,7 @@
 4. Em **Gatilhos** do projeto da montagem, remover somente os gatilhos obsoletos `f11MenuAoAbrirPedido` e `f133ConstruirMenu_` se existirem. Preservar `f132AoEditarPedido` **uma única vez**. Não tocar nos gatilhos `f135` da Consolidadora V3, que pertencem a outro projeto.
 5. Executar `diagnosticarGatilhosPedidosUnificados()` e `diagnosticarMultifornecedorF13_7()` **sem gravação**. Conferir divergências, especialmente histórico/ID do fornecedor. Se não houver gatilho de reserva, executar **uma vez** `instalarReservaAutomaticaF13_2()`.
 6. Atualizar a página da montagem e confirmar que aparece um único menu `📦 Pedidos <ID_FORNECEDOR>`.
-7. Fazer o teste completo: quantidade na coluna I → reserva → PDF → salvar histórico → importar/homologar na V3 → NF fictícia → recebimento → saldos/financeiro LAB.
+7. Fazer o teste completo: quantidade na coluna I → reserva → salvar histórico → importar/homologar na V3 → NF fictícia → recebimento → saldos/financeiro LAB.
 8. Somente após a Círculo passar, reavaliar migração da EuroRoma e normalizar a fonte de histórico V3, sob diagnóstico.
 
 **Não há automação de saldos comerciais ou financeiro externo nesses scripts.** Saldos F/G são lidos como referência e mantidos. O `f135` executado pela V3 permanece responsável pela sincronização homologada de laboratório; a Círculo ainda precisa ser autorizada **separadamente** no módulo 04 da V3.
@@ -72,7 +72,7 @@
 - Produto `AMIGURUMI / MAGNÓLIA`, código NF `360449.1205`, SKU `CI-00172`, unidade `UN`.
 - Quantidade de pedido **4**, preço histórico de referência R$ 9,82 (total R$ 39,28). Não representa cotação real.
 - Preencher o produto na **coluna I da aba Pedido**, não criar diretamente pelo painel da V3.
-- Conferir a reserva, gerar o PDF, salvar no histórico e verificar importação na V3 antes de criar NF fictícia.
+- Conferir a reserva, salvar no histórico e verificar importação na V3 antes de criar NF fictícia.
 - A NF simulada `990001009` é de `AMIGURUMI / CREME` e **não** deve ser vinculada ao pedido Magnólia.
 
 ## 6. Limitações e validação
@@ -85,12 +85,12 @@
 
 ## 7. Exportação comercial em Excel (.xlsx) — laboratório
 
-O menu da planilha de montagem passa a oferecer **Exportar pedido em PDF**, **Exportar pedido em Excel (.xlsx)** e **Exportar PDF + Excel**. O XLSX utiliza a mesma aba `Pedido PDF` e o mesmo recorte comercial **A:F e 11 + número de itens selecionados**, como o exportador PDF atual. A planilha temporária contém apenas a aba `Pedido comercial`, sem `Cadastro`, `Configurações`, `Pedido` ou demais dados internos. Fórmulas são substituídas pelos valores calculados na origem, com formatação e mesclagens preservadas na medida suportada pela conversão do Google Sheets para XLSX.
+As exportações PDF e XLSX ficam bloqueadas no pacote de teste. A descrição a seguir documenta o código do exportador. O XLSX utiliza a mesma aba `Pedido PDF` e o mesmo recorte comercial **A:F e 11 + número de itens selecionados**, como o exportador PDF atual. A planilha temporária contém apenas a aba `Pedido comercial`, sem `Cadastro`, `Configurações`, `Pedido` ou demais dados internos. Fórmulas são substituídas pelos valores calculados na origem, com formatação e mesclagens preservadas na medida suportada pela conversão do Google Sheets para XLSX.
 
 - Arquivos: `Pedido_<FORNECEDOR>_<NUMERO>.pdf` e `Pedido_<FORNECEDOR>_<NUMERO>.xlsx`, salvos na pasta já definida em `Pasta PDF (ID)` (ou na pasta da planilha, se a configuração estiver vazia).
 - O mesmo número gera **no máximo um arquivo de cada formato** na pasta; a descrição do arquivo guarda assinatura SHA-256 do conteúdo comercial. Se houver divergência, a rotina bloqueia a substituição automática.
-- A reserva F13.2, validação de produtos e quantidades são obrigatórias; a exportação não cria pedido no histórico e não homologa. **Para salvar no histórico continua obrigatório um PDF válido**; o XLSX sozinho não libera o salvamento.
+- A reserva F13.2, validação de produtos e quantidades são obrigatórias; a exportação não cria pedido no histórico e não homologa. Com as exportações bloqueadas, o salvamento de teste valida a reserva e grava direto no histórico.
 - Para converter uma única aba em XLSX, o script cria uma planilha temporária no Drive, faz cópia visual, congela valores e exporta pelo endpoint autorizado. A cópia temporária é enviada à lixeira automaticamente (erro de limpeza fica registrado no log).
 - `gerarPDF(true)` suprime somente o aviso do PDF, permitindo que `gerarPDFeXLSX()` mostre **um único aviso** com os links dos dois arquivos.
-- A exportação XLSX é **código novo, ainda não executado no ambiente Apps Script real**. Fazer primeiro um pedido fictício da Círculo, conferir o Excel aberto em aplicativo compatível e testar a limpeza do temporário; em seguida testar EuroRoma. O layout de impressão pode ter diferenças entre PDF e Excel.
+- A exportação XLSX é **código novo, ainda não executado no ambiente Apps Script real**. Uma futura validação do exportador deve conferir o Excel aberto em aplicativo compatível e a limpeza do temporário para ambos os fornecedores. O layout de impressão pode ter diferenças entre PDF e Excel.
 - Instalar `05_Exportacao_XLSX.gs` junto dos quatro módulos existentes e atualizar `04_Menu_Diagnosticos.gs` e `03_Pedido_PDF_Historico.gs`. Não acrescentar um segundo `onOpen` nem duplicar funções legadas.

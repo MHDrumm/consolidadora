@@ -1,5 +1,7 @@
 # Mapa de substituição dos módulos V2
 
+> Registro de etapa anterior. O procedimento vigente está na [revisão V3.0.2 em TESTE](REVISAO_V3_TESTE.md).
+
 Os seis arquivos V3 substituem o conjunto anterior. Os dados das abas antigas são preservados; os motores e as telas antigos não são carregados.
 
 | Arquivo anterior | Destino / decisão |

@@ -1,5 +1,7 @@
 # Sincronização de saldos LAB — múltiplos fornecedores (V3)
 
+> Registro de etapa anterior. O procedimento vigente está na [revisão V3.0.2 em TESTE](REVISAO_V3_TESTE.md).
+
 **Ambiente: TESTE. Nenhum fluxo deste projeto está em uso diário.**
 Esta alteração usa as mesmas funções de cálculo, conferência e proteção de F/G para EuroRoma, Círculo e futuros fornecedores. Não libera publicação comercial nem envio ao financeiro externo.
 

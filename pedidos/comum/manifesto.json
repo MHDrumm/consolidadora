@@ -10,7 +10,7 @@
   ],
   "fontes": {
     "circulo": "F13.8 + F13.7 enviados pelo usuário",
-    "euroroma": "pedidos/euroroma/apps-script/Codigo.gs e diagnósticos, revisão de 16-11-2026"
+    "euroroma": "Backup histórico da EuroRoma, disponível no histórico do Git"
   },
   "nao_instalar": [
     "MenuSaldosF11.gs",
@@ -20,7 +20,9 @@
   ],
   "publicacao_comercial": false,
   "envio_financeiro_externo": false,
+  "exportacao_pdf_habilitada": false,
   "exportacao_excel": {
+    "habilitada": false,
     "origem": "Pedido PDF!A:F",
     "pasta": "Pasta PDF (ID)",
     "sem_formulas": true,

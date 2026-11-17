@@ -38,7 +38,6 @@ function diagnosticarConsolidadoraV3() {
     totalAvisos:avisos.length,avisos:avisos.slice(0,25),gatilhos:ts,publicacaoExterna:false,envioFinanceiroExterno:false,dadosAlterados:0};
   Logger.log(JSON.stringify(r,null,2));return r;
 }
-function diagnosticarConsolidacaoV2() {return diagnosticarConsolidadoraV3();}
 function diagnosticarSincronizacaoAutomaticaF13_5() {
   const c=ceContexto_(),ts=ScriptApp.getProjectTriggers().map(t=>t.getHandlerFunction());
   const r={modo:'SOMENTE_DIAGNOSTICO',fontesAtivas:c.fontes.lista.filter(f=>ceNorm_(f.ativo)==='SIM').length,

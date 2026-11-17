@@ -56,6 +56,7 @@ function pedMontarAbaXLSX_(origem, temporaria, linhas) {
 }
 /** Exporta um pedido numerado, sem exigir PDF prévio e sem duplicar XLSX. */
 function gerarXLSX(semAlerta) {
+  pedExigirExportacao_();
   var lock=LockService.getScriptLock();
   if (!lock.tryLock(30000)) throw new Error('Outro pedido está sendo emitido. Tente novamente.');
   var saida;
@@ -125,6 +126,7 @@ function gerarXLSX(semAlerta) {
  * A regra original do histórico continua exigindo PDF assinado.
  */
 function gerarPDFeXLSX() {
+  pedExigirExportacao_();
   const pdf=gerarPDF(true);
   const excel=gerarXLSX(true);
   if (pdf.numero!==excel.numero) throw new Error('Os arquivos não correspondem ao mesmo pedido.');

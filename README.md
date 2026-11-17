@@ -1,27 +1,24 @@
 # Consolidadora V3
 
-Projeto Google Apps Script para consolidar pedidos, notas fiscais, recebimentos e saldos por fornecedor. Esta versão reúne os arquivos do ambiente de teste.
+Projeto Google Apps Script de controle de pedidos, notas fiscais, recebimentos e saldos por fornecedor. A revisão V3.0.2 opera exclusivamente em **TESTE**.
 
 | Pasta | Conteúdo |
 | --- | --- |
-| `pacote/` | Seis módulos instalados no projeto Apps Script da Consolidadora V3 |
-| `docs/` | Referências sobre a estrutura, sincronização de saldos e simulações |
-| `testes/` | Verificações com dados simulados executáveis via Node.js |
+| `pacote/` | Seis módulos da Consolidadora |
+| `pedidos/comum/` | Cinco módulos compartilhados pelas montagens EuroRoma e Círculo |
+| `testes/` | Verificações locais com dados simulados |
+| `docs/` | Roteiro da revisão e registros das etapas anteriores |
 
-O módulo de pedidos inclui a correção de unidades de históricos legados e a chamada de sincronização de saldos pelo gatilho existente `f135SincronizacaoAgendada`. O módulo de notas inclui o fluxo integrado e o painel inclui a área de simulações.
-
-Os guias em `docs/` registram as entregas de cada etapa. Em caso de instalação, compare os seis módulos com o código instalado no Apps Script e confira os IDs do ambiente antes de substituir arquivos.
+O pedido nasce na montagem do fornecedor e é salvo no histórico correspondente. A Consolidadora importa o histórico pelo painel ou pelo gatilho `f135SincronizacaoAgendada`. A homologação continua explícita. O XML entra manualmente pelo painel. Os saldos nas montagens ficam em prévia, a fila financeira fica na V3 e a exportação PDF/XLSX está bloqueada nesta revisão.
 
 ## Testes locais
 
-Execute com Node.js na raiz do repositório.
+Execute na raiz, com Node.js.
 
 ```sh
-node testes/sincronizacao-saldos.cjs
-node testes/selecao-pedidos.cjs
-node testes/status-parcial.cjs
-node testes/transito.cjs
-node testes/atualizacao-transito.cjs
+node --test testes/*.cjs pedidos/comum/testes_unificados.cjs
 ```
 
-A suíte geral anterior à inclusão da aba de trânsito exige atualização dos mocks para validar a versão integrada. Os testes locais não acessam o Apps Script, as planilhas ou o Drive.
+## Atualização
+
+Use o [roteiro consolidado da revisão](docs/REVISAO_V3_TESTE.md) para a instalação futura em cópias de laboratório. Os outros guias em `docs/` registram configurações e testes de etapas anteriores.

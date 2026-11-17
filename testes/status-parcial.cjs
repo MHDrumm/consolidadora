@@ -30,9 +30,12 @@ c03.ceAssert_=(v,msg)=>{if(!v)throw Error(msg)};
 c03.ceAplicarFaturamento_=()=>({status:'NF_FATURADA_EM_TESTE'});
 c03.cePlanejarRecebimento_=(context,dados)=>({...dados,tipo:'RECEBIMENTO'});
 c03.ceAplicarRecebimento_=()=>({status:'RECEBIMENTO_PARCIAL_TESTE'});
-const plan={tipo:'FLUXO_NF',ambiente:'TESTE',modo:'RECEBIDO_JUNTO',faturamento:{},recebimento:{}};
-check('retorno FAT+REC parcial',c03.ceAplicarFluxoNf_({},plan).status,'NF_FATURADA_COM_RECEBIMENTO_PARCIAL_TESTE');
+c03.ceHash_=()=> 'HASH';
+const contexto={recebimentos:{idx:new Map()}};
+const plan={tipo:'FLUXO_NF',ambiente:'TESTE',chave:'NF',modo:'RECEBIDO_JUNTO',faturamento:{},
+ recebimento:{chave:'NF',referencia:'REC',linhas:[{item:'I1',pedido:'P1',qtd:6}]}};
+check('retorno FAT+REC parcial',c03.ceAplicarFluxoNf_(contexto,plan).status,'NF_FATURADA_COM_RECEBIMENTO_PARCIAL_TESTE');
 c03.ceAplicarRecebimento_=()=>({status:'RECEBIMENTO_INTEGRAL_TESTE'});
-check('retorno FAT+REC integral',c03.ceAplicarFluxoNf_({},plan).status,'NF_FATURADA_E_RECEBIDA_TESTE');
+check('retorno FAT+REC integral',c03.ceAplicarFluxoNf_(contexto,plan).status,'NF_FATURADA_E_RECEBIDA_TESTE');
 assert(src.includes("if(d.faturamento.linhas.every(l=>l.restante===0))"));checks++;console.log('OK: painel bloqueia nova baixa de NF integralmente recebida');
 console.log('\n'+checks+' testes aprovados.');

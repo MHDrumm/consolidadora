@@ -10,6 +10,10 @@ function pedId_(v){
   var m=s.match(/\/(?:spreadsheets\/d|folders|file\/d)\/([A-Za-z0-9_-]+)/);
   return m?m[1]:s;
 }
+const PED_EXPORTACAO_HABILITADA = false;
+function pedExigirExportacao_() {
+  if(!PED_EXPORTACAO_HABILITADA)throw new Error('Exportação de pedidos bloqueada nesta revisão de TESTE.');
+}
 var PED_CONFIG_CACHE_ = null;
 function pedConfiguracao_() {
   if (PED_CONFIG_CACHE_) return PED_CONFIG_CACHE_;

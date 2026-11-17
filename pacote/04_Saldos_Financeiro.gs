@@ -89,10 +89,10 @@ function cePreviaSaldos_(c) {
   return {ambiente:CE_CONFIG.AMBIENTE,publicacaoPermitida:false,motivo:'Pedidos desta versão são de teste; nenhuma montagem é alterada.',saldos:[...grupos.values()]};
 }
 function publicarSaldosConsolidadoraV3() {
-  ceSS_();throw new Error('PUBLICAÇÃO BLOQUEADA: versão em TESTE. A homologação da produção e do destino externo é uma etapa separada.');
+  throw new Error('PUBLICAÇÃO BLOQUEADA: versão em TESTE. A homologação da produção e do destino externo é uma etapa separada.');
 }
 function enviarFinanceiroConsolidadoraV3() {
-  ceSS_();throw new Error('ENVIO BLOQUEADO: a integração desta versão termina na fila interna de teste. Nenhuma planilha financeira externa é alterada.');
+  throw new Error('ENVIO BLOQUEADO: a integração desta versão termina na fila interna de teste. Nenhuma planilha financeira externa é alterada.');
 }
 
 
@@ -322,7 +322,7 @@ function cePublicarSaldosComerciaisV3() {
  */
 const CE_SALDOS_LAB = Object.freeze({
   ativo: true,
-  consolidadora: '15E_t21P8x_EBHQD3Qjm7D0aQvElaowhszVTjoee13m0',
+  consolidadora: CE_CONFIG.PLANILHA_ID,
   abaDestinos: 'Destinos - Saldos LAB',
   maxDestinos: 30
 });
@@ -547,6 +547,7 @@ function ceSaldosLabPreparar_(c) {
   return {destinos,aprovados,bloqueados};
 }
 function ceSaldosLabAplicar_(item,origem) {
+  ceAssert_(CE_CONFIG.GRAVAR_SALDOS_LAB===true,'Gravação de saldos nas montagens bloqueada nesta revisão.');
   const {ctx,tarefas}=item;
   // O preflight de todas as alterações já foi calculado. Revalidar cada linha
   // antes de escrever; a planilha de um fornecedor nunca é destino de outro.
@@ -603,20 +604,6 @@ function ceSaldosLabExecutar_(c,origem) {
     linhasAtualizadas:resultados.reduce((n,r)=>n+r.linhasAtualizadas,0),
     publicacaoComercial:false,envioFinanceiroExterno:false};
 }
-function ceSaldosLabTentar_(c,origem) {
-  try{return ceSaldosLabExecutar_(c,origem);}catch(e){
-    const mensagem=String(e&&e.message||e);
-    Logger.log('CEV3 SALDOS LAB BLOQUEADO ['+origem+']: '+mensagem);
-    return {etapa:'ETAPA_1_2_SALDOS_TESTE',resultado:'BLOQUEADO',origem,mensagem,
-      linhasAtualizadas:null,aviso:'Se a falha ocorreu durante gravação, confira a montagem antes de repetir.'};
-  }
-}
-/** Botao manual do painel: reusa o mesmo codigo do gatilho de 15 minutos. */
-function cePainelSincronizarSaldosTeste() {
-  return ceLock_(()=>ceSaldosLabExecutar_(ceContexto_(),'PAINEL'));
-}
-
-/** Prévia exclusiva do LAB: usa as mesmas validacoes e nao grava. */
 /** Prévia de todos os destinos autorizados no LAB, sem qualquer escrita. */
 function cePainelPreviaSincronizacaoSaldosTeste() {
   return ceLock_(()=>{

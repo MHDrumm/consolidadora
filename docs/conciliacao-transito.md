@@ -1,5 +1,7 @@
 # Consolidadora V3 — módulo 04: conciliação prudente de NF em transporte (TESTE)
 
+> Registro de etapa anterior. O procedimento vigente está na [revisão V3.0.2 em TESTE](REVISAO_V3_TESTE.md).
+
 Todos os dados e fluxos do projeto permanecem em TESTE. Este pacote altera apenas a projeção e a sincronização de saldos; não cria FAT, REC, vínculo persistente, pedido, NF ou evento fiscal.
 
 ## Regra de conciliação
