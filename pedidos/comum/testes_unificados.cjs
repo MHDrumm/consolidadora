@@ -174,4 +174,26 @@ test('XLSX tem assinatura, recusa divergência e não altera a condição do his
  assert.match(source,/XLSX já existente diverge da montagem/);
  assert.match(source,/pedPDFConferido_\(pedPastaPDF_\(ss\),numero,prova\.hash\)/);
 });
+test('Menu condicional mostra exportações somente quando liberadas',()=>{
+ const onOpenCode=fs.readFileSync(path.join(dir,'04_Menu_Diagnosticos.gs'),'utf8')
+   .split('function diagnosticarPedidosUnificados')[0];
+ for(const enabled of [false,true]){
+  const items=[];
+  const menu={
+   addItem(label,fn){items.push({label,fn});return this;},
+   addSeparator(){items.push({separator:true});return this;},
+   addToUi(){items.push({registered:true});return this;}
+  };
+  vm.runInNewContext('const PED_EXPORTACAO_HABILITADA='+enabled+';\n'+onOpenCode+'\nonOpen();',{
+   pedConfiguracao_:()=>({idFornecedor:'CIRCULO'}),
+   SpreadsheetApp:{getUi:()=>({createMenu:title=>{
+    assert.equal(title,'📦 Pedidos CIRCULO');return menu;
+   }})}
+  });
+  assert.deepEqual(items.filter(x=>x.fn&&/^gerar/.test(x.fn)).map(x=>x.fn),
+    enabled?['gerarPDF','gerarXLSX','gerarPDFeXLSX']:[]);
+  assert.equal(items.filter(x=>x.registered).length,1);
+  assert.equal(items.at(-2).fn,'salvarPedido');
+ }
+});
 console.log('\nTESTES UNIFICADOS: '+tests+' APROVADOS');
