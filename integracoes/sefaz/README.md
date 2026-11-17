@@ -19,7 +19,7 @@ Utilitário Python independente do pacote Google Apps Script. O script foi forne
 | `UF_DESTINATARIO` | Unidade federativa (padrão: RS) |
 | `PASTA_PROJETO_NFE` | Pasta local dos XMLs, controles e logs |
 | `PASTA_SAIDA_NFE` | Pasta dos relatórios Excel |
-| `GOOGLE_DRIVE_FOLDER_ID` | ID da pasta destino (parte final da URL `.../folders/<ID>`) |
+| `GOOGLE_DRIVE_FOLDER_ID` | ID opcional para substituir a pasta padrão `XML Recebidos` (`19bTKlyYiWpedZvyq4ufA4Ou1-BZpNPck`) |
 | `GOOGLE_DRIVE_CLIENT_SECRET_JSON` | Caminho local do arquivo OAuth do tipo **Aplicativo para computador** criado no Google Cloud |
 | `GOOGLE_DRIVE_TOKEN_JSON` | Caminho para token OAuth local (opcional; arquivo confidencial) |
 
@@ -30,8 +30,10 @@ Para o módulo Google Drive, após autorização e **somente em um laboratório*
 
 ### Sincronização com Google Drive — ainda não ativada
 
+Pasta de destino padrão confirmada no Google Drive: **[XML Recebidos](https://drive.google.com/drive/folders/19bTKlyYiWpedZvyq4ufA4Ou1-BZpNPck)** (`19bTKlyYiWpedZvyq4ufA4Ou1-BZpNPck`). O ID não é uma credencial; a capacidade de escrita pela futura conta OAuth ainda não foi testada.
+
 1. Configurar a API do Google Drive no Google Cloud e criar credenciais OAuth de **aplicativo para computador**, com autorização da conta Google proprietária da pasta.
-2. Informar `GOOGLE_DRIVE_FOLDER_ID` (ID encontrado no link da pasta) e o caminho local do JSON OAuth em `GOOGLE_DRIVE_CLIENT_SECRET_JSON`. **Nunca incluir esse JSON, o token ou certificados no GitHub**.
+2. Por padrão, o código aponta para `XML Recebidos`; `GOOGLE_DRIVE_FOLDER_ID` poderá substituí-la quando necessário. Informar o caminho local do JSON OAuth em `GOOGLE_DRIVE_CLIENT_SECRET_JSON`. **Nunca incluir esse JSON, o token ou certificados no GitHub**.
 3. O script encontra somente XMLs completos (`NFe` ou `nfeProc`) já salvos em `PASTA_DOWNLOAD` e envia cada NF-e para a pasta indicada. Resumos (`resNFe`), eventos e respostas DFe são ignorados.
 4. Antes de enviar, consulta o Drive pela **chave da NF-e e pelo nome**. Se já houver a mesma chave com SHA-256 igual, não repete. Se houver conflito, não sobrescreve e registra no log. XMLs locais permanecem intactos. Um bloqueio local previne duas sincronizações simultâneas na mesma máquina.
 5. Sem ativação explícita em revisão futura, `INTEGRACAO_DRIVE_HABILITADA = False` **impede toda autenticação e upload**. Alterar somente variáveis de ambiente não ativa a funcionalidade. A execução principal também continua bloqueada na SEFAZ.
