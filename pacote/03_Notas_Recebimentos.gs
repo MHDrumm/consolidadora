@@ -44,6 +44,7 @@ function ceXmlSimulacao_(root,inf,ide,emit,prot,chave,cnpj,numero,serie,data) {
 }
 function ceLerXml_(texto,arquivo) {
   ceAssert_(texto.length<12000000,'XML excede 12 MB de texto.');
+  ceAssert_(!/<!\s*(DOCTYPE|ENTITY)\b/i.test(texto),'DTD ou declaração de entidade não permitida.');
   const root=XmlService.parse(texto).getRootElement(),inf=ceXmlDesc_(root,'infNFe');ceAssert_(inf,'infNFe ausente.');
   const chave=ceChaveNf_(ceTxt_(inf.getAttribute('Id')&&inf.getAttribute('Id').getValue()).replace(/^NFe/,''));
   const ide=ceXmlFilho_(inf,'ide'),emit=ceXmlFilho_(inf,'emit'),prot=ceXmlDesc_(root,'infProt');
@@ -121,11 +122,14 @@ function ceImportarXmls_(c,gravar) {
         meta.nota='XML FICTICIO. SEM ASSINATURA OU PROTOCOLO SEFAZ.';}
     }
     if(!row)row=cePut_(c.nfs,Object.assign({},d.nf,{importado:now,status:ceComMeta_('',meta)}));
-    else ceCell_(c.nfs,row,'status',ceComMeta_(row.status,meta));
+    else if(meta.xml.estado!=='CONCLUIDO')ceCell_(c.nfs,row,'status',ceComMeta_(row.status,meta));
     d.itens.forEach(i=>cePut_(c.nfItens,i,['status','arquivo']));
     d.parcelas.forEach(p=>cePut_(c.parcelas,{id:d.nf.chave+'|'+p.id,chave:d.nf.chave,numero:d.nf.numero,cnpj:d.nf.cnpj,parcela:p.id,vencimento:p.data,valor:p.centavos/100,arquivo:d.nf.arquivo,status:d.simulado?'SIMULAÇÃO INTERNA · NÃO É COBRANÇA':'PREPARAÇÃO TESTE · CEV3',
       hash:d.nf.hash,importado:now},['status','arquivo','hash','importado']));
-    meta.xml.estado='CONCLUIDO';ceCell_(c.nfs,row,'status',ceComMeta_(row.status,meta));
+    if(meta.xml.estado!=='CONCLUIDO'){
+      meta.xml.estado='CONCLUIDO';
+      ceCell_(c.nfs,row,'status',ceComMeta_(row.status,meta));
+    }
   }
   const transito=gravar?ceAtualizarTransitoNf_(c):null;
   return {xmls:arquivos.length,notas:docs.size,nfsNovas,itensNovos,transito};

@@ -3,7 +3,8 @@ const src=fs.readFileSync(path.join(__dirname,'../pacote/04_Saldos_Financeiro.gs
 const norm=v=>String(v??'');
 const cx=vm.createContext({
   console, Map,Set, CE_CONFIG:{AMBIENTE:'TESTE',MAX_LINHAS:10000},
-  ceAssert_:(ok,msg)=>{if(!ok)throw Error(msg)},
+  ceTxt_:v=>String(v??'').trim(),
+ ceAssert_:(ok,msg)=>{if(!ok)throw Error(msg)},
   ceMeta_:text=>({registro:JSON.parse(text).registro}),
   ceSomar_:(rows,fn)=>Math.round(rows.reduce((acc,row)=>acc+fn(row),0)*1e6)/1e6,
   ceNum_:n=>{if(typeof n!=='number'||!Number.isFinite(n)||n<=0)throw Error('Invalid num');return n},

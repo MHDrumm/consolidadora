@@ -1,9 +1,9 @@
-/** Controle de estoques e recebimentos — V3.0.0 — 10/11/2026.
+/** Controle de estoques e recebimentos — V3.0.2 — 10/11/2026.
  * Seis módulos, uma única interface. O ambiente TESTE não publica externamente.
  * Não há efeitos colaterais ao carregar o código. Os dados antigos são preservados.
  */
 const CE_CONFIG = Object.freeze({
-  VERSAO: '3.0.1', AMBIENTE: 'TESTE',
+  VERSAO: '3.0.2', AMBIENTE: 'TESTE',
   PLANILHA_ID: '15E_t21P8x_EBHQD3Qjm7D0aQvElaowhszVTjoee13m0',
   PASTA_XML_ID: '1EC43U2jyUUBV9aM2a-TzuV5exoqsNKIF',
   INTERVALO_MINUTOS: 15, MAX_LINHAS: 10000, MAX_ITENS_OPERACAO: 300,
@@ -17,7 +17,7 @@ const CE_CONFIG = Object.freeze({
     'EUROROMA|Pedido_2026-10-28_11-30-34','EUROROMA|Pedido_2026-10-30_12-59-52',
     'EUROROMA|Pedido_2026-11-05_12-23-19'
   ],
-  PUBLICAR_SALDOS: false, ENVIAR_FINANCEIRO: false
+  GRAVAR_SALDOS_LAB: false, PUBLICAR_SALDOS: false, ENVIAR_FINANCEIRO: false
 });
 
 const CE_TABELAS = Object.freeze({
@@ -552,24 +552,32 @@ function ceUnpack_(s) {
   ceAssert_(texto.length<=2000000,'Registro expandido excede limite.');return JSON.parse(texto);
 }
 function ceMeta_(texto) {
-  const s=ceTxt_(texto), marker='\n[CEV3]'; const pos=s.lastIndexOf(marker);
-  if(pos<0) return {anterior:s,registro:null};
-  let r; try {r=ceUnpack_(s.slice(pos+marker.length));} catch(e) {throw new Error('Metadados CEV3 corrompidos; restaurar antes de continuar.');}
-  ceAssert_(r.versao===3,'Versão de registro incompatível.'); return {anterior:s.slice(0,pos),registro:r};
+  const s=ceTxt_(texto), marker='\n[CEV3]';
+  const pos=s.lastIndexOf(marker), inicio=pos>=0?pos+marker.length:s.startsWith('[CEV3]')?6:-1;
+  if(inicio<0) return {anterior:s,registro:null};
+  let r; try {r=ceUnpack_(s.slice(inicio));} catch(e) {throw new Error('Metadados CEV3 corrompidos; restaurar antes de continuar.');}
+  ceAssert_(r.versao===3,'Versão de registro incompatível.'); return {anterior:pos>=0?s.slice(0,pos):'',registro:r};
 }
-function ceComMeta_(anterior,registro) { return ceJsonTexto_(ceMeta_(anterior).anterior+'\n[CEV3]'+ceJson_(registro)); }
+function ceComMeta_(anterior,registro) { const obs=ceMeta_(anterior).anterior; return ceJsonTexto_((obs?obs+'\n':'')+'[CEV3]'+ceJson_(registro)); }
 function ceJsonTexto_(s) {ceAssert_(s.length<=CE_CONFIG.MAX_CELULA_JSON,'Registro técnico excede limite de célula.');return s;}
 function ceAmbiente_() {
   // Produção exige homologação de implantação e migração próprias. Alterar a flag não libera produção.
-  ceAssert_(CE_CONFIG.AMBIENTE==='TESTE','Esta versão é de homologação em TESTE. Produção ainda não habilitada.');
+  ceAssert_(CE_CONFIG.AMBIENTE==='TESTE','Esta versão opera exclusivamente em TESTE.');
+  ceAssert_(CE_CONFIG.PUBLICAR_SALDOS===false&&CE_CONFIG.ENVIAR_FINANCEIRO===false,
+    'Integrações externas devem permanecer bloqueadas.');
 }
 function ceSS_() {
+  ceAmbiente_();
   const ss=SpreadsheetApp.getActiveSpreadsheet();
   ceAssert_(ss && ss.getId()===CE_CONFIG.PLANILHA_ID,'Execute no projeto vinculado à Consolidadora V3 (laboratório).'); return ss;
 }
 function ceLock_(fn) {
   ceAmbiente_(); const lock=LockService.getScriptLock(); ceAssert_(lock.tryLock(30000),'Outra operação está em andamento.');
-  try { return fn(); } finally {lock.releaseLock();}
+  try {
+    const resultado=fn();
+    SpreadsheetApp.flush();
+    return resultado;
+  } finally {lock.releaseLock();}
 }
 function ceTabela_(ss,chave) {
   const def=CE_TABELAS[chave]; ceAssert_(def,'Tabela desconhecida: '+chave);

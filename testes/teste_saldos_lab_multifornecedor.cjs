@@ -8,7 +8,7 @@ const fs=require('node:fs');
 const path=require('node:path');
 const source=fs.readFileSync(path.join(__dirname,'../pacote/04_Saldos_Financeiro.gs'),'utf8');
 const pre=[
-"const CE_CONFIG={AMBIENTE:'TESTE',PUBLICAR_SALDOS:false,ENVIAR_FINANCEIRO:false};",
+"const CE_CONFIG={AMBIENTE:'TESTE',PLANILHA_ID:'15E_t21P8x_EBHQD3Qjm7D0aQvElaowhszVTjoee13m0',GRAVAR_SALDOS_LAB:true,PUBLICAR_SALDOS:false,ENVIAR_FINANCEIRO:false};",
 "function ceAmbiente_(){if(CE_CONFIG.AMBIENTE!=='TESTE')throw Error('Ambiente');}",
 "function ceAssert_(ok,msg){if(!ok)throw Error('BLOQUEADO: '+msg);}",
 "function ceTxt_(x){return String(x===null||x===undefined?'':x).trim();}",

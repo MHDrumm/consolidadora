@@ -1,6 +1,6 @@
 /** Única interface; sem painéis de ensaio, ponte ou liberação isolados. */
-function onOpen() {SpreadsheetApp.getUi().createMenu('Consolidadora').addItem('Abrir painel central','abrirPainelCentralConsolidadoraV2').addItem('Verificar integridade','diagnosticarConsolidadoraV3').addToUi();}
-function abrirPainelCentralConsolidadoraV2() {ceSS_();SpreadsheetApp.getUi().showModalDialog(HtmlService.createHtmlOutput(ceHtmlPainel_()).setWidth(1250).setHeight(820),'Consolidadora — ambiente de testes');}
+function onOpen() {SpreadsheetApp.getUi().createMenu('Consolidadora').addItem('Abrir painel central','abrirPainelCentralConsolidadoraV3').addItem('Verificar integridade','diagnosticarConsolidadoraV3').addToUi();}
+function abrirPainelCentralConsolidadoraV3() {ceSS_();SpreadsheetApp.getUi().showModalDialog(HtmlService.createHtmlOutput(ceHtmlPainel_()).setWidth(1250).setHeight(820),'Consolidadora — ambiente de testes');}
 /** Situação VISUAL da NF: faturamento concluído não é recebimento integral.
  * Não soma unidades diferentes; o detalhamento por item permanece em NF - Em Trânsito.
  * Consultas somente leitura, sem novos FAT/REC.
@@ -56,24 +56,32 @@ function cePainelDetalhe(d) {
     itens:n.itens.map(i=>({id:i.id,codigo:i.codigo,produto:i.produto,qtd:i.qtd,unidade:i.unidade,data:i.data})),
     faturamento:f?{estado:f.estado,documento:f.plano.documento,responsavel:f.plano.responsavel,linhas:f.plano.linhas.map(l=>Object.assign({},l,{recebido:ceRecebido_(c,l.item,l.pedido,''),restante:ceQtd_(l.qtd-ceRecebido_(c,l.item,l.pedido,''))}))}:null};
 }
+function ceOperacao_(req, confirmar) {
+  const operacoes=new Map([
+    ['PEDIDO',[cePlanejarPedido_,ceAplicarPedido_]],
+    ['FATURAMENTO',[cePlanejarFaturamento_,ceAplicarFaturamento_]],
+    ['RECEBIMENTO',[cePlanejarRecebimento_,ceAplicarRecebimento_]],
+    ['FLUXO_NF',[cePlanejarFluxoNf_,ceAplicarFluxoNf_]]
+  ]);
+  const operacao=req&&operacoes.get(req.acao);
+  ceAssert_(operacao,'Ação desconhecida.');
+  const [planejar,aplicar]=operacao,c=ceContexto_(),p=planejar(c,req.dados);
+  if(!confirmar)return ceResultado_(p);
+  ceConfirmar_(req.dados,p);
+  return aplicar(c,p);
+}
 function cePreviaOperacao(req) {
-  ceAmbiente_();const c=ceContexto_();
-  ceAssert_(req&&['PEDIDO','FATURAMENTO','RECEBIMENTO','FLUXO_NF'].includes(req.acao),'Ação desconhecida.');
-  const f={PEDIDO:cePlanejarPedido_,FATURAMENTO:cePlanejarFaturamento_,RECEBIMENTO:cePlanejarRecebimento_,FLUXO_NF:cePlanejarFluxoNf_}[req.acao];ceAssert_(f,'Ação desconhecida.');
-  return ceResultado_(f(c,req.dados));
+  ceAmbiente_();
+  return ceOperacao_(req,false);
 }
 function ceConfirmarOperacao(req) {
-  return ceLock_(()=>{const c=ceContexto_(),d=req.dados;
-    ceAssert_(req&&['PEDIDO','FATURAMENTO','RECEBIMENTO','FLUXO_NF'].includes(req.acao),'Ação desconhecida.');
-    const planos={PEDIDO:cePlanejarPedido_,FATURAMENTO:cePlanejarFaturamento_,RECEBIMENTO:cePlanejarRecebimento_,FLUXO_NF:cePlanejarFluxoNf_};
-    const gravar={PEDIDO:ceAplicarPedido_,FATURAMENTO:ceAplicarFaturamento_,RECEBIMENTO:ceAplicarRecebimento_,FLUXO_NF:ceAplicarFluxoNf_};
-    ceAssert_(planos[req.acao],'Ação desconhecida.');const p=planos[req.acao](c,d);ceConfirmar_(d,p);return gravar[req.acao](c,p);
-  });
+  return ceLock_(()=>ceOperacao_(req,true));
 }
 function ceManutencao(req) {
-  ceAssert_(req.confirmado===true,'Confirme a operação de teste.');
+  ceAssert_(req&&req.confirmado===true,'Confirme a operação de teste.');
+  if(req.acao==='SINCRONIZAR')return f135SincronizacaoAgendada();
   return ceLock_(()=>{const c=ceContexto_();
-    switch(req.acao){case 'SINCRONIZAR':return ceSincronizar_(c,true);case 'XML':return ceImportarXmls_(c,true);
+    switch(req.acao){case 'XML':return ceImportarXmls_(c,true);
       case 'RETOMAR':return ceRetomar_(c);case 'SALDOS':return ceAtualizarSaldos_(c);case 'TRANSITO':return ceAtualizarTransitoNf_(c);case 'TRIAGEM':ceAtualizarTriagem_(c);return {atualizado:true};
       default:throw new Error('Ação de manutenção desconhecida.');}
   });
@@ -97,7 +105,7 @@ function ceHtmlPainel_() {
   function number(v){const i=el('input');i.type='number';i.min='0';i.step='0.000001';i.value=String(v);i.oninput=invalidate;return i;}
   function load(){setBusy(true);google.script.run.withSuccessHandler(r=>{data=r;setBusy(false);render();}).withFailureHandler(fail).cePainelDados();}
   function render(){invalidate();const nav=$('nav');nav.textContent='';['Resumo','Pedidos','Notas e recebimentos','Simulações','Saldos','Financeiro','Diagnósticos'].forEach(p=>{const b=button(nav,p,()=>{page=p;selection=null;render();},true);if(page===p)b.classList.add('active');});
-    const root=$('main');root.textContent='';add(root,el('h2',page));add(root,el('div','Ambiente de teste. Aprovações, movimentações e fila financeira ficam na Consolidadora. A publicação comercial e o envio financeiro externo estão bloqueados; a sincronização de saldos em TESTE permanece disponível.','notice'));
+    const root=$('main');root.textContent='';add(root,el('h2',page));add(root,el('div','Ambiente de teste. Aprovações, movimentações e fila financeira ficam na Consolidadora. A publicação comercial e o envio financeiro externo estão bloqueados; as montagens de fornecedores estão disponíveis para leitura e prévia de saldos.','notice'));
     if(!data)return;
     if(page==='Resumo')summary(root);else if(page==='Pedidos')orders(root);else if(page==='Notas e recebimentos')notes(root);else if(page==='Saldos')balances(root);else if(page==='Financeiro')finance(root);else if(page==='Simulações')simulacoes(root);else diagnosis(root);
   }
@@ -169,28 +177,19 @@ function ceHtmlPainel_() {
     button(actions,'Prévia da publicação nas montagens (sem gravar)',()=>{
       const target=$('publicacaoPrevia');target.textContent='Conferindo códigos, unidades, histórico e cobertura...';
       setBusy(true);
-      google.script.run.withSuccessHandler(r=>{setBusy(false);target.textContent=JSON.stringify(r,null,2);})
+      google.script.run.withSuccessHandler(r=>{setBusy(false);ultimoResultadoSaldos=JSON.stringify(r,null,2);target.textContent=ultimoResultadoSaldos;})
         .withFailureHandler(e=>{setBusy(false);target.textContent='';fail(e);})
         .cePainelPreviaPublicacaoSaldos();
     },true);
     button(actions,'Prévia de saldos — fornecedores autorizados (TESTE)',()=>{
       const target=$('publicacaoPrevia');target.textContent='Conferindo todos os destinos de sincronização autorizados em TESTE...';
       setBusy(true);
-      google.script.run.withSuccessHandler(r=>{setBusy(false);target.textContent=JSON.stringify(r,null,2);})
+      google.script.run.withSuccessHandler(r=>{setBusy(false);ultimoResultadoSaldos=JSON.stringify(r,null,2);target.textContent=ultimoResultadoSaldos;})
         .withFailureHandler(e=>{setBusy(false);target.textContent='';fail(e);})
         .cePainelPreviaSincronizacaoSaldosTeste();
     },true);
-    button(actions,'Sincronizar saldos — fornecedores autorizados (TESTE)',()=>{
-      if(!confirm('Sincronizar F/G nas montagens dos fornecedores autorizados na aba Destinos - Saldos LAB? Fornecedores bloqueados serão listados. Saldos sem cobertura permanecem vazios. Nenhum envio financeiro externo.'))return;
-      const target=$('publicacaoPrevia');target.textContent='Validando vínculos e atualizando montagens autorizadas em TESTE...';
-      setBusy(true);
-      google.script.run.withSuccessHandler(r=>{
-        setBusy(false);ultimoResultadoSaldos=JSON.stringify(r,null,2);target.textContent=ultimoResultadoSaldos;load();
-      }).withFailureHandler(e=>{setBusy(false);target.textContent='';fail(e);})
-        .cePainelSincronizarSaldosTeste();
-    });
-    button(actions,'Copiar último JSON da sincronização',()=>{
-      if(!ultimoResultadoSaldos){msg('Nenhuma sincronização foi executada neste painel ainda.',true);return;}
+    button(actions,'Copiar último JSON da prévia',()=>{
+      if(!ultimoResultadoSaldos){msg('Nenhuma prévia foi executada neste painel ainda.',true);return;}
       const temp=add(document.body,el('textarea'));temp.value=ultimoResultadoSaldos;
       temp.style.position='fixed';temp.style.left='-9999px';temp.select();
       let ok=false;try{ok=document.execCommand('copy');}catch(e){ok=false;}finally{temp.remove();}
@@ -311,7 +310,7 @@ function ceHtmlPainel_() {
     table(card,['Pedido homologado','Código','Fábrica','Transporte'],sim.pedidos.map(p=>[p.id,p.codigo,p.fabrica,p.transporte]));
     const p=add(card,el('pre'));
     button(card,'Consultar prévia multifornecedor sem gravar',()=>simRun('cePainelPreviaSincronizacaoSaldosTeste',{},x=>p.textContent=JSON.stringify(x,null,2)),true);
-    add(card,el('p','O gatilho f135 continua responsável pela atualização automática. Use a aba Saldos para sincronização manual.','muted'));
+    add(card,el('p','O gatilho f135 importa somente os históricos de pedidos. O painel mostra a prévia dos saldos.','muted'));
   }
   function simulacoes(root){
     const nav=add(root,el('div',undefined,'card'));

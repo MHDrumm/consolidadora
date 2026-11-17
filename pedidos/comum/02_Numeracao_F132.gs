@@ -139,6 +139,7 @@ function conciliarReservasSalvasF13_2() {
       }
     });
     var out={fase:'13.2',status:'CONCILIACAO_CONCLUIDA',reservasMarcadasSalvas:atualizados,registrosAlterados:atualizados.length,operacionalAlterado:false,financeiroAlterado:false};
+    SpreadsheetApp.flush();
     Logger.log(JSON.stringify(out,null,2));return out;
   }finally{lock.releaseLock();}
 }

@@ -28,7 +28,7 @@ function ceNumeroHistorico_(book,aba) {
 }
 function ceSincronizar_(c,gravar) {
   const novosI=[],novosL=[],vinculos=[],vistos=new Map(),esperado=['COD','COD FORN','PRODUTO','COR','QUANTIDADE','UNIDADE','UN POR PACOTE','NOME COR','$ UN','$'];
-  let fontes=0,existentes=0;
+  let fontes=0,existentes=0,historicosEmPreparacao=0;
   for(const f of c.fontes.lista.filter(r=>ceNorm_(r.ativo)==='SIM')) {
     const fornecedor=ceFornecedor_(c,f.cnpj,true);ceAssert_(ceTxt_(f.id)&&ceId_(f.historico)&&ceId_(f.montagem),'Fonte incompleta.');fontes++;
     ceAssert_(/^[A-Za-z0-9_-]+$/.test(ceTxt_(f.id)),'ID da fonte deve usar letras, números, hífen ou sublinhado.');
@@ -37,6 +37,8 @@ function ceSincronizar_(c,gravar) {
     const catalogo=ceCatalogo_(f);
     for(const sh of book.getSheets().filter(s=>s.getName().startsWith(prefixo))) {
       const nome=sh.getName(),match=nome.match(regex);ceAssert_(match,'Nome de histórico incompatível: '+nome);ceData_(match[1]);
+      const estado=sh.getRange('U1').getDisplayValue();
+      if(estado==='CEV3|HISTORICO|PREPARADO'){historicosEmPreparacao++;continue;}
       ceAssert_(sh.getLastRow()<=CE_CONFIG.MAX_LINHAS,'Histórico excede limite.');if(sh.getLastRow()<2)continue;
       const raw=sh.getRange(1,1,sh.getLastRow(),10).getValues(),display=sh.getRange(1,1,sh.getLastRow(),10).getDisplayValues();
       ceAssert_(esperado.every((h,i)=>ceNorm_(display[0][i])===h),'Layout do histórico incompatível em '+nome);
@@ -73,7 +75,7 @@ function ceSincronizar_(c,gravar) {
     ceAssert_(fornecedor.cadastro,'Fornecedor não encontrado.');
   }
   if(gravar){novosI.forEach(r=>cePut_(c.itens,r));novosL.forEach(r=>cePut_(c.lotes,r));vinculos.forEach(x=>{ceCell_(c.lotes,x.old,'numeroLoja',x.numero);ceCell_(c.lotes,x.old,'vinculo','REFERÊNCIA IDENTIFICADA · NÃO HOMOLOGADO');});}
-  return {fontesAtivas:fontes,itensNovos:novosI.length,lotesNovos:novosL.length,itensExistentes:existentes,vinculosNovos:vinculos.length,homologacoes:0};
+  return {fontesAtivas:fontes,itensNovos:novosI.length,lotesNovos:novosL.length,itensExistentes:existentes,historicosEmPreparacao,vinculosNovos:vinculos.length,homologacoes:0};
 }
 function cePedidoBase_(lote,item,linha) {
   return {id:item.id,lote:lote.id,fornecedor:linha.fornecedor,data:linha.data,linha:item.linha,
@@ -169,26 +171,11 @@ function ceAtualizarTriagem_(c) {
   });
 }
 
-// Único gatilho. Compatibilidade apenas para os nomes de sincronização existentes.
+// O gatilho e o painel compartilham a mesma entrada de importação.
 function f135SincronizacaoAgendada() {
-  return ceLock_(()=>{
-    const c=ceContexto_(),pedidos=ceSincronizar_(c,true);
-    // Reutiliza o unico gatilho existente e nao cria outros.
-    const saldos=ceSaldosLabTentar_(c,'GATILHO_F135');
-    return Object.assign({},pedidos,{saldosTeste:saldos});
-  });
+  return ceLock_(()=>ceSincronizar_(ceContexto_(),true));
 }
 
-
-function sincronizarAgoraF13_5() {
-  const resultado = f135SincronizacaoAgendada();
-
-  Logger.log(JSON.stringify(resultado, null, 2));
-
-  return resultado;
-}
-function sincronizarHistoricoPedidosV2() {return f135SincronizacaoAgendada();}
-function sincronizarVinculosPedidosF13() {return f135SincronizacaoAgendada();}
 function instalarSincronizacaoAutomaticaF13_5() {
   return ceLock_(()=>{ceSS_();const gatilhos=ScriptApp.getProjectTriggers(),legados=['sincronizarHistoricoPedidosV2','sincronizarVinculosPedidosF13','importarPedidosHistoricos'];
     ceAssert_(!gatilhos.some(t=>legados.includes(t.getHandlerFunction())),'Remova os gatilhos diretos antigos antes de instalar.');

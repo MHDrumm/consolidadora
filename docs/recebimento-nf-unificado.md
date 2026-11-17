@@ -1,5 +1,7 @@
 # V3 / TESTE — recebimento de NF importada com vínculo ao pedido
 
+> Registro de etapa anterior. O procedimento vigente está na [revisão V3.0.2 em TESTE](REVISAO_V3_TESTE.md).
+
 **Escopo: ambiente de laboratório apenas. Nenhum fluxo está em produção.**
 
 ## Revisão antes de alterar
