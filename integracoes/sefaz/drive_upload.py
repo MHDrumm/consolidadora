@@ -15,6 +15,10 @@ from pathlib import Path
 # Bloqueio deliberado: só uma revisão posterior poderá habilitar o acesso.
 INTEGRACAO_DRIVE_HABILITADA = False
 
+# ID da pasta informada para o projeto (somente configuracao; NAO autoriza upload).
+# Pode ser substituida pela variavel GOOGLE_DRIVE_FOLDER_ID sem editar o codigo.
+PASTA_DRIVE_PADRAO = "19bTKlyYiWpedZvyq4ufA4Ou1-BZpNPck"
+
 # OAuth do proprietário da pasta. Este escopo permite acesso amplo ao Drive:
 # só solicitar consentimento explícito e usar conta/pasta de laboratório.
 SCOPES = ["https://www.googleapis.com/auth/drive"]
@@ -187,7 +191,7 @@ def sincronizar_xmls_drive(pasta_xml, eh_completo, extrair_chave):
         logger.info("Google Drive: integração bloqueada no ambiente de TESTE")
         return {"status": "BLOQUEADO", "enviados": 0}
 
-    pasta_id = os.environ.get("GOOGLE_DRIVE_FOLDER_ID", "")
+    pasta_id = os.environ.get("GOOGLE_DRIVE_FOLDER_ID") or PASTA_DRIVE_PADRAO
     _validar_pasta_drive(pasta_id)
     cliente = os.environ.get("GOOGLE_DRIVE_CLIENT_SECRET_JSON", "")
     if not cliente:
