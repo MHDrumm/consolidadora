@@ -1,0 +1,74 @@
+# Auditoria final da Consolidadora V3 — 18/11/2026
+
+**Versão examinada:** V3.0.5 de `main`, com os seis módulos de `pacote/`.  
+**Status:** **LAB validado no fluxo principal; PRODUÇÃO AINDA NÃO LIBERADA**.  
+**Escopo desta revisão:** leitura de código e evidências existentes, execução de testes simulados isolados e preparação de critérios de liberação. Não houve mudanças em Apps Script, planilhas, gatilhos nem dados.
+
+> Todos os pedidos, XMLs, saldos, recebimentos e filas já registrados pertencem ao ambiente **TESTE**. Não se deve migrar os registros fictícios para produção.
+
+## 1. Decisões do processo preservadas
+
+- O pedido nasce na planilha do fornecedor e é importado do histórico pela Consolidadora.
+- O pedido exige homologação explícita.
+- XMLs da pasta autorizada são importados automaticamente pelo mesmo `f135SincronizacaoAgendada`.
+- A interface **Notas e recebimentos** reúne a conferência/vínculo da NF e o recebimento; **não existe, nem deverá ser acrescentada, uma etapa manual separada de faturamento para o operador**.
+- A contabilização interna `FAT` é um detalhe técnico da operação de vínculo/recebimento, não uma tarefa independente do usuário.
+- Recebimentos físicos parciais ou integrais são confirmados; a fila financeira é apenas preparada no LAB e não é enviada externamente.
+- A regra atual que pode deixar F/G em branco diante de NF sem vínculo permanece **inalterada por decisão do usuário**. A pendência é exibida na visão de NF em trânsito.
+
+## 2. Evidências disponíveis — não repetir os ensaios já concluídos
+
+| Componente | Evidência disponível | Classificação |
+| --- | --- | --- |
+| Importação de históricos EuroRoma/Círculo | Logs V3.0.4/V3.0.5 com duas fontes, idempotência e lotes importados | Demonstrado em LAB |
+| Homologação | Confirmações de pedido e saldo em fábrica resultante | Demonstrado em LAB |
+| XML automático | Círculo NF fictícia `990001017` importada; 11 arquivos reconhecidos como existentes, sem duplicatas | Demonstrado em LAB para Círculo |
+| Recebimento | NF fictícia `990001017` integralmente recebida; outros ensaios parciais, integrais e duas NFs para um pedido | Demonstrado em LAB |
+| F/G automático | `GATILHO_F135` e configuração da montagem atualizados depois do recebimento; resultados conferidos nas planilhas | Demonstrado em LAB |
+| Financeiro | Fila da `990001017` em `SIMULAÇÃO - NÃO ENVIAR · CEV3` | Demonstrado em LAB |
+| Testes internos | `testarRegrasConsolidadoraV3()` = 36/36 aprovados em 18/11/2026; 0 dados alterados | Teste em memória |
+| Verificações negativas adicionais | 8 casos de vínculo (incluindo caso positivo) e rejeição do lock ocupado = **9/9** | Simulação isolada nesta auditoria; não é execução Apps Script real |
+
+As nove verificações isoladas cobriram: vínculo normal; fornecedor divergente; código divergente; unidade divergente; NF anterior ao pedido; vínculo repetido; quantidade parcial incompatível; capacidade excedida do pedido; bloqueio de concorrência recusando a segunda operação. Nenhuma produziu escrita no Google Sheets.
+
+**Distinção importante:** simulação de exceções em memória comprova lógica de guarda; não comprova tolerância a interrupção física no meio de uma gravação real.
+
+## 3. Conferência estática de segurança
+
+- `CE_CONFIG.AMBIENTE='TESTE'` e `PLANILHA_ID` e `PASTA_XML_ID` apontam ao LAB.
+- `PUBLICAR_SALDOS=false` e `ENVIAR_FINANCEIRO=false`. A publicação e o envio externo não foram liberados.
+- A rotina agendada tem três fases sob **um único `ScriptLock`**: importação de históricos, XMLs e saldos LAB.
+- Importação automática: no máximo 20 candidatos por execução e pasta limitada a 200 arquivos; falhas de XML são relatadas individualmente.
+- A gravação dos saldos nas montagens exige autorização explícita de destino e confere CNPJ, histórico, SKU, unidade, conteúdo anterior e propriedade das células.
+- O importador rejeita DTD/ENTITY e, para NF-e não simulada, exige protocolo de autorização e correspondência básica da chave/documento. **Isso não equivale a consultar o estado fiscal atual na SEFAZ nem comprova ausência de cancelamento posterior.**
+
+## 4. Riscos residuais — gates que faltam
+
+| ID | Pendência | Relevância | Critério de fechamento |
+| --- | --- | --- | --- |
+| G1 | Importação de pelo menos um XML **autorizado real**, em cópia controlada (sem efeito no negócio) | Alta | Parser e identificação fiscal compatíveis, sem erro e sem transmitir dados |
+| G2 | Reinício após falha real no meio de uma operação | Alta | Em cópias do LAB, execução retomada sem duplicação/omissão e integridade OK |
+| G3 | Simultaneidade entre gatilho e confirmação manual | Alta | Uma operação conclui e outra aguarda ou bloqueia de modo íntegro; nenhum movimento duplicado |
+| G4 | Identidade e ciclo de vida de XML na pasta | Alta para uso contínuo | Definir arquivamento/monitoramento de limite de 200 e política para nome/data alterados; avaliar ID do Drive + hash, que o importador automático atual **não armazena por arquivo** |
+| G5 | Diagnóstico final da instalação após último recebimento | Alta | `diagnosticarConsolidadoraV3()`: 0 erros, 0 operações incompletas e gatilhos esperados. Examinar avisos individualmente |
+| G6 | Falha esporádica de `onOpen` reportada em captura | Média | Abrir montagem/painel em nova sessão, ler erro exato se reincidir e verificar acesso ao menu |
+| G7 | Ensaiar XML novo da EuroRoma pela automação V3.0.5 | Média | Log de importação automática e idempotência; o fluxo de pedidos/recebimentos da EuroRoma já passou nos testes anteriores |
+
+**Sem alteração funcional nesta auditoria.** Esses pontos não autorizam abrir novas etapas manuais nem alterar F/G.
+
+## 5. Cuidados de produção derivados diretamente do código
+
+1. O núcleo atual **não roda em produção**: `AMBIENTE='TESTE'`, IDs de LAB, configurações e proteções específicas. Não basta trocar um único texto/flag para liberar o uso real.
+2. Importação automática descarta arquivos já concluídos pela combinação de **nome + data da última modificação** comparada ao registro da NF. Substituições que preservem esses metadados podem exigir conferência/reimportação manual; não confundir com rastreabilidade por ID + hash do arquivo.
+3. `ceLock_` usa um bloqueio por **projeto Apps Script**; não coordena necessariamente outros scripts, outras montagens ou edição manual direta. Deve existir apenas um gravador autorizado para cada fluxo.
+4. A importação de um lote de XML não é transação atômica de banco de dados: falhas após alguma escrita exigem conferência de estados `PREPARADO/CONCLUIDO` e retomada.
+5. O diagnóstico de gatilhos do Apps Script pode depender da conta proprietária; conferir agendamentos também no painel administrativo/conta de cada responsável.
+6. O fluxo de XML/recebimento requer distinguir importação documental, vínculo do pedido e chegada física. `FAT` permanece interno; nunca acrescentar um botão de faturamento isolado.
+
+## 6. Decisão da auditoria
+
+- **GO para continuar testes controlados:** sim.
+- **GO para preparar infraestrutura de produção sem ativá-la:** sim.
+- **GO para operar com dados reais:** **não ainda**.
+
+Os critérios e a sequência de implantação estão em [PLANO_IMPLANTACAO_PRODUCAO_V3.md](PLANO_IMPLANTACAO_PRODUCAO_V3.md). Não usar [REVISAO_V3_TESTE.md](REVISAO_V3_TESTE.md) como descrição do comportamento atual: esse arquivo documenta a revisão histórica V3.0.2, anterior ao XML automático e à atualização F/G pelo gatilho.
