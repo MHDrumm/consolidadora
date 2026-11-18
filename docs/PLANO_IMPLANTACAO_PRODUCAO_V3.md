@@ -1,0 +1,89 @@
+# Plano de implantação da Consolidadora V3 em produção
+
+**Preparado:** 18/11/2026. **Situação:** planejamento; **produção não criada nem ativada** nesta etapa.  
+**Referência:** [Auditoria final da V3.0.5](AUDITORIA_FINAL_V3_2026-11-18.md).
+
+## Princípio de segurança
+
+O ambiente atual da Consolidadora e das montagens **é laboratório**. Nenhum pedido, XML fictício, lote, movimento, recebimento, saldo ou fila financeira de teste deve se tornar movimentação real por simples mudança de configuração. A V2 não deve ser alterada ou reaproveitada inadvertidamente.
+
+**Fluxo de operação a preservar:**
+
+`Planilha do fornecedor → Histórico → Pedido importado → Homologação → XML importado automaticamente → Conferência/vínculo + recebimento na mesma interface → Saldos e fila financeira`.
+
+O registro técnico FAT pode continuar existindo como parte do vínculo da NF; **não adicionar etapa manual separada de faturamento**. A regra F/G de NF pendente de conciliação permanece como está.
+
+## Fase A — congelar e documentar o LAB
+
+- [ ] Rodar `diagnosticarConsolidadoraV3()` **após o último recebimento**, guardar JSON e verificar 0 erros e 0 operações incompletas; registrar quaisquer avisos.
+- [ ] Registrar versão GitHub, versões dos seis módulos da Consolidadora e dos cinco módulos comuns das montagens; guardar exportação do projeto Apps Script + manifesto.
+- [ ] Inventariar, por conta proprietária, gatilhos, responsáveis, permissões e destinos de escrita; revisar ocorrência de falha `onOpen`.
+- [ ] Salvar cópias de todas as planilhas e históricos LAB e preservar a pasta original de XML para auditoria; não apagar os testes.
+- [ ] Concluir G1–G4 da [auditoria](AUDITORIA_FINAL_V3_2026-11-18.md) em cópias, com logs e sem modificar a montagem em uso como LAB.
+
+## Fase B — preparar objetos exclusivos de produção (sem ativação)
+
+Os IDs **ainda não foram definidos**. Os campos abaixo são placeholders; não usar IDs existentes de laboratório:
+
+| Objeto | ID de PRODUÇÃO | Regra |
+| --- | --- | --- |
+| Consolidadora V3 | PENDENTE | Arquivo novo; tabelas vazias de movimentos de teste |
+| Montagem EuroRoma | PENDENTE | Cadastro e layout conferidos; sem pedidos fictícios |
+| Histórico EuroRoma | PENDENTE | Reservas e numeração isoladas; nenhuma aba histórica fictícia |
+| Montagem Círculo | PENDENTE | Cadastro e layout conferidos; sem pedidos fictícios |
+| Histórico Círculo | PENDENTE | Mesmo critério de segregação |
+| Pasta XML de entrada | PENDENTE | Somente XMLs destinados à operação real |
+| Destino de XMLs processados/arquivo | PENDENTE | Política para não ultrapassar 200 arquivos ativos |
+| Destino de erro/quarentena | PENDENTE | Evitar reprocessamento infinito sem diagnóstico |
+| Destino financeiro externo, caso aprovado | PENDENTE | **Inativo** até autorização específica |
+
+- [ ] Criar cópias técnicas e depois **ambiente PROD separado**, com proprietário, permissões e IDs específicos.
+- [ ] Definir como os cadastros serão transportados **sem movimentos fictícios**; validar fornecedor, CNPJ, SKU, código, unidade e equivalências.
+- [ ] Estabelecer posição inicial: pedidos reais ainda abertos na fábrica, NFs reais em trânsito, mercadorias já recebidas e saldos físicos. Uma V3 nova **não deve assumir zero** sem reconciliação e assinatura do responsável.
+- [ ] Definir a numeração e a forma de separar pedido de TESTE e pedido REAL no histórico e na impressão PDF/XLSX.
+- [ ] Definir a retenção e auditoria de XMLs por **ID de arquivo/chave/hash** e verificar limite atual de 200 itens; o algoritmo atual de nome/mtime precisa de decisão de robustez antes do uso contínuo.
+
+## Fase C — engenharia da versão de produção
+
+**Não liberar o código do LAB por simples troca de `AMBIENTE`, `PLANILHA_ID` ou das flags.** A atual V3.0.5 contém verificações explícitas de ambiente, destinos e bloqueios.
+
+- [ ] Criar uma branch de preparação de produção, revisada e testada; preservar `main` como referência do LAB até o aceite.
+- [ ] Criar configurações explícitas por ambiente e validação de IDs, fontes, montagens, pastas, usuários autorizados e limites.
+- [ ] Tratar concorrência, retomada e rastreabilidade dos XMLs no cenário real; não habilitar outro gravador para as mesmas tabelas.
+- [ ] Avaliar exigências fiscais: o parser valida protocolo/campos presentes no arquivo, **não consulta a SEFAZ para cancelamento**. Definir a conferência fiscal apropriada **na interface já existente**, sem novo fluxo de faturamento.
+- [ ] Definir trilha de auditoria e alertas para `BLOQUEADO`, XML inválido, falha de sincronização e limite da pasta.
+- [ ] Conferir geração de PDF/XLSX e destino de exportações necessários ao fluxo real de pedido, sem alterar rotinas LAB.
+- [ ] Manter publicação comercial e integração financeira externa desativadas até aprovação expressa e teste independente.
+
+## Fase D — homologação técnica da instalação nova
+
+- [ ] Validar em **pré-produção separada** pelo menos um XML modelo 55 autorizado (cópia de teste, sem lançar efeitos reais) e duplicata/erro.
+- [ ] Executar cenário de interrupção e retomada; revisar `PREPARADO`, `CONCLUIDO`, hashes e idempotência.
+- [ ] Executar concorrência entre gatilho e confirmação manual e garantir bloqueio seguro.
+- [ ] Em cada fornecedor, criar um pedido fictício **somente na pré-produção**, homologar, importar XML de teste e receber pela interface única. Confirmar F/G e estado de fila.
+- [ ] Rodar `testarRegrasConsolidadoraV3()`, diagnósticos e comparar totais de fonte, saldo, NF e recebimentos com expectativa assinada.
+- [ ] Conferir que gatilhos e pastas da nova instalação não apontem para o LAB ou a V2.
+
+## Fase E — entrada em produção controlada
+
+- [ ] Fazer backup/snapshot final da instalação real e registrar o ponto de reversão.
+- [ ] Configurar o gatilho único no projeto de produção e responsáveis autorizados; validar primeira execução de cada fonte e importação de XML.
+- [ ] Começar com lote real controlado e conferir pessoalmente pedido, quantidade, NF, saldo F/G e vínculo do recebimento. Nenhum dado fictício nessa fase.
+- [ ] Monitorar falhas, duplicatas, XMLs pendentes e tempos de execução durante a implantação. Definir quem decide pausar a automação.
+- [ ] Formalizar aprovação do responsável após conferência de dados e diagnósticos.
+
+## Reversão e contingência
+
+1. Pausar o gatilho da **instalação de produção** e bloquear novas gravações; preservar o erro e logs.
+2. Registrar cópia do estado após o incidente, antes de qualquer correção.
+3. Restaurar a partir de snapshot **de dados e scripts coerentes**, ou recuperar operação incompleta via mecanismo de retomada aprovado.
+4. Verificar saldos, pedidos, documentos e recebimentos antes de retomar. **Restaurar só o código não desfaz movimentos já gravados.**
+5. Nunca reencaminhar automaticamente fila financeira sem controle de duplicidade e autorização externa.
+
+## Critério formal GO / NO-GO
+
+**GO** somente quando: gates de segurança G1–G5 encerrados; dados iniciais reconciliados; objetos e scripts de produção separados; integração externa explicitamente autorizada ou mantida bloqueada; teste integrado em pré-produção aprovado; backup e reversão ensaiados; responsável assinou liberação.
+
+**NO-GO** se houver qualquer divergência de fornecedor/código/UM, uma NF com origem ambígua que contamine saldo, operação incompleta sem plano de retomada, gatilho desconhecido, falta de permissões, publicação externa não autorizada ou XML de produção sem política de retenção.
+
+**Estado atual (18/11/2026): NO-GO para dados reais.** Avanço permitido apenas no planejamento e nas cópias de homologação.
