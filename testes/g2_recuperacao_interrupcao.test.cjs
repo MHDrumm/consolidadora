@@ -44,7 +44,7 @@ function ensaioPedido(ponto) {
     'ceFornecedor_','ceCatalogo_','ceOriginaisItem_','cePedidoCampos_',
     'cePedidoBase_','ceMesmos_','ceCell_','ceComMeta_','cePut_',
     'ceAtualizarSaldos_','ceAtualizarTriagem_'];
-  const aplicar=new Function(...deps,corpo(modPedido,'ceAplicarPedido_','ceNumeroHistorico_')+
+  const aplicar=new Function(...deps,corpo(modPedido,'ceAplicarPedido_','ceTriagem_')+
     '\nreturn ceAplicarPedido_;')(
       {AMBIENTE:'TESTE'},err,meta,hash,()=>momento,()=>({fonte:{}}),
       ()=>new Set(['SKU|UN']),()=> 'original',
@@ -196,7 +196,7 @@ test('G2: falha depois do recebimento, nos saldos/trânsito/fila, retoma',()=>{
   }
 });
 test('G2: XML PREPARADO requer reimportação antes da retomada geral',()=>{
-  const fn=new Function('ceMeta_',corpo(modNf,'ceRetomar_','ceSugerirVinculos_')+
+  const fn=new Function('ceMeta_',corpo(modNf,'ceRetomar_','ceSugerirVinculosNf_')+
     '\nreturn ceRetomar_;')(meta);
   const c={lotes:{lista:[]},nfs:{lista:[{status:JSON.stringify({
     registro:{tipo:'NF',xml:{estado:'PREPARADO'}}})}]}};
