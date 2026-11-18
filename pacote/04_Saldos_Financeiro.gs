@@ -652,6 +652,33 @@ function ceSaldosLabExecutar_(c,origem,preparado) {
     linhasAtualizadas:resultados.reduce((n,r)=>n+r.linhasAtualizadas,0),
     publicacaoComercial:false,envioFinanceiroExterno:false};
 }
+/**
+ * Validação independente da confirmação de tela: é usada exclusivamente pelo
+ * gatilho já existente, dentro do mesmo lock que importa os históricos.
+ */
+function ceSaldosLabValidarAutomatico_(preparado) {
+  ceAssert_(CE_CONFIG.AMBIENTE==='TESTE'&&CE_CONFIG.SINCRONIZAR_SALDOS_LAB_AUTOMATICO===true&&
+    CE_CONFIG.GRAVAR_SALDOS_LAB===true&&CE_SALDOS_LAB.ativo===true&&
+    CE_CONFIG.PUBLICAR_SALDOS===false&&CE_CONFIG.ENVIAR_FINANCEIRO===false,
+    'Sincronização automática LAB não autorizada.');
+  ceAssert_(preparado&&preparado.destinos.length>0&&
+    preparado.bloqueados.length===0&&preparado.aprovados.length===preparado.destinos.length,
+    'Destinos LAB ausentes ou bloqueados; nenhuma montagem pode ser atualizada.');
+}
+function ceSaldosLabSincronizarAutomaticamente_(c) {
+  const preparado=ceSaldosLabPreparar_(c);
+  ceSaldosLabValidarAutomatico_(preparado);
+  const alteracoes=preparado.aprovados.reduce((n,p)=>n+p.tarefas.alteracoes.length,0);
+  // Evita gravações repetitivas de configurações e indicadores a cada 15 min.
+  if(alteracoes===0)return {
+    etapa:'ETAPA_1_2_SALDOS_TESTE',origem:'GATILHO_F135',ambiente:'TESTE',
+    resultado:'SEM_ALTERACOES',destinosAutorizados:preparado.destinos.length,
+    fornecedoresSincronizados:0,linhasAtualizadas:0,bloqueados:[],
+    publicacaoComercial:false,envioFinanceiroExterno:false
+  };
+  return ceSaldosLabExecutar_(c,'GATILHO_F135',preparado);
+}
+
 /** Prévia de todos os destinos autorizados no LAB, sem qualquer escrita. */
 function cePainelPreviaSincronizacaoSaldosTeste() {
   return ceLock_(()=>{
