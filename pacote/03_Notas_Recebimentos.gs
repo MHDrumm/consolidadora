@@ -87,12 +87,33 @@ function ceLerXml_(texto,arquivo) {
   return {nf,itens,parcelas,docHash:ceHash_([hash,itens.map(ceFiscalItem_)]),simulado};
 }
 function ceFiscalItem_(i) {return ['id','chave','nItem','numero','data','cnpj','codigo','produto','qtd','unidade','preco','valor'].map(k=>i[k]);}
+/** Compartilha as mesmas validações entre importação manual e automática. */
+function ceXmlArquivosPasta_() {
+  const iter=DriveApp.getFolderById(CE_CONFIG.PASTA_XML_ID).getFiles(),arquivos=[];
+  while(iter.hasNext()) {
+    const f=iter.next();
+    if(!/\.xml$/i.test(f.getName()))continue;
+    arquivos.push(f);
+    ceAssert_(arquivos.length<=CE_CONFIG.MAX_XMLS,
+      'Pasta excede limite de XMLs ('+CE_CONFIG.MAX_XMLS+'). Separe o lote.');
+  }
+  return arquivos.sort((a,b)=>a.getName().localeCompare(b.getName()));
+}
 function ceImportarXmls_(c,gravar) {
-  const iter=DriveApp.getFolderById(CE_CONFIG.PASTA_XML_ID).getFiles(),arquivos=[],docs=new Map();
-  while(iter.hasNext()){const f=iter.next();if(/\.xml$/i.test(f.getName()))arquivos.push(f);ceAssert_(arquivos.length<=CE_CONFIG.MAX_XMLS,'Pasta excede limite de XMLs. Separe o lote.');}
-  arquivos.sort((a,b)=>a.getName().localeCompare(b.getName()));
-  for(const f of arquivos){const d=ceLerXml_(f.getBlob().getDataAsString('UTF-8'),f.getName());ceFornecedor_(c,d.nf.cnpj,false);
-    if(docs.has(d.nf.chave))ceAssert_(docs.get(d.nf.chave).docHash===d.docHash,'Mesma chave XML com conteúdo diferente.');else docs.set(d.nf.chave,d);}
+  return ceImportarXmlsSelecionados_(c,gravar,ceXmlArquivosPasta_(),true);
+}
+function ceImportarXmlsSelecionados_(c,gravar,arquivos,atualizarTransito) {
+  ceAssert_(Array.isArray(arquivos)&&arquivos.length<=CE_CONFIG.MAX_XMLS,
+    'Lote XML inválido ou excedeu o limite.');
+  const docs=new Map();
+  for(const f of arquivos.slice().sort((a,b)=>a.getName().localeCompare(b.getName()))) {
+    ceAssert_(/\.xml$/i.test(f.getName()),'Arquivo selecionado não é XML.');
+    const d=ceLerXml_(f.getBlob().getDataAsString('UTF-8'),f.getName());
+    ceFornecedor_(c,d.nf.cnpj,false);
+    if(docs.has(d.nf.chave))ceAssert_(docs.get(d.nf.chave).docHash===d.docHash,
+      'Mesma chave XML com conteúdo diferente.');
+    else docs.set(d.nf.chave,d);
+  }
   // Todas as divergências conhecidas são detectadas antes da primeira escrita.
   for(const d of docs.values()) {
     const old=c.nfs.idx.get(d.nf.chave),meta=old&&ceMeta_(old.status).registro;
@@ -131,8 +152,99 @@ function ceImportarXmls_(c,gravar) {
       ceCell_(c.nfs,row,'status',ceComMeta_(row.status,meta));
     }
   }
-  const transito=gravar?ceAtualizarTransitoNf_(c):null;
+  const transito=gravar&&atualizarTransito!==false?ceAtualizarTransitoNf_(c):null;
   return {xmls:arquivos.length,notas:docs.size,nfsNovas,itensNovos,transito};
+}
+/**
+ * Seleção baseada no livro fiscal V3 e metadados do Drive. Documentos com
+ * mesmo nome e múltiplos arquivos são ambíguos e não são importados.
+ * Quando o arquivo foi alterado depois da importação, ele será revalidado.
+ * Não usa um segundo histórico para decidir o que já foi importado.
+ */
+function ceXmlAutoSelecionar_(arquivos,nfs) {
+  const porNome=new Map(),registros=new Map(),bloqueados=[],candidatos=[];
+  arquivos.forEach(f=>{
+    const nome=f.getName(),arr=porNome.get(nome)||[];arr.push(f);porNome.set(nome,arr);
+  });
+  (nfs||[]).forEach(n=>{
+    const nome=ceTxt_(n.arquivo);if(!nome)return;
+    const arr=registros.get(nome)||[];arr.push(n);registros.set(nome,arr);
+  });
+  let ignorados=0;
+  for(const [nome,lista] of porNome.entries()) {
+    if(lista.length!==1) {
+      bloqueados.push({arquivo:nome,motivo:'Mais de um arquivo XML com o mesmo nome na pasta.'});
+      continue;
+    }
+    const f=lista[0],old=registros.get(nome)||[];
+    let concluido=false;
+    if(old.length===1) {
+      try {
+        const meta=ceMeta_(old[0].status).registro;
+        const importado=Date.parse(ceTxt_(old[0].importado));
+        const alterado=f.getLastUpdated().getTime();
+        concluido=!!(meta&&meta.tipo==='NF'&&meta.ambiente==='TESTE'&&
+          meta.xml&&meta.xml.estado==='CONCLUIDO'&&
+          Number.isFinite(importado)&&Number.isFinite(alterado)&&alterado<=importado);
+      } catch(e) {concluido=false;}
+    }
+    if(concluido){ignorados++;continue;}
+    candidatos.push(f);
+  }
+  candidatos.sort((a,b)=>b.getLastUpdated().getTime()-a.getLastUpdated().getTime()||
+    a.getName().localeCompare(b.getName()));
+  return {candidatos,ignorados,bloqueados,arquivos:arquivos.length};
+}
+/**
+ * Automação em TESTE: somente prepara os registros XML. Não homologa
+ * pedidos, não cria FAT/REC, não emite NF e não envia valores externos.
+ * Falhas pontuais são isoladas para permitir importar os outros fornecedores.
+ */
+function ceImportarXmlsAutomaticamente_(c) {
+  ceAssert_(CE_CONFIG.AMBIENTE==='TESTE'&&CE_CONFIG.IMPORTAR_XMLS_AUTOMATICO===true&&
+    CE_CONFIG.PUBLICAR_SALDOS===false&&CE_CONFIG.ENVIAR_FINANCEIRO===false&&
+    c.ss.getId()===CE_CONFIG.PLANILHA_ID,
+    'Importação automática XML permitida somente na Consolidadora V3 LAB.');
+  const selecao=ceXmlAutoSelecionar_(ceXmlArquivosPasta_(),c.nfs.lista);
+  const limite=CE_CONFIG.MAX_XMLS_AUTO_POR_EXECUCAO;
+  ceAssert_(Number.isInteger(limite)&&limite>0&&limite<=CE_CONFIG.MAX_XMLS,
+    'Limite de XMLs automáticos inválido.');
+  const lote=selecao.candidatos.slice(0,limite),bloqueados=selecao.bloqueados.slice();
+  let nfsNovas=0,itensNovos=0,processados=0;
+  for(const f of lote) {
+    try {
+      const r=ceImportarXmlsSelecionados_(c,true,[f],false);
+      nfsNovas+=r.nfsNovas;itensNovos+=r.itensNovos;processados++;
+    } catch(e) {
+      const motivo=String(e&&e.message||e).slice(0,400);
+      bloqueados.push({arquivo:f.getName(),motivo});
+      Logger.log('CEV3 XML LAB bloqueado: '+JSON.stringify({arquivo:f.getName(),motivo}));
+    }
+  }
+  let transito=null;
+  if(processados>0) {
+    try {transito=ceAtualizarTransitoNf_(c);}
+    catch(e) {
+      const motivo=String(e&&e.message||e).slice(0,400);
+      bloqueados.push({arquivo:'NF - Em Trânsito',motivo});
+      Logger.log('CEV3 projeção de trânsito bloqueada: '+motivo);
+    }
+  }
+  const pendentes=selecao.candidatos.length-lote.length;
+  const resultado=bloqueados.length?
+    (processados>0?'PARCIAL_COM_BLOQUEIOS':'BLOQUEADO'):
+    pendentes>0?'LOTE_PENDENTE':
+    nfsNovas>0?'IMPORTADOS':
+    processados>0?'VERIFICADOS_SEM_NOVIDADES':'SEM_ALTERACOES';
+  return {
+    etapa:'IMPORTACAO_XML_AUTOMATICA_V3',origem:'GATILHO_F135',
+    ambiente:'TESTE',resultado,arquivosNaPasta:selecao.arquivos,
+    ignorados:selecao.ignorados,candidatos:selecao.candidatos.length,
+    processados,pendentes,nfsNovas,itensNovos,
+    bloqueadosTotal:bloqueados.length,bloqueados:bloqueados.slice(0,20),
+    transito,homologacoesAutomaticas:0,faturamentosAutomaticos:0,
+    recebimentosAutomaticos:0,publicacaoComercial:false,envioFinanceiroExterno:false
+  };
 }
 function ceRegistroNf_(c,chave,exigirFat) {
   const nf=c.nfs.idx.get(chave);ceAssert_(nf,'Metadados financeiros da NF ausentes.');const r=ceMeta_(nf.status).registro;

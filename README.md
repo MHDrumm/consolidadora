@@ -1,6 +1,6 @@
 # Consolidadora V3
 
-Projeto Google Apps Script de controle de pedidos, notas fiscais, recebimentos e saldos por fornecedor. A versão **V3.0.4** opera exclusivamente em **TESTE**.
+Projeto Google Apps Script de controle de pedidos, notas fiscais, recebimentos e saldos por fornecedor. A versão **V3.0.5** opera exclusivamente em **TESTE**.
 
 | Pasta | Conteúdo |
 | --- | --- |
@@ -13,17 +13,23 @@ Projeto Google Apps Script de controle de pedidos, notas fiscais, recebimentos e
 
 O pedido nasce na montagem do fornecedor e é salvo no histórico correspondente. A Consolidadora V3 usa **um único gatilho**, `f135SincronizacaoAgendada`, configurado para executar a cada **15 minutos**:
 
-1. Importa novos pedidos dos históricos ativos (EuroRoma e Círculo).
-2. Mantém os pedidos novos aguardando homologação explícita; importar não significa homologar.
-3. Recalcula os saldos dos pedidos homologados e sincroniza as colunas **F/G** nas montagens de laboratório autorizadas na aba `Destinos - Saldos LAB`.
-4. Quando não há mudanças em F/G, não grava novamente indicadores nem configurações.
-5. Se um destino estiver bloqueado na verificação prévia, **nenhum destino** recebe gravação automática; o resultado é registrado como `BLOQUEADO`. Os pedidos já importados permanecem disponíveis.
+1. Importa pedidos dos históricos ativos (EuroRoma e Círculo).
+2. Mantém os pedidos aguardando homologação explícita; importar não significa homologar.
+3. Identifica e importa novos XMLs da pasta LAB, até **20 candidatos por execução**. Arquivos já importados e inalterados são ignorados.
+4. Atualiza os saldos dos pedidos homologados e sincroniza F/G das montagens autorizadas em `Destinos - Saldos LAB`.
+5. XML inválido ou duplicado é relatado individualmente; os demais documentos seguem. Se um destino de saldos falhar na prévia, nenhum destino recebe gravação automática.
+6. Não atualiza indicadores de saldos quando F/G não mudaram.
 
-O gatilho **não importa XMLs**, não executa faturamento, não registra recebimentos e não envia dados ao financeiro externo.
+O gatilho **importa XMLs**, mas **não homologa faturamentos, não confirma vínculos NF/pedido, não registra recebimentos e não envia dados ao financeiro externo**.
 
 ### XMLs, saldos e bloqueios
 
-- Os XMLs são importados manualmente pelo botão **Importar XMLs** no painel central. A importação é separada da decisão de FAT/REC.
+- Os XMLs são importados automaticamente pelo gatilho ou manualmente pelo botão **Importar XMLs** no painel central, mantendo as validações fiscais já existentes. FAT/REC continuam dependendo de conferência manual.
+- O gatilho lê **somente** a pasta configurada em `PASTA_XML_ID` e não consulta a SEFAZ. Os documentos fictícios CEV3 devem manter os marcadores de simulação e ausência de autorização fiscal.
+- A seleção utiliza nome do arquivo e horário de última modificação comparados com o registro da NF. Arquivos alterados após a importação são revalidados; uma substituição que preserve nome e data anterior pode exigir reimportação manual para auditoria.
+- Dois arquivos com o mesmo nome são bloqueados, e a causa aparece em `xmlsAuto.bloqueados`. Documentos fiscais com mesma chave e conteúdo divergente são rejeitados pelo importador.
+- Limites: **20** candidatos por execução e **200** arquivos XML na pasta. Pastas maiores precisam de arquivamento planejado. Se houver mais candidatos, o restante segue pendente para outra execução.
+- O retorno do gatilho contém `xmlsAuto`, `xmlsImportadosPeloGatilho` e `saldosLab`. Se a projeção de trânsito falhar após um XML ser gravado, use a manutenção **Recalcular trânsito NF** e confira os logs.
 - Após homologação, FAT ou REC registrados, a próxima execução do gatilho atualiza F/G, desde que os destinos passem nas validações.
 - A sincronização manual **Saldos → Prévia de saldos — fornecedores autorizados (TESTE) → Sincronizar saldos LAB (F/G) — TESTE** permanece disponível para conferência e recuperação.
 - `AMBIENTE='TESTE'`, `PUBLICAR_SALDOS=false` e `ENVIAR_FINANCEIRO=false` continuam obrigatórios.
@@ -42,6 +48,17 @@ Também há testes em memória do Apps Script, disponíveis pela função `testa
 
 ## Atualização dos scripts instalados
 
-Alterações no GitHub **não são sincronizadas automaticamente** com os projetos Apps Script instalados. Para ativar a V3.0.4, atualizar os módulos modificados na Consolidadora V3 e verificar a execução do gatilho `f135SincronizacaoAgendada` já existente. **Não instalar outro gatilho.**
+Alterações no GitHub **não são sincronizadas automaticamente** com os projetos Apps Script instalados. Para ativar a V3.0.5, atualizar os módulos modificados na Consolidadora V3 e verificar a execução do gatilho `f135SincronizacaoAgendada` já existente. **Não instalar outro gatilho.**
 
 Use o [roteiro consolidado da revisão](docs/REVISAO_V3_TESTE.md) como referência; alguns guias em `docs/` registram configurações e testes de etapas anteriores.
+
+## Teste de ponta a ponta após instalar a V3.0.5
+
+1. Executar `testarRegrasConsolidadoraV3()` e `diagnosticarConsolidadoraV3()`.
+2. Executar `f135SincronizacaoAgendada()` sem novos arquivos: esperar `xmlsAuto.resultado='SEM_ALTERACOES'` (ou documentos antigos a revalidar) e saldos `SEM_ALTERACOES`.
+3. Criar **dois pedidos fictícios**, um por montagem (EuroRoma e Círculo); conferir importação automática para a V3. Homologar os pedidos manualmente.
+4. Gerar **dois XMLs CEV3 sem validade fiscal**, um por fornecedor, e colocá-los na pasta LAB. Executar o mesmo gatilho; confirmar `xmlsAuto.nfsNovas=2` e ausência de bloqueios.
+5. Conferir as NFs importadas, realizar FAT e REC pelas rotinas de TESTE e validar que a sincronização automática atualiza F/G. Reexecutar para confirmar idempotência: `nfsNovas=0`.
+6. Testar XML inválido e arquivo duplicado em lote separado, sem alterar NFs já homologadas; remover os fixtures inválidos ao final.
+
+**Não** criar segundo gatilho nem movimentar arquivos da V2.

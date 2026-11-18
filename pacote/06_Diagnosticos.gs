@@ -144,6 +144,58 @@ function testarRegrasConsolidadoraV3() {
     bloqueia(()=>ceSaldosLabValidarAutomatico_({destinos:[],aprovados:[],bloqueados:[]}));
   });
 
+
+  const nfXmlTeste={arquivo:'XML_LAB_ANTIGO.xml',
+    importado:'2026-11-18T01:00:00.000Z',
+    status:ceComMeta_('',{versao:3,tipo:'NF',ambiente:'TESTE',
+      xml:{hash:'HASH_TESTE',estado:'CONCLUIDO'},faturamento:null})};
+  const arquivoXmlTeste=(nome,alterado)=>({
+    getName:()=>nome,getLastUpdated:()=>new Date(alterado)
+  });
+  teste('XML automático ignora arquivo fiscal concluído sem alteração',()=>{
+    const s=ceXmlAutoSelecionar_([
+      arquivoXmlTeste('XML_LAB_ANTIGO.xml','2026-11-18T00:30:00Z')],[nfXmlTeste]);
+    ceAssert_(s.candidatos.length===0&&s.ignorados===1&&s.bloqueados.length===0,
+      'Arquivo sem mudanças deveria ser ignorado.');
+  });
+  teste('XML automático revalida arquivo modificado depois de importar',()=>{
+    const s=ceXmlAutoSelecionar_([
+      arquivoXmlTeste('XML_LAB_ANTIGO.xml','2026-11-18T01:30:00Z')],[nfXmlTeste]);
+    ceAssert_(s.candidatos.length===1,'XML modificado deveria ser revalidado.');
+  });
+  teste('XML automático aceita novos documentos dos dois fornecedores',()=>{
+    const s=ceXmlAutoSelecionar_([
+      arquivoXmlTeste('CIRCULO_NOVO.xml','2026-11-18T02:00:00Z'),
+      arquivoXmlTeste('EUROROMA_NOVO.xml','2026-11-18T02:01:00Z')],[nfXmlTeste]);
+    ceAssert_(s.candidatos.length===2&&s.bloqueados.length===0,
+      'XMLs dos dois fornecedores não selecionados.');
+  });
+  teste('XML automático isola nomes duplicados na pasta',()=>{
+    const f=arquivoXmlTeste('DUPLICADO.xml','2026-11-18T02:00:00Z');
+    const s=ceXmlAutoSelecionar_([f,f],[]);
+    ceAssert_(s.candidatos.length===0&&s.bloqueados.length===1,
+      'Arquivos ambíguos não foram bloqueados.');
+  });
+  teste('XML automático retoma registro que ficou PREPARADO',()=>{
+    const preparacao=Object.assign({},nfXmlTeste,{status:ceComMeta_('',{
+      versao:3,tipo:'NF',ambiente:'TESTE',
+      xml:{hash:'HASH_TESTE',estado:'PREPARADO'},faturamento:null})});
+    const s=ceXmlAutoSelecionar_([
+      arquivoXmlTeste('XML_LAB_ANTIGO.xml','2026-11-18T00:30:00Z')],[preparacao]);
+    ceAssert_(s.candidatos.length===1,'XML não concluído deveria ser reprocessado.');
+  });
+  teste('XML automático prioriza os arquivos mais recentes',()=>{
+    const s=ceXmlAutoSelecionar_([
+      arquivoXmlTeste('ER.xml','2026-11-18T02:00:00Z'),
+      arquivoXmlTeste('CI.xml','2026-11-18T02:10:00Z')],[]);
+    ceAssert_(s.candidatos[0].getName()==='CI.xml','Ordem do lote XML incorreta.');
+  });
+  teste('XML automático restringe execução a TESTE sem envio externo',()=>ceAssert_(
+    CE_CONFIG.AMBIENTE==='TESTE'&&CE_CONFIG.IMPORTAR_XMLS_AUTOMATICO===true&&
+    CE_CONFIG.MAX_XMLS_AUTO_POR_EXECUCAO===20&&
+    CE_CONFIG.PUBLICAR_SALDOS===false&&CE_CONFIG.ENVIAR_FINANCEIRO===false,
+    'Configuração XML automática indevida.'));
+
   const r={modo:'TESTES_EM_MEMORIA',total:testes.length,aprovados:testes.filter(t=>t.ok).length,falhas:testes.filter(t=>!t.ok),dadosAlterados:0};
   Logger.log(JSON.stringify(r,null,2));return r;
 }
