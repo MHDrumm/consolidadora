@@ -50,7 +50,7 @@ As nove verificações isoladas cobriram: vínculo normal; fornecedor divergente
 | G2 | Reinício após falha real no meio de uma operação | Alta | Em cópias do LAB, execução retomada sem duplicação/omissão e integridade OK |
 | G3 | Simultaneidade entre gatilho e confirmação manual | Alta | Uma operação conclui e outra aguarda ou bloqueia de modo íntegro; nenhum movimento duplicado |
 | G4 | Identidade e ciclo de vida de XML na pasta | Alta para uso contínuo | Definir arquivamento/monitoramento de limite de 200 e política para nome/data alterados; avaliar ID do Drive + hash, que o importador automático atual **não armazena por arquivo** |
-| G5 | Diagnóstico final da instalação após último recebimento | Alta | `diagnosticarConsolidadoraV3()`: 0 erros, 0 operações incompletas e gatilhos esperados. Examinar avisos individualmente |
+| G5 | Diagnóstico final da instalação após último recebimento | **CONCLUÍDO — 18/11/2026, 16h53 (BRT)** | `diagnosticarConsolidadoraV3()`: V3.0.5, `INTEGRIDADE_OK`, 0 erros, 0 avisos, nenhuma operação incompleta, apenas `f135SincronizacaoAgendada`; 0 dados alterados; saídas externas desativadas. Evidência: log fornecido pelo operador após os testes de recebimento. |
 | G6 | Falha esporádica de `onOpen` reportada em captura | Média | Abrir montagem/painel em nova sessão, ler erro exato se reincidir e verificar acesso ao menu |
 | G7 | Ensaiar XML novo da EuroRoma pela automação V3.0.5 | Média | Log de importação automática e idempotência; o fluxo de pedidos/recebimentos da EuroRoma já passou nos testes anteriores |
 
@@ -64,6 +64,30 @@ As nove verificações isoladas cobriram: vínculo normal; fornecedor divergente
 4. A importação de um lote de XML não é transação atômica de banco de dados: falhas após alguma escrita exigem conferência de estados `PREPARADO/CONCLUIDO` e retomada.
 5. O diagnóstico de gatilhos do Apps Script pode depender da conta proprietária; conferir agendamentos também no painel administrativo/conta de cada responsável.
 6. O fluxo de XML/recebimento requer distinguir importação documental, vínculo do pedido e chegada física. `FAT` permanece interno; nunca acrescentar um botão de faturamento isolado.
+
+
+### Fechamento do gate G5 — 18/11/2026, 16h53 (BRT)
+
+A execução real, solicitada após os últimos recebimentos do LAB, retornou:
+
+```json
+{
+  "versao": "3.0.5",
+  "ambiente": "TESTE",
+  "status": "INTEGRIDADE_OK",
+  "totalErros": 0,
+  "erros": [],
+  "operacoesIncompletas": [],
+  "totalAvisos": 0,
+  "avisos": [],
+  "gatilhos": ["f135SincronizacaoAgendada"],
+  "publicacaoExterna": false,
+  "envioFinanceiroExterno": false,
+  "dadosAlterados": 0
+}
+```
+
+Totais conferidos pelo relatório: 2 fornecedores; 18 lotes; 101 itens de pedidos; 18 revisões; 13 pedidos; 36 itens NF; 17 conferências; 40 movimentos; 13 saldos; 22 recebimentos; 16 filas; 19 NFs; 24 parcelas. **G5 encerrado no LAB**. Não é evidência de preparação da instalação PROD, nem substitui G1–G4.
 
 ## 6. Decisão da auditoria
 
