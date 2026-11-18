@@ -128,6 +128,22 @@ function testarRegrasConsolidadoraV3() {
     bloqueia(()=>ceSaldosLabValidarConfirmacao_({confirmado:true,token},alterado));
   });
 
+
+  teste('Gatilho LAB automático autorizado exclusivamente em TESTE',()=>{
+    ceSaldosLabValidarAutomatico_(simLab);
+    ceAssert_(CE_CONFIG.SINCRONIZAR_SALDOS_LAB_AUTOMATICO===true&&
+      CE_CONFIG.PUBLICAR_SALDOS===false&&CE_CONFIG.ENVIAR_FINANCEIRO===false,
+      'Flags de sincronização inseguras.');
+  });
+  teste('Gatilho LAB automático bloqueia fornecedor divergente',()=>{
+    const bloqueado=JSON.parse(JSON.stringify(simLab));
+    bloqueado.bloqueados.push({fornecedor:'EUROROMA',motivo:'Código divergente'});
+    bloqueia(()=>ceSaldosLabValidarAutomatico_(bloqueado));
+  });
+  teste('Gatilho LAB automático bloqueia ausência de destinos',()=>{
+    bloqueia(()=>ceSaldosLabValidarAutomatico_({destinos:[],aprovados:[],bloqueados:[]}));
+  });
+
   const r={modo:'TESTES_EM_MEMORIA',total:testes.length,aprovados:testes.filter(t=>t.ok).length,falhas:testes.filter(t=>!t.ok),dadosAlterados:0};
   Logger.log(JSON.stringify(r,null,2));return r;
 }
