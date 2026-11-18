@@ -4,7 +4,7 @@ Projeto Google Apps Script de controle de pedidos, notas fiscais, recebimentos e
 
 | Pasta | Conteúdo |
 | --- | --- |
-| `pacote/` | Seis módulos da Consolidadora |
+| `pacote/` | Seis módulos obrigatórios da Consolidadora e um **sétimo opcional** de arquivamento mensal de XMLs, desativado por padrão |
 | `pedidos/comum/` | Cinco módulos compartilhados pelas montagens EuroRoma e Círculo |
 | `testes/` | Verificações locais com dados simulados |
 | `docs/` | Roteiro da revisão e registros das etapas anteriores |
@@ -35,6 +35,10 @@ O gatilho **importa XMLs**, mas **não homologa faturamentos, não confirma vín
 - `AMBIENTE='TESTE'`, `PUBLICAR_SALDOS=false` e `ENVIAR_FINANCEIRO=false` continuam obrigatórios.
 - O mecanismo de escrita LAB só pode atuar em montagens autorizadas e valida CNPJ, histórico, SKU, unidade, marcadores de propriedade, fórmulas e alterações manuais.
 - Nenhuma planilha da Consolidadora V2 é utilizada como destino ou fonte deste gatilho.
+
+## Arquivamento opcional de XMLs — ainda não instalar
+
+O arquivo [`pacote/07_Arquivamento_XML_Mensal_OPCIONAL.gs`](pacote/07_Arquivamento_XML_Mensal_OPCIONAL.gs) prepara o fechamento mensal por ano/mês, com pasta `Entrada` e raiz `XML Recebidos`. **Não está instalado nem habilitado.** Existem duas pastas `2026` na raiz, por isso o módulo as bloqueia até a conciliação. Consulte [as instruções e evidências do G1](docs/ARQUIVAMENTO_XML_MENSAL_OPCIONAL_V3.md).
 
 ## Testes locais
 

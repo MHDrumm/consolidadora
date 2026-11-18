@@ -86,4 +86,4 @@ Os IDs **ainda não foram definidos**. Os campos abaixo são placeholders; não 
 
 **NO-GO** se houver qualquer divergência de fornecedor/código/UM, uma NF com origem ambígua que contamine saldo, operação incompleta sem plano de retomada, gatilho desconhecido, falta de permissões, publicação externa não autorizada ou XML de produção sem política de retenção.
 
-**Estado atual (18/11/2026): G5 concluído no LAB; NO-GO para dados reais.** G1–G4 e a segregação/validação da produção permanecem pendentes. Avanço permitido no planejamento, nas cópias de homologação e nos testes de falhas necessários.
+**Estado atual (18/11/2026): G1 (leitura/importação de NF-e autorizada) e G5 (integridade) concluídos no LAB; NO-GO para dados reais.** Idempotência de uma segunda sincronização após G1, G2–G4 e segregação/validação da produção permanecem pendentes. Avanço permitido no planejamento, nas cópias de homologação e nos testes de falhas necessários.
