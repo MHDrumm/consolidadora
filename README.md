@@ -50,7 +50,7 @@ Também há testes em memória do Apps Script, disponíveis pela função `testa
 
 Alterações no GitHub **não são sincronizadas automaticamente** com os projetos Apps Script instalados. Para ativar a V3.0.5, atualizar os módulos modificados na Consolidadora V3 e verificar a execução do gatilho `f135SincronizacaoAgendada` já existente. **Não instalar outro gatilho.**
 
-Use o [roteiro consolidado da revisão](docs/REVISAO_V3_TESTE.md) como referência; alguns guias em `docs/` registram configurações e testes de etapas anteriores.
+Para o estado atual, consulte a [auditoria final da V3.0.5](docs/AUDITORIA_FINAL_V3_2026-11-18.md) e o [plano de implantação em produção](docs/PLANO_IMPLANTACAO_PRODUCAO_V3.md). O guia [REVISAO_V3_TESTE.md](docs/REVISAO_V3_TESTE.md) é um documento **histórico da V3.0.2** e não descreve a rotina automática atual.
 
 ## Teste de ponta a ponta após instalar a V3.0.5
 
@@ -58,7 +58,11 @@ Use o [roteiro consolidado da revisão](docs/REVISAO_V3_TESTE.md) como referênc
 2. Executar `f135SincronizacaoAgendada()` sem novos arquivos: esperar `xmlsAuto.resultado='SEM_ALTERACOES'` (ou documentos antigos a revalidar) e saldos `SEM_ALTERACOES`.
 3. Criar **dois pedidos fictícios**, um por montagem (EuroRoma e Círculo); conferir importação automática para a V3. Homologar os pedidos manualmente.
 4. Gerar **dois XMLs CEV3 sem validade fiscal**, um por fornecedor, e colocá-los na pasta LAB. Executar o mesmo gatilho; confirmar `xmlsAuto.nfsNovas=2` e ausência de bloqueios.
-5. Conferir as NFs importadas, realizar FAT e REC pelas rotinas de TESTE e validar que a sincronização automática atualiza F/G. Reexecutar para confirmar idempotência: `nfsNovas=0`.
+5. Conferir a NF e registrar o recebimento pela interface única **Notas e recebimentos**; o vínculo técnico FAT é feito internamente nessa mesma operação, **sem etapa manual separada de faturamento**. Validar F/G e reexecutar para confirmar idempotência (`nfsNovas=0`).
 6. Testar XML inválido e arquivo duplicado em lote separado, sem alterar NFs já homologadas; remover os fixtures inválidos ao final.
 
 **Não** criar segundo gatilho nem movimentar arquivos da V2.
+
+## Antes de qualquer uso em produção
+
+Esta V3.0.5 permanece **exclusivamente em TESTE**, com os destinos externos bloqueados. Os fluxos principais já foram demonstrados, mas o ambiente real exige **instalação segregada, dados iniciais reconciliados, limites/arquivamento de XMLs e aprovação dos gates de segurança**. Não ativar produção por simples troca das flags ou IDs do laboratório. Ver o [plano formal de implantação](docs/PLANO_IMPLANTACAO_PRODUCAO_V3.md).
