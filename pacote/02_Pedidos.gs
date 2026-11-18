@@ -173,16 +173,24 @@ function ceAtualizarTriagem_(c) {
 
 // O gatilho e o painel compartilham a mesma entrada de importação.
 /**
- * Gatilho único: importa pedidos dos históricos e atualiza F/G somente nos
- * destinos explicitamente autorizados em TESTE. Não importa XML, não homologa
- * pedidos e não processa FAT/REC.
- *
- * Falhas do LAB são registradas sem impedir que pedidos já importados permaneçam
- * disponíveis para revisão; não criamos um segundo gatilho concorrente.
+ * Gatilho único V3: importa históricos, XMLs novos na pasta LAB e sincroniza
+ * F/G nos destinos autorizados. Não homologa pedidos nem executa FAT/REC.
+ * Todas as operações compartilham o mesmo lock. Erros de XML ou saldos
+ * são registrados sem invalidar a importação anterior.
  */
 function f135SincronizacaoAgendada() {
   return ceLock_(()=>{
     const pedidos=ceSincronizar_(ceContexto_(),true);
+    SpreadsheetApp.flush();
+    let xmlsAuto;
+    try {
+      xmlsAuto=ceImportarXmlsAutomaticamente_(ceContexto_());
+    } catch(e) {
+      const motivo=String(e&&e.message||e);
+      xmlsAuto={resultado:'BLOQUEADO',motivo,nfsNovas:0,itensNovos:0,
+        publicacaoComercial:false,envioFinanceiroExterno:false};
+      Logger.log('CEV3 gatilho: XML LAB bloqueado — '+motivo);
+    }
     SpreadsheetApp.flush();
     let saldosLab;
     try {
@@ -195,8 +203,8 @@ function f135SincronizacaoAgendada() {
     }
     const resultado=Object.assign({},pedidos,{
       versao:CE_CONFIG.VERSAO,ambiente:'TESTE',
-      saldosLab,xmlsImportadosPeloGatilho:0,
-      publicacaoComercial:false,envioFinanceiroExterno:false
+      xmlsAuto,xmlsImportadosPeloGatilho:xmlsAuto.nfsNovas||0,
+      saldosLab,publicacaoComercial:false,envioFinanceiroExterno:false
     });
     Logger.log(JSON.stringify(resultado));
     return resultado;
