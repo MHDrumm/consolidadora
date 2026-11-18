@@ -172,8 +172,35 @@ function ceAtualizarTriagem_(c) {
 }
 
 // O gatilho e o painel compartilham a mesma entrada de importação.
+/**
+ * Gatilho único: importa pedidos dos históricos e atualiza F/G somente nos
+ * destinos explicitamente autorizados em TESTE. Não importa XML, não homologa
+ * pedidos e não processa FAT/REC.
+ *
+ * Falhas do LAB são registradas sem impedir que pedidos já importados permaneçam
+ * disponíveis para revisão; não criamos um segundo gatilho concorrente.
+ */
 function f135SincronizacaoAgendada() {
-  return ceLock_(()=>ceSincronizar_(ceContexto_(),true));
+  return ceLock_(()=>{
+    const pedidos=ceSincronizar_(ceContexto_(),true);
+    SpreadsheetApp.flush();
+    let saldosLab;
+    try {
+      saldosLab=ceSaldosLabSincronizarAutomaticamente_(ceContexto_());
+    } catch(e) {
+      const motivo=String(e&&e.message||e);
+      saldosLab={resultado:'BLOQUEADO',motivo,linhasAtualizadas:0,
+        publicacaoComercial:false,envioFinanceiroExterno:false};
+      Logger.log('CEV3 gatilho: saldos LAB bloqueados — '+motivo);
+    }
+    const resultado=Object.assign({},pedidos,{
+      versao:CE_CONFIG.VERSAO,ambiente:'TESTE',
+      saldosLab,xmlsImportadosPeloGatilho:0,
+      publicacaoComercial:false,envioFinanceiroExterno:false
+    });
+    Logger.log(JSON.stringify(resultado));
+    return resultado;
+  });
 }
 
 function instalarSincronizacaoAutomaticaF13_5() {
