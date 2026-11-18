@@ -15,7 +15,7 @@ O registro técnico FAT pode continuar existindo como parte do vínculo da NF; *
 
 ## Fase A — congelar e documentar o LAB
 
-- [ ] Rodar `diagnosticarConsolidadoraV3()` **após o último recebimento**, guardar JSON e verificar 0 erros e 0 operações incompletas; registrar quaisquer avisos.
+- [x] Rodar `diagnosticarConsolidadoraV3()` após os últimos recebimentos. **Aprovado em 18/11/2026 às 16h53 (BRT)**: V3.0.5, `INTEGRIDADE_OK`, 0 erros, 0 avisos, 0 operações incompletas, único gatilho `f135SincronizacaoAgendada`, externas desligadas, 0 dados alterados. Registro e totais em [Auditoria final](AUDITORIA_FINAL_V3_2026-11-18.md#fechamento-do-gate-g5--18112026-16h53-brt).
 - [ ] Registrar versão GitHub, versões dos seis módulos da Consolidadora e dos cinco módulos comuns das montagens; guardar exportação do projeto Apps Script + manifesto.
 - [ ] Inventariar, por conta proprietária, gatilhos, responsáveis, permissões e destinos de escrita; revisar ocorrência de falha `onOpen`.
 - [ ] Salvar cópias de todas as planilhas e históricos LAB e preservar a pasta original de XML para auditoria; não apagar os testes.
@@ -86,4 +86,4 @@ Os IDs **ainda não foram definidos**. Os campos abaixo são placeholders; não 
 
 **NO-GO** se houver qualquer divergência de fornecedor/código/UM, uma NF com origem ambígua que contamine saldo, operação incompleta sem plano de retomada, gatilho desconhecido, falta de permissões, publicação externa não autorizada ou XML de produção sem política de retenção.
 
-**Estado atual (18/11/2026): NO-GO para dados reais.** Avanço permitido apenas no planejamento e nas cópias de homologação.
+**Estado atual (18/11/2026): G5 concluído no LAB; NO-GO para dados reais.** G1–G4 e a segregação/validação da produção permanecem pendentes. Avanço permitido no planejamento, nas cópias de homologação e nos testes de falhas necessários.
