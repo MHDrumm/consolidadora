@@ -77,6 +77,40 @@ function testarRegrasConsolidadoraV3() {
   teste('Fonte incompleta bloqueada',()=>bloqueia(()=>ceFontesDoCadastro_({lista:[
     {id:'07182774000120',nome:'EuroRoma',idFonte:'EUROROMA',montagem:'MONTAGEM'}]})));
   teste('Publicação externa bloqueada em teste',()=>ceAssert_(CE_CONFIG.AMBIENTE==='TESTE'&&!CE_CONFIG.PUBLICAR_SALDOS&&!CE_CONFIG.ENVIAR_FINANCEIRO,'Modo indevido'));
+  const simLab={
+    destinos:[{fornecedor:'CIRCULO',cnpj:'84043009000170',montagem:'MONTAGEM_CI',
+      historicoV3:'HIST_CI',historicoMontagem:'HIST_CI'}],
+    aprovados:[{ctx:{alvo:{fornecedor:'CIRCULO',montagem:'MONTAGEM_CI'},
+      plano:{total:1,prontos:1,fabricaCoberta:6,transporteCoberto:0,
+        provisorios:0,linhas:[{sku:'CI-00181',codigo:'360449.2500',
+          unidade:'UN',linha:1405,situacao:'COBERTO',fabrica:6,transporte:0}]}},
+      tarefas:{alteracoes:[{linha:1405,antes:['',''],notasAntes:['',''],
+        depois:[6,0],notasDepois:['CEV3|SALDOS_LAB|F','CEV3|SALDOS_LAB|G']}],
+        semCobertura:0,pendentesConciliacao:0}}],
+    bloqueados:[]
+  };
+  teste('Sincronização LAB exige confirmação explícita',()=>bloqueia(()=>
+    ceSaldosLabValidarConfirmacao_({token:ceSaldosLabToken_(simLab)},simLab)));
+  teste('Sincronização LAB rejeita token adulterado',()=>bloqueia(()=>
+    ceSaldosLabValidarConfirmacao_({confirmado:true,token:'INVALIDO'},simLab)));
+  teste('Token LAB rejeita alteração da quantidade entre prévia e gravação',()=>{
+    const anterior=ceSaldosLabToken_(simLab),alterado=JSON.parse(JSON.stringify(simLab));
+    alterado.aprovados[0].tarefas.alteracoes[0].depois[0]=5;
+    ceAssert_(anterior!==ceSaldosLabToken_(alterado),'Alteração de F/G não alterou o token.');
+    bloqueia(()=>ceSaldosLabValidarConfirmacao_({confirmado:true,token:anterior},alterado));
+  });
+  teste('Sincronização LAB bloqueia todos se um fornecedor falhar',()=>{
+    const bloqueado=JSON.parse(JSON.stringify(simLab));
+    bloqueado.destinos.push({fornecedor:'EUROROMA',cnpj:'07182774000120',
+      montagem:'MONTAGEM_ER',historicoV3:'HIST_ER',historicoMontagem:'HIST_ER'});
+    bloqueado.bloqueados.push({fornecedor:'EUROROMA',motivo:'Cadastro divergente'});
+    bloqueia(()=>ceSaldosLabValidarConfirmacao_({
+      confirmado:true,token:ceSaldosLabToken_(bloqueado)},bloqueado));
+  });
+  teste('Sincronização LAB aceita prévia intacta de fornecedor autorizado',()=>{
+    ceSaldosLabValidarConfirmacao_({confirmado:true,token:ceSaldosLabToken_(simLab)},simLab);
+  });
+
   const r={modo:'TESTES_EM_MEMORIA',total:testes.length,aprovados:testes.filter(t=>t.ok).length,falhas:testes.filter(t=>!t.ok),dadosAlterados:0};
   Logger.log(JSON.stringify(r,null,2));return r;
 }
