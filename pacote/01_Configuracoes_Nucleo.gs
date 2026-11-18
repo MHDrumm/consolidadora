@@ -1,9 +1,9 @@
-/** Controle de estoques e recebimentos — V3.0.2 — 10/11/2026.
+/** Controle de estoques e recebimentos — V3.0.3 — 17/11/2026.
  * Seis módulos, uma única interface. O ambiente TESTE não publica externamente.
  * Não há efeitos colaterais ao carregar o código. Os dados antigos são preservados.
  */
 const CE_CONFIG = Object.freeze({
-  VERSAO: '3.0.2', AMBIENTE: 'TESTE',
+  VERSAO: '3.0.3', AMBIENTE: 'TESTE',
   PLANILHA_ID: '15E_t21P8x_EBHQD3Qjm7D0aQvElaowhszVTjoee13m0',
   PASTA_XML_ID: '1EC43U2jyUUBV9aM2a-TzuV5exoqsNKIF',
   INTERVALO_MINUTOS: 15, MAX_LINHAS: 10000, MAX_ITENS_OPERACAO: 300,
@@ -17,7 +17,7 @@ const CE_CONFIG = Object.freeze({
     'EUROROMA|Pedido_2026-10-28_11-30-34','EUROROMA|Pedido_2026-10-30_12-59-52',
     'EUROROMA|Pedido_2026-11-05_12-23-19'
   ],
-  GRAVAR_SALDOS_LAB: false, PUBLICAR_SALDOS: false, ENVIAR_FINANCEIRO: false
+  GRAVAR_SALDOS_LAB: true, PUBLICAR_SALDOS: false, ENVIAR_FINANCEIRO: false
 });
 
 const CE_TABELAS = Object.freeze({
