@@ -50,6 +50,8 @@ node --test testes/*.cjs pedidos/comum/testes_unificados.cjs
 
 Também há testes em memória do Apps Script, disponíveis pela função `testarRegrasConsolidadoraV3()`.
 
+O teste de recuperação de falhas **G2**, com 25 pontos de interrupção injetada e retomada idempotente em dublês, está em [`testes/g2_recuperacao_interrupcao.test.cjs`](testes/g2_recuperacao_interrupcao.test.cjs). Consulte [os resultados e a pendência no Apps Script real](docs/G2_RECUPERACAO_INTERRUPCOES_V3.md).
+
 ## Atualização dos scripts instalados
 
 Alterações no GitHub **não são sincronizadas automaticamente** com os projetos Apps Script instalados. Para ativar a V3.0.5, atualizar os módulos modificados na Consolidadora V3 e verificar a execução do gatilho `f135SincronizacaoAgendada` já existente. **Não instalar outro gatilho.**
