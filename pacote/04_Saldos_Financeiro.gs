@@ -552,6 +552,48 @@ function ceSaldosLabPreparar_(c) {
   });
   return {destinos,aprovados,bloqueados};
 }
+
+/** Assinatura da prévia: protege contra mudanças entre a conferência e a gravação. */
+function ceSaldosLabToken_(preparado) {
+  const estado={
+    ambiente:CE_CONFIG.AMBIENTE,
+    destinos:preparado.destinos.map(a=>({
+      fornecedor:a.fornecedor,cnpj:a.cnpj,montagem:a.montagem,
+      historicoV3:a.historicoV3,historicoMontagem:a.historicoMontagem
+    })),
+    fornecedores:preparado.aprovados.map(({ctx,tarefas})=>({
+      fornecedor:ctx.alvo.fornecedor,destino:ctx.alvo.montagem,
+      totais:[ctx.plano.total,ctx.plano.prontos,ctx.plano.fabricaCoberta,
+        ctx.plano.transporteCoberto,ctx.plano.provisorios],
+      linhas:ctx.plano.linhas.map(l=>[l.sku,l.codigo,l.unidade,l.linha,
+        l.situacao,l.fabrica,l.transporte,l.nfSemVinculo,l.nfPendente,l.motivo]),
+      alteracoes:tarefas.alteracoes,
+      semCobertura:tarefas.semCobertura,
+      pendentesConciliacao:tarefas.pendentesConciliacao
+    })),
+    bloqueados:preparado.bloqueados.map(b=>({fornecedor:b.fornecedor,motivo:b.motivo}))
+  };
+  return ceHash_(estado);
+}
+function ceSaldosLabValidarConfirmacao_(req,preparado) {
+  ceAssert_(CE_CONFIG.AMBIENTE==='TESTE'&&CE_SALDOS_LAB.ativo===true&&
+    CE_CONFIG.GRAVAR_SALDOS_LAB===true&&CE_CONFIG.PUBLICAR_SALDOS===false&&
+    CE_CONFIG.ENVIAR_FINANCEIRO===false,'Sincronização somente de LAB não autorizada.');
+  ceAssert_(req&&req.confirmado===true,'Confirme explicitamente a gravação dos saldos LAB.');
+  ceAssert_(preparado.destinos.length>0&&preparado.bloqueados.length===0&&
+    preparado.aprovados.length===preparado.destinos.length,
+    'Existe fornecedor bloqueado ou nenhum destino habilitado. Corrija a prévia; nenhuma gravação.');
+  ceAssert_(typeof req.token==='string'&&req.token===ceSaldosLabToken_(preparado),
+    'Prévia de saldos desatualizada. Gere outra prévia antes de sincronizar.');
+}
+/** A confirmação roda sob o lock da V3 e refaz o preflight sem reutilizar estado de tela. */
+function cePainelSincronizarSaldosTeste(req) {
+  return ceLock_(()=>{
+    const c=ceContexto_(),preparado=ceSaldosLabPreparar_(c);
+    ceSaldosLabValidarConfirmacao_(req,preparado);
+    return ceSaldosLabExecutar_(c,'PAINEL_MANUAL',preparado);
+  });
+}
 function ceSaldosLabAplicar_(item,origem) {
   ceAssert_(CE_CONFIG.GRAVAR_SALDOS_LAB===true,'Gravação de saldos nas montagens bloqueada nesta revisão.');
   const {ctx,tarefas}=item;
@@ -588,8 +630,8 @@ function ceSaldosLabAplicar_(item,origem) {
         transitoSemVinculo:l.nfSemVinculo,quantidadePendente:l.nfPendente,motivo:l.motivo})),
     publicacaoComercial:false,envioFinanceiroExterno:false};
 }
-function ceSaldosLabExecutar_(c,origem) {
-  const plano=ceSaldosLabPreparar_(c),resultados=[],bloqueados=plano.bloqueados.slice();
+function ceSaldosLabExecutar_(c,origem,preparado) {
+  const plano=preparado||ceSaldosLabPreparar_(c),resultados=[],bloqueados=plano.bloqueados.slice();
   plano.aprovados.forEach(item=>{
     try {resultados.push(ceSaldosLabAplicar_(item,origem));}
     catch(err) {
@@ -633,6 +675,10 @@ function cePainelPreviaSincronizacaoSaldosTeste() {
     }));
     return {etapa:'ETAPA_1_2_SALDOS_TESTE',modo:'PREVIA_SEM_GRAVACAO',
       ambiente:'TESTE',destinosAutorizados:preparado.destinos.length,
+      token:preparado.bloqueados.length===0&&preparado.destinos.length>0&&
+        preparado.aprovados.length===preparado.destinos.length?
+        ceSaldosLabToken_(preparado):null,
+      gravacaoLabHabilitada:CE_CONFIG.GRAVAR_SALDOS_LAB===true,
       fornecedores,bloqueados:preparado.bloqueados,
       resultado:preparado.bloqueados.length?
         (fornecedores.length?'PREVIA_PARCIAL':'PREVIA_BLOQUEADA'):'PREVIA_OK',
