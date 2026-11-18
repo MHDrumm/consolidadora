@@ -65,7 +65,7 @@ As cópias foram verificadas na **Entrada**, com IDs de Drive:
 - NF 2425043: `18cVZj6qwzlXCvVZm75xwnGSz8qirK6v8`.
 - NF 2401213: `16K5QNgc6E59dt8sKLT_GmgiHGunGTHId`.
 
-O importador atual está agendado a cada 15 minutos e pode processá-las automaticamente antes de uma execução manual. **Ainda não afirmar G1 como aprovado** até conferir o log `xmlsAuto`, as duas NFs na tabela da V3, itens e estado de trânsito, e repetir a sincronização para testar idempotência.
+**G1 — VALIDAÇÃO DE LEITURA E IMPORTAÇÃO APROVADA NO LAB.** Após as cópias, a V3 apresentou as duas NFs em `NF - Financeiro XML`, respectivamente com 9 e 6 itens (15 no total) em `Itens NF`. Os protocolos de autorização foram preservados; ambas ficaram com `PARCELAS CONFERIDAS` e os 15 itens em `NF - Em Trânsito`, recebidos 0, sem vínculo/recebimento automático. **Não foram executadas operações de homologação ou recebimento.** A prova de idempotência depende de uma execução posterior sem nova cópia, confirmando que os contadores não aumentaram; não foi reivindicada como concluída nesta data.
 
 Esses são documentos fiscais reais **usados apenas como entrada de teste na Consolidadora LAB**. Não homologar automaticamente pedidos, não criar recebimento nem enviar à área financeira.
 
