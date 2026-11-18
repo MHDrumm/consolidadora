@@ -46,7 +46,7 @@ As nove verificações isoladas cobriram: vínculo normal; fornecedor divergente
 
 | ID | Pendência | Relevância | Critério de fechamento |
 | --- | --- | --- | --- |
-| G1 | Importação de pelo menos um XML **autorizado real**, em cópia controlada (sem efeito no negócio) | Alta | Parser e identificação fiscal compatíveis, sem erro e sem transmitir dados |
+| G1 | Importação de XML **autorizado real** em cópia controlada no LAB | **CONCLUÍDO NA IMPORTAÇÃO — 18/11/2026** | Duas NFs Círculo reais (2401213 e 2425043) copiadas para `Entrada`, importadas na V3 como XML autorizado, com 15 itens e trânsito sem recebimento; sem envio externo. Idempotência de execução seguinte ainda a conferir. [Detalhes](ARQUIVAMENTO_XML_MENSAL_OPCIONAL_V3.md) |
 | G2 | Reinício após falha real no meio de uma operação | Alta | Em cópias do LAB, execução retomada sem duplicação/omissão e integridade OK |
 | G3 | Simultaneidade entre gatilho e confirmação manual | Alta | Uma operação conclui e outra aguarda ou bloqueia de modo íntegro; nenhum movimento duplicado |
 | G4 | Identidade e ciclo de vida de XML na pasta | Alta para uso contínuo | Definir arquivamento/monitoramento de limite de 200 e política para nome/data alterados; avaliar ID do Drive + hash, que o importador automático atual **não armazena por arquivo** |
