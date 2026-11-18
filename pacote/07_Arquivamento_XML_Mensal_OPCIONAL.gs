@@ -1,0 +1,202 @@
+/**
+ * MODULO OPCIONAL - ARQUIVAMENTO MENSAL DE XMLs (NAO INSTALAR AINDA)
+ * V3.0.5 LAB - nao altera o gatilho f135SincronizacaoAgendada.
+ *
+ * Requer os modulos 01/03 da Consolidadora V3, inclusive ceContexto_,
+ * ceLerXml_, ceMeta_, ceHash_, ceLock_, ceAssert_.
+ * Somente TESTE. Nao cria pastas nem move arquivos em PREVIA.
+ */
+const CE_ARQUIVAMENTO_XML = Object.freeze({
+  HABILITADO: false, // ALTERAR APENAS APOS VALIDAR EM COPIA DO LAB
+  RAIZ_ID: '19bTKlyYiWpedZvyq4ufA4Ou1-BZpNPck', // XML Recebidos
+  ENTRADA_ID: '1EC43U2jyUUBV9aM2a-TzuV5exoqsNKIF', // Entrada
+  FUSO: 'America/Sao_Paulo',
+  MAX_INSPECIONAR: 120,
+  MAX_MOVER: 30,
+  DIA_MENSAL: 1,
+  HORA_MENSAL: 3
+});
+const CE_ARQ_MESES = Object.freeze([
+  'Janeiro','Fevereiro','Março','Abril','Maio','Junho',
+  'Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'
+]);
+
+function ceArqXmlGuarda_() {
+  ceAssert_(CE_CONFIG.AMBIENTE === 'TESTE' &&
+    CE_CONFIG.PLANILHA_ID === '15E_t21P8x_EBHQD3Qjm7D0aQvElaowhszVTjoee13m0' &&
+    CE_CONFIG.PASTA_XML_ID === CE_ARQUIVAMENTO_XML.ENTRADA_ID &&
+    CE_CONFIG.PUBLICAR_SALDOS === false &&
+    CE_CONFIG.ENVIAR_FINANCEIRO === false,
+    'Arquivamento opcional permitido somente na V3 TESTE autorizada.');
+  const raiz = DriveApp.getFolderById(CE_ARQUIVAMENTO_XML.RAIZ_ID);
+  const entrada = DriveApp.getFolderById(CE_ARQUIVAMENTO_XML.ENTRADA_ID);
+  const pais = entrada.getParents(), ids = [];
+  while (pais.hasNext()) ids.push(pais.next().getId());
+  ceAssert_(ids.length === 1 && ids[0] === raiz.getId(),
+    'Pasta Entrada nao esta diretamente dentro da raiz XML Recebidos.');
+  return {raiz, entrada};
+}
+
+function ceArqXmlPastaUnica_(pai, nome, criar) {
+  const it = pai.getFoldersByName(nome), encontrados = [];
+  while (it.hasNext()) encontrados.push(it.next());
+  ceAssert_(encontrados.length <= 1,
+    'Pastas duplicadas: ' + nome + ' sob ' + pai.getName() +
+    '. Resolver manualmente antes de arquivar.');
+  return encontrados[0] || (criar ? pai.createFolder(nome) : null);
+}
+
+function ceArqXmlPastaDestino_(raiz, ano, mes, criar) {
+  const pastaAno = ceArqXmlPastaUnica_(raiz, ano, criar);
+  if (!pastaAno) return null;
+  const mesNome = mes + ' - ' + CE_ARQ_MESES[Number(mes)-1];
+  return ceArqXmlPastaUnica_(pastaAno, mesNome, criar);
+}
+
+function ceArqXmlAnalisarArquivo_(c, f, raiz, competenciaAtual) {
+  const nome = f.getName(), id = f.getId();
+  const base = {id, nome};
+  if (!/\.xml$/i.test(nome)) return Object.assign(base, {situacao:'IGNORADO_NAO_XML'});
+  try {
+    const doc = ceLerXml_(f.getBlob().getDataAsString('UTF-8'), nome);
+    const nf = c.nfs.idx.get(doc.nf.chave);
+    const meta = nf && ceMeta_(nf.status).registro;
+    if (!nf || !meta || meta.tipo !== 'NF' ||
+        meta.ambiente !== 'TESTE' || !meta.xml ||
+        meta.xml.estado !== 'CONCLUIDO') {
+      return Object.assign(base, {situacao:'AGUARDANDO_IMPORTACAO'});
+    }
+    ceAssert_(nf.arquivo === nome && nf.chave === doc.nf.chave &&
+      meta.xml.hash === doc.docHash && nf.hash === doc.nf.hash,
+      'Arquivo nao corresponde ao XML importado; manter na Entrada.');
+    const comp = doc.nf.data.slice(0,7);
+    ceAssert_(/^\d{4}-\d{2}$/.test(comp) &&
+      Number(comp.slice(5)) >= 1 && Number(comp.slice(5)) <= 12,
+      'Competencia fiscal invalida.');
+    const [ano, mes] = comp.split('-');
+    const path = ano + '/' + mes + ' - ' + CE_ARQ_MESES[Number(mes)-1];
+    if (comp >= competenciaAtual)
+      return Object.assign(base, {situacao:'MES_ABERTO', competencia:comp, destino:path});
+    const destino = ceArqXmlPastaDestino_(raiz, ano, mes, false);
+    if (destino && destino.getFilesByName(nome).hasNext())
+      return Object.assign(base, {situacao:'DESTINO_JA_CONTEM_NOME', destino:path});
+    // Mesmo quando a pasta de destino nao existe, confirma a ausencia de
+    // ambiguidade no ano (getFoldersByName bloqueia ano duplicado).
+    return Object.assign(base, {situacao:'APTO', chave:doc.nf.chave,
+      docHash:doc.docHash, competencia:comp, destino:path,
+      modificado:f.getLastUpdated().getTime()});
+  } catch (e) {
+    return Object.assign(base, {situacao:'BLOQUEADO', motivo:String(e.message || e).slice(0,240)});
+  }
+}
+
+function ceArqXmlPlano_(c, agora) {
+  const pastas = ceArqXmlGuarda_();
+  const competenciaAtual = Utilities.formatDate(agora, CE_ARQUIVAMENTO_XML.FUSO, 'yyyy-MM');
+  const it = pastas.entrada.getFiles(), analises=[];
+  let vistos=0, maisArquivos=false;
+  while (it.hasNext()) {
+    if (vistos >= CE_ARQUIVAMENTO_XML.MAX_INSPECIONAR) {maisArquivos=true; break;}
+    const f=it.next(); vistos++;
+    analises.push(ceArqXmlAnalisarArquivo_(c, f, pastas.raiz, competenciaAtual));
+  }
+  analises.sort((a,b)=>a.nome.localeCompare(b.nome)||a.id.localeCompare(b.id));
+  const aptos=analises.filter(a=>a.situacao==='APTO');
+  const lote=aptos.slice(0,CE_ARQUIVAMENTO_XML.MAX_MOVER);
+  const token=ceHash_([CE_CONFIG.AMBIENTE,competenciaAtual,pastas.entrada.getId(),
+    analises.map(a=>[a.id,a.nome,a.situacao,a.docHash||'',a.modificado||'',a.destino||'',a.motivo||''])]);
+  return {ambiente:'TESTE',modo:'PREVIA_SEM_MOVIMENTACAO',
+    competenciaAtual, origem:pastas.entrada.getId(), raiz:pastas.raiz.getId(),
+    habilitado:CE_ARQUIVAMENTO_XML.HABILITADO, inspecionados:vistos,
+    maisArquivos, aptos:aptos.length, planejados:lote.length,
+    restantes:aptos.length-lote.length, token, lote, analises};
+}
+
+function previaArquivamentoXmlMensalV3() {
+  return ceLock_(()=>ceArqXmlPlano_(ceContexto_(), new Date()));
+}
+
+/** Segunda conferência antes de mover; jamais toma o lugar do importador. */
+function ceArqXmlExecutar_(plano, automatico) {
+  ceAssert_(CE_ARQUIVAMENTO_XML.HABILITADO === true,
+    'Modulo opcional desligado. Nenhum arquivo foi movido.');
+  const pastas=ceArqXmlGuarda_(), c=ceContexto_();
+  const movidos=[],bloqueados=[];
+  for (const item of plano.lote) {
+    try {
+      const f=DriveApp.getFileById(item.id);
+      const parent=f.getParents(), ids=[];
+      while(parent.hasNext()) ids.push(parent.next().getId());
+      ceAssert_(ids.length===1 && ids[0]===pastas.entrada.getId(),
+        'Arquivo nao esta mais na Entrada.');
+      const revisao=ceArqXmlAnalisarArquivo_(c,f,pastas.raiz,plano.competenciaAtual);
+      ceAssert_(revisao.situacao==='APTO' && revisao.docHash===item.docHash &&
+        revisao.modificado===item.modificado && revisao.destino===item.destino,
+        'XML mudou desde a previa; nao mover.');
+      const [ano, mes] = item.competencia.split('-');
+      const pasta=ceArqXmlPastaDestino_(pastas.raiz,ano,mes,true);
+      ceAssert_(!pasta.getFilesByName(item.nome).hasNext(),
+        'Destino ja contem arquivo com mesmo nome.');
+      f.moveTo(pasta);
+      const novos=f.getParents();
+      ceAssert_(novos.hasNext() && novos.next().getId()===pasta.getId(),
+        'Movimentacao nao confirmada no Drive.');
+      movidos.push({id:item.id,nome:item.nome,destino:item.destino});
+    } catch (e) {
+      const motivo=String(e.message || e).slice(0,240);
+      bloqueados.push({id:item.id,nome:item.nome,motivo});
+      Logger.log('CEV3 arquivamento bloqueado: '+JSON.stringify({id:item.id,motivo}));
+    }
+  }
+  const retorno={ambiente:'TESTE',origem:automatico?'GATILHO_MENSAL':'CONFIRMACAO_MANUAL',
+    movidos, bloqueados, quantidade:movidos.length,
+    restantes:plano.restantes, maisArquivos:plano.maisArquivos,
+    publicacaoComercial:false, envioFinanceiroExterno:false};
+  Logger.log(JSON.stringify(retorno));return retorno;
+}
+
+function confirmarArquivamentoXmlMensalV3(req) {
+  return ceLock_(()=>{
+    const p=ceArqXmlPlano_(ceContexto_(),new Date());
+    ceAssert_(req && req.confirmado===true && req.token===p.token,
+      'Previa mudou; confira novamente antes de mover arquivos.');
+    return ceArqXmlExecutar_(p,false);
+  });
+}
+
+/** Gatilho independente, mensal. Instalacao propositalmente NAO automatica. */
+function arquivarXmlsMensalmenteV3() {
+  return ceLock_(()=>{
+    const dia=Utilities.formatDate(new Date(),CE_ARQUIVAMENTO_XML.FUSO,'d');
+    if (dia!=='1') return {resultado:'FORA_DO_DIA_MENSAL',movidos:0};
+    if (!CE_ARQUIVAMENTO_XML.HABILITADO)
+      return {resultado:'DESATIVADO',movidos:0,ambiente:'TESTE'};
+    const p=ceArqXmlPlano_(ceContexto_(),new Date());
+    return ceArqXmlExecutar_(p,true);
+  });
+}
+
+/**
+ * Habilitacao futura, EXPLICITAMENTE MANUAL; revisitar diagnósticos antes.
+ * Nunca executar na instalacao atual sem testes em copia.
+ */
+function instalarGatilhoArquivamentoXmlMensalV3() {
+  ceAssert_(CE_ARQUIVAMENTO_XML.HABILITADO === true,
+    'Habilite primeiro em copia e aprove o modulo.');
+  ceArqXmlGuarda_();
+  const atual=ScriptApp.getProjectTriggers().filter(t=>
+    t.getHandlerFunction()==='arquivarXmlsMensalmenteV3');
+  ceAssert_(atual.length<=1,'Gatilhos mensais duplicados.');
+  if (!atual.length)
+    ScriptApp.newTrigger('arquivarXmlsMensalmenteV3')
+      .timeBased().onMonthDay(CE_ARQUIVAMENTO_XML.DIA_MENSAL)
+      .atHour(CE_ARQUIVAMENTO_XML.HORA_MENSAL)
+      .inTimezone(CE_ARQUIVAMENTO_XML.FUSO).create();
+  return {gatilhos:1,intervalo:'DIA 1 - MENSAL',ambiente:'TESTE'};
+}
+function desinstalarGatilhoArquivamentoXmlMensalV3() {
+  const ts=ScriptApp.getProjectTriggers().filter(t=>
+    t.getHandlerFunction()==='arquivarXmlsMensalmenteV3');
+  ts.forEach(t=>ScriptApp.deleteTrigger(t));
+  return {removidos:ts.length};
+}
