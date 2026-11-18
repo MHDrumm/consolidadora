@@ -92,10 +92,10 @@ function ceHtmlPainel_() {
   *{box-sizing:border-box}body{font:14px system-ui,sans-serif;margin:0;background:#f4f6f7;color:#203137}header{padding:19px 24px;background:#143e43;color:#fff;display:flex;justify-content:space-between;align-items:center}h1{font-size:21px;margin:0}header span{font-size:12px;border:1px solid #72a9a4;padding:5px 10px;border-radius:15px}.shell{display:grid;grid-template-columns:165px 1fr;min-height:690px}nav{background:white;padding:18px 10px;border-right:1px solid #dde4e5}nav button{display:block;width:100%;text-align:left;margin-bottom:7px;background:transparent;color:#24494c}nav button.active{background:#dcecea}main{padding:22px;min-width:0}button{border:0;border-radius:7px;padding:10px 14px;cursor:pointer;background:#196f69;color:white;font-weight:600}button.secondary{background:#e3e9eb;color:#25494d}button:disabled{opacity:.45;cursor:wait}h2{font-size:20px;margin:0 0 15px}h3{font-size:15px;margin:16px 0 9px}.card{background:#fff;border:1px solid #dce4e5;border-radius:10px;padding:17px;margin-bottom:15px}.notice{border-left:4px solid #cc9f49;background:#fff8e7;padding:12px 15px;margin-bottom:16px;line-height:1.5}.row{display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap}.field{display:flex;flex-direction:column;gap:6px;min-width:150px;flex:1;margin:7px 0}label,.muted{font-size:12px;color:#536a70}input,select,textarea{width:100%;border:1px solid #bdcbce;border-radius:6px;padding:9px;font:inherit;background:#fff}input[type=checkbox]{width:auto}table{border-collapse:collapse;width:100%;font-size:12px}th,td{padding:10px 8px;text-align:left;border-bottom:1px solid #e3e9eb;vertical-align:top}th{background:#eef4f3;font-weight:600}.scroll{overflow:auto}table input{min-width:95px}table select{min-width:145px}.metric{font-size:28px;display:block;color:#196f69}.grid{display:grid;grid-template-columns:repeat(5,1fr);gap:10px}pre{white-space:pre-wrap;overflow-wrap:anywhere;font:12px ui-monospace,monospace}.error{color:#a12d32;background:#ffeded}.success{background:#e4f3ed;color:#1a5644}#message{padding:0 22px 18px 187px}#message:empty{padding:0}.actions{margin-top:14px;display:flex;gap:10px;flex-wrap:wrap}a{color:#196f69}.pill{font-size:11px;background:#edf2f2;padding:4px 6px;border-radius:4px}.small{font-size:11px}details{margin:12px 0}
   </style></head><body><header><h1>Controle de estoques e recebimentos</h1><span>TESTE · V3</span></header><div class="shell"><nav id="nav"></nav><main id="main"></main></div><div id="message" role="status" aria-live="polite"></div>
   <script>
-  let data=null,page='Resumo',selection=null,preview=null,build=null,action='',busy=false,ultimoResultadoSaldos='';
+  let data=null,page='Resumo',selection=null,preview=null,build=null,action='',busy=false,ultimoResultadoSaldos='',ultimoTokenSaldos='';
   const $=id=>document.getElementById(id),el=(tag,text,cls)=>{const x=document.createElement(tag);if(text!==undefined)x.textContent=text;if(cls)x.className=cls;return x;};
   function add(p,x){p.appendChild(x);return x;}function msg(text,error){const box=$('message');box.textContent='';add(box,el('div',text,error?'card error':'card success'));}
-  function setBusy(v){busy=v;document.querySelectorAll('button,input,select,textarea').forEach(x=>x.disabled=v);if(!v&&$('confirm'))$('confirm').disabled=!preview;}
+  function setBusy(v){busy=v;document.querySelectorAll('button,input,select,textarea').forEach(x=>x.disabled=v);if(!v&&$('confirm'))$('confirm').disabled=!preview;if(!v&&$('sincronizarSaldosLab'))$('sincronizarSaldosLab').disabled=!ultimoTokenSaldos;}
   function fail(e){setBusy(false);msg(e.message||String(e),true);}
   function invalidate(){preview=null;if($('confirm'))$('confirm').disabled=true;if($('preview'))$('preview').textContent='';}
   function button(p,text,fn,secondary){const b=add(p,el('button',text,secondary?'secondary':''));b.onclick=fn;return b;}
@@ -104,8 +104,8 @@ function ceHtmlPainel_() {
   function select(items,value){const s=el('select');items.forEach(o=>{const opt=add(s,el('option',o.text));opt.value=o.value;});s.value=value||'';s.onchange=invalidate;return s;}
   function number(v){const i=el('input');i.type='number';i.min='0';i.step='0.000001';i.value=String(v);i.oninput=invalidate;return i;}
   function load(){setBusy(true);google.script.run.withSuccessHandler(r=>{data=r;setBusy(false);render();}).withFailureHandler(fail).cePainelDados();}
-  function render(){invalidate();const nav=$('nav');nav.textContent='';['Resumo','Pedidos','Notas e recebimentos','Simulações','Saldos','Financeiro','Diagnósticos'].forEach(p=>{const b=button(nav,p,()=>{page=p;selection=null;render();},true);if(page===p)b.classList.add('active');});
-    const root=$('main');root.textContent='';add(root,el('h2',page));add(root,el('div','Ambiente de teste. Aprovações, movimentações e fila financeira ficam na Consolidadora. A publicação comercial e o envio financeiro externo estão bloqueados; as montagens de fornecedores estão disponíveis para leitura e prévia de saldos.','notice'));
+  function render(){invalidate();ultimoTokenSaldos='';const nav=$('nav');nav.textContent='';['Resumo','Pedidos','Notas e recebimentos','Simulações','Saldos','Financeiro','Diagnósticos'].forEach(p=>{const b=button(nav,p,()=>{page=p;selection=null;render();},true);if(page===p)b.classList.add('active');});
+    const root=$('main');root.textContent='';add(root,el('h2',page));add(root,el('div','Ambiente de teste. Aprovações, movimentações e fila financeira ficam na Consolidadora. A publicação comercial e o envio financeiro externo estão bloqueados; as montagens de fornecedores só recebem saldos pela sincronização manual LAB explicitamente confirmada.','notice'));
     if(!data)return;
     if(page==='Resumo')summary(root);else if(page==='Pedidos')orders(root);else if(page==='Notas e recebimentos')notes(root);else if(page==='Saldos')balances(root);else if(page==='Financeiro')finance(root);else if(page==='Simulações')simulacoes(root);else diagnosis(root);
   }
@@ -175,19 +175,36 @@ function ceHtmlPainel_() {
   function balances(root){
     const actions=add(root,el('div',undefined,'actions'));
     button(actions,'Prévia da publicação nas montagens (sem gravar)',()=>{
+      ultimoTokenSaldos='';
       const target=$('publicacaoPrevia');target.textContent='Conferindo códigos, unidades, histórico e cobertura...';
       setBusy(true);
-      google.script.run.withSuccessHandler(r=>{setBusy(false);ultimoResultadoSaldos=JSON.stringify(r,null,2);target.textContent=ultimoResultadoSaldos;})
-        .withFailureHandler(e=>{setBusy(false);target.textContent='';fail(e);})
+      google.script.run.withSuccessHandler(r=>{ultimoResultadoSaldos=JSON.stringify(r,null,2);target.textContent=ultimoResultadoSaldos;setBusy(false);})
+        .withFailureHandler(e=>{target.textContent='';fail(e);})
         .cePainelPreviaPublicacaoSaldos();
     },true);
     button(actions,'Prévia de saldos — fornecedores autorizados (TESTE)',()=>{
+      ultimoTokenSaldos='';
       const target=$('publicacaoPrevia');target.textContent='Conferindo todos os destinos de sincronização autorizados em TESTE...';
       setBusy(true);
-      google.script.run.withSuccessHandler(r=>{setBusy(false);ultimoResultadoSaldos=JSON.stringify(r,null,2);target.textContent=ultimoResultadoSaldos;})
-        .withFailureHandler(e=>{setBusy(false);target.textContent='';fail(e);})
+      google.script.run.withSuccessHandler(r=>{
+        ultimoTokenSaldos=r.resultado==='PREVIA_OK'&&r.gravacaoLabHabilitada===true&&r.token?r.token:'';
+        ultimoResultadoSaldos=JSON.stringify(r,null,2);target.textContent=ultimoResultadoSaldos;
+        setBusy(false);
+        if(!ultimoTokenSaldos)msg('Prévia sem autorização de escrita. Verifique os fornecedores bloqueados ou a configuração LAB.',true);
+      })
+        .withFailureHandler(e=>{ultimoTokenSaldos='';target.textContent='';fail(e);})
         .cePainelPreviaSincronizacaoSaldosTeste();
     },true);
+    const sincronizar=button(actions,'Sincronizar saldos LAB (F/G) — TESTE',()=>{
+      if(!ultimoTokenSaldos){msg('Execute a prévia de saldos LAB antes de confirmar.',true);return;}
+      if(!confirm('Gravar somente os saldos F/G das montagens autorizadas em TESTE? A publicação comercial e o financeiro externo continuarão bloqueados.'))return;
+      const token=ultimoTokenSaldos;ultimoTokenSaldos='';setBusy(true);
+      google.script.run.withSuccessHandler(r=>{
+        ultimoResultadoSaldos=JSON.stringify(r,null,2);setBusy(false);
+        msg(ultimoResultadoSaldos,r.resultado!=='SINCRONIZADO');load();
+      }).withFailureHandler(fail).cePainelSincronizarSaldosTeste({confirmado:true,token});
+    });
+    sincronizar.id='sincronizarSaldosLab';sincronizar.disabled=!ultimoTokenSaldos;
     button(actions,'Copiar último JSON da prévia',()=>{
       if(!ultimoResultadoSaldos){msg('Nenhuma prévia foi executada neste painel ainda.',true);return;}
       const temp=add(document.body,el('textarea'));temp.value=ultimoResultadoSaldos;
