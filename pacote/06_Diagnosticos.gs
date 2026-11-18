@@ -110,6 +110,23 @@ function testarRegrasConsolidadoraV3() {
   teste('Sincronização LAB aceita prévia intacta de fornecedor autorizado',()=>{
     ceSaldosLabValidarConfirmacao_({confirmado:true,token:ceSaldosLabToken_(simLab)},simLab);
   });
+  teste('Sincronização LAB aceita EuroRoma e Círculo somente após prévia conjunta',()=>{
+    const ambos=JSON.parse(JSON.stringify(simLab));
+    ambos.destinos.push({fornecedor:'EUROROMA',cnpj:'07182774000120',
+      montagem:'MONTAGEM_ER',historicoV3:'HIST_ER',historicoMontagem:'HIST_ER'});
+    ambos.aprovados.push({ctx:{alvo:{fornecedor:'EUROROMA',montagem:'MONTAGEM_ER'},
+      plano:{total:1,prontos:1,fabricaCoberta:12,transporteCoberto:0,
+        provisorios:0,linhas:[{sku:'ER-0035',codigo:'400/100',
+          unidade:'UN',linha:45,situacao:'COBERTO',fabrica:12,transporte:0}]}},
+      tarefas:{alteracoes:[{linha:45,antes:['',''],notasAntes:['',''],
+        depois:[12,0],notasDepois:['CEV3|SALDOS_LAB|F','CEV3|SALDOS_LAB|G']}],
+        semCobertura:0,pendentesConciliacao:0}});
+    const token=ceSaldosLabToken_(ambos);
+    ceSaldosLabValidarConfirmacao_({confirmado:true,token},ambos);
+    const alterado=JSON.parse(JSON.stringify(ambos));
+    alterado.aprovados[1].tarefas.alteracoes[0].depois[0]=11;
+    bloqueia(()=>ceSaldosLabValidarConfirmacao_({confirmado:true,token},alterado));
+  });
 
   const r={modo:'TESTES_EM_MEMORIA',total:testes.length,aprovados:testes.filter(t=>t.ok).length,falhas:testes.filter(t=>!t.ok),dadosAlterados:0};
   Logger.log(JSON.stringify(r,null,2));return r;
