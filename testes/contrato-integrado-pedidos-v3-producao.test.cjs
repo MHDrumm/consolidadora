@@ -94,7 +94,7 @@ test('Cabecalho A:J do historico e identico no exportador e importador',()=>{
  assert.ok(m&&c,'Cabeçalhos não encontrados.');
  // O importador normaliza caixa e acentos com ceNorm_: "UN por Pacote" e
  // "UN POR PACOTE" são a mesma coluna contratual.
- const norm=x=>String(x).normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').toUpperCase().replace(/\\s+/g,' ');
+ const norm=x=>String(x).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase().replace(/\s+/g,' ');
  assert.deepEqual(Array.from(vm.runInNewContext(m[1])).map(norm),
    Array.from(vm.runInNewContext(c[1])).map(norm));
  assert.match(pedido,/CEV3\|HISTORICO\|CONCLUIDO/);
