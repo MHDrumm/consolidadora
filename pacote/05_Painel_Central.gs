@@ -81,7 +81,7 @@ function ceManutencao(req) {
   ceAssert_(req&&req.confirmado===true,'Confirme a operação de teste.');
   if(req.acao==='SINCRONIZAR')
     return CE_CONFIG.PERFIL_INSTALACAO==='PRE_PRODUCAO'?
-      ceSincronizarHistoricosManualV3():f135SincronizacaoAgendada();
+      ceSincronizarHistoricosManualV3(req.confirmado===true):f135SincronizacaoAgendada();
   return ceLock_(()=>{const c=ceContexto_();
     switch(req.acao){case 'XML':return ceImportarXmls_(c,true);
       case 'RETOMAR':return ceRetomar_(c);case 'SALDOS':return ceAtualizarSaldos_(c);case 'TRANSITO':return ceAtualizarTransitoNf_(c);case 'TRIAGEM':ceAtualizarTriagem_(c);return {atualizado:true};
