@@ -31,9 +31,12 @@ function diagnosticarConsolidadoraV3() {
     ceAssert_(f.total===e.n.nf.total&&f.produtos===e.n.nf.produtos&&f.parcelas===e.parcelas.length,'Valores da fila alterados.');
   }));
   const ts=ScriptApp.getProjectTriggers().map(t=>t.getHandlerFunction()),agendados=ts.filter(x=>x==='f135SincronizacaoAgendada').length;
-  if(agendados!==1)avisos.push('Esperado um gatilho de sincronização; encontrados '+agendados+'.');
+  const esperados=CE_CONFIG.PERFIL_INSTALACAO==='PRE_PRODUCAO'?0:1;
+  if(agendados!==esperados)
+    avisos.push('Perfil '+CE_CONFIG.PERFIL_INSTALACAO+
+      ': esperados '+esperados+' gatilhos f135; encontrados '+agendados+'.');
   ts.filter(n=>n!=='f135SincronizacaoAgendada').forEach(n=>avisos.push('Gatilho fora do fluxo V3: '+n));
-  const r={versao:CE_CONFIG.VERSAO,ambiente:CE_CONFIG.AMBIENTE,status:erros.length?'INTEGRIDADE_COM_ERROS':incompletas.length?'RETOMADA_NECESSARIA':'INTEGRIDADE_OK',
+  const r={versao:CE_CONFIG.VERSAO,ambiente:CE_CONFIG.AMBIENTE,perfilInstalacao:CE_CONFIG.PERFIL_INSTALACAO,gatilhosEsperados:esperados,status:erros.length?'INTEGRIDADE_COM_ERROS':incompletas.length?'RETOMADA_NECESSARIA':'INTEGRIDADE_OK',
     tabelas:Object.fromEntries(Object.keys(CE_TABELAS).map(k=>[k,c[k].lista.length])),totalErros:erros.length,erros:erros.slice(0,25),operacoesIncompletas:incompletas.slice(0,25),
     totalAvisos:avisos.length,avisos:avisos.slice(0,25),gatilhos:ts,publicacaoExterna:false,envioFinanceiroExterno:false,dadosAlterados:0};
   Logger.log(JSON.stringify(r,null,2));return r;
@@ -129,11 +132,18 @@ function testarRegrasConsolidadoraV3() {
   });
 
 
-  teste('Gatilho LAB automático autorizado exclusivamente em TESTE',()=>{
-    ceSaldosLabValidarAutomatico_(simLab);
-    ceAssert_(CE_CONFIG.SINCRONIZAR_SALDOS_LAB_AUTOMATICO===true&&
-      CE_CONFIG.PUBLICAR_SALDOS===false&&CE_CONFIG.ENVIAR_FINANCEIRO===false,
-      'Flags de sincronização inseguras.');
+  teste('Gatilho de saldos respeita perfil de instalacao',()=>{
+    if(CE_CONFIG.PERFIL_INSTALACAO==='LAB'){
+      ceSaldosLabValidarAutomatico_(simLab);
+      ceAssert_(CE_CONFIG.SINCRONIZAR_SALDOS_LAB_AUTOMATICO===true&&
+        CE_CONFIG.PUBLICAR_SALDOS===false&&CE_CONFIG.ENVIAR_FINANCEIRO===false,
+        'Flags de sincronizacao LAB inseguras.');
+    }else{
+      bloqueia(()=>ceSaldosLabValidarAutomatico_(simLab));
+      ceAssert_(CE_CONFIG.GRAVAR_SALDOS_LAB===false&&
+        CE_CONFIG.SINCRONIZAR_SALDOS_LAB_AUTOMATICO===false,
+        'PRE_PRODUCAO permite gravacao de saldos.');
+    }
   });
   teste('Gatilho LAB automático bloqueia fornecedor divergente',()=>{
     const bloqueado=JSON.parse(JSON.stringify(simLab));
@@ -190,11 +200,12 @@ function testarRegrasConsolidadoraV3() {
       arquivoXmlTeste('CI.xml','2026-11-18T02:10:00Z')],[]);
     ceAssert_(s.candidatos[0].getName()==='CI.xml','Ordem do lote XML incorreta.');
   });
-  teste('XML automático restringe execução a TESTE sem envio externo',()=>ceAssert_(
-    CE_CONFIG.AMBIENTE==='TESTE'&&CE_CONFIG.IMPORTAR_XMLS_AUTOMATICO===true&&
+  teste('XML automatico respeita perfil e bloqueia integracoes externas',()=>ceAssert_(
+    CE_CONFIG.AMBIENTE==='TESTE'&&
+    CE_CONFIG.IMPORTAR_XMLS_AUTOMATICO===(CE_CONFIG.PERFIL_INSTALACAO==='LAB')&&
     CE_CONFIG.MAX_XMLS_AUTO_POR_EXECUCAO===20&&
     CE_CONFIG.PUBLICAR_SALDOS===false&&CE_CONFIG.ENVIAR_FINANCEIRO===false,
-    'Configuração XML automática indevida.'));
+    'Configuracao XML automatica indevida.'));
 
   const r={modo:'TESTES_EM_MEMORIA',total:testes.length,aprovados:testes.filter(t=>t.ok).length,falhas:testes.filter(t=>!t.ok),dadosAlterados:0};
   Logger.log(JSON.stringify(r,null,2));return r;
