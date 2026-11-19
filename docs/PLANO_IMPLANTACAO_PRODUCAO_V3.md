@@ -30,9 +30,9 @@ O registro técnico FAT pode continuar existindo como parte do vínculo da NF; *
 | Objeto | ID de PRODUÇÃO | Regra |
 | --- | --- | --- |
 | Consolidadora V3 | `1igcHzQU4DYGAerIFFSBfGwk-BJffP5scvLpuO2DFxRA` (PRÉ-PRODUÇÃO) | Cópia estrutural limpa e bloqueada; instalação funcional separada ainda pendente |
-| Montagem EuroRoma | `1IHgGRuZN3Q9afTybkw6Dd0MhtqpClVsGwtxxAVcdVGU` (reaproveitar) | Quantidades de pedido vazias; limpar resíduos F/G e indicadores LAB; preservar fórmulas e cadastro |
+| Montagem EuroRoma | `1IHgGRuZN3Q9afTybkw6Dd0MhtqpClVsGwtxxAVcdVGU` (reaproveitar) | **HIGIENIZADA**: 3 pares F/G e notas removidos, indicadores LAB retirados; numeração, famílias e cadastros preservados |
 | Histórico EuroRoma | `1NgD6YhE3F3IADNzN3Ruv5O9DPajw8CELMDsfFYbXFAY` (reaproveitar) | **Histórico limpo:** 3 abas fictícias removidas; índice e reservas limpos; cabeçalhos preservados; validar numeração futura |
-| Montagem Círculo | `17ZNpWUT5izJCFNVZ04KXy64Rai59wnK6U5A2PKiZ-I0` (reaproveitar) | Quantidades de pedido vazias; limpar resíduos F/G e indicadores LAB; preservar fórmulas e cadastro |
+| Montagem Círculo | `17ZNpWUT5izJCFNVZ04KXy64Rai59wnK6U5A2PKiZ-I0` (reaproveitar) | **HIGIENIZADA**: 3 pares F/G e notas removidos, indicadores LAB retirados; numeração, famílias e cadastros preservados |
 | Histórico Círculo | `1f1L_n5didFvVQNQV3XLTZan0gP8HE8blagIjl7JFi4w` (reaproveitar) | **Histórico limpo:** 6 abas fictícias removidas; índice e reservas limpos; cabeçalhos preservados; validar numeração futura |
 | Pasta XML de entrada | PENDENTE | Somente XMLs destinados à operação real |
 | Destino de XMLs processados/arquivo | PENDENTE | Política para não ultrapassar 200 arquivos ativos |
@@ -43,8 +43,8 @@ O registro técnico FAT pode continuar existindo como parte do vínculo da NF; *
 - [ ] Implantar **ambiente PROD realmente separado**, com proprietário, permissões e IDs próprios e verificação explícita da ausência de gatilhos LAB.
 - [ ] Definir como os cadastros serão transportados **sem movimentos fictícios**; validar fornecedor, CNPJ, SKU, código, unidade e equivalências.
 - [ ] Estabelecer posição inicial: pedidos reais ainda abertos na fábrica, NFs reais em trânsito, mercadorias já recebidas e saldos físicos. Uma V3 nova **não deve assumir zero** sem reconciliação e assinatura do responsável.
-- [ ] Definir a numeração e a forma de separar pedido de TESTE e pedido REAL no histórico e na impressão PDF/XLSX; revisar `Pedido!H2` e `D5` nas duas montagens antes de novas reservas.
-- [ ] Limpar **seis pares residuais F/G** de saldos LAB em Pedido (EuroRoma linhas 11/45/203; Círculo 1395/1397/1405), além de notas/indicadores LAB, após revalidação e sem tocar nas fórmulas, contagens por família ou no código. `Pedido!I` já não tem quantidades a limpar. [Diagnóstico F14](F14_1_INVENTARIO_E_PREPARACAO_SEGREGADA_2026-11-19.md).
+- [ ] **Manter a estrutura de numeração atual** (prefixo/data/seq/reserva no histórico), conforme preferência confirmada; apenas verificar no corte operacional se o próximo número poderia repetir um pedido efetivamente enviado a fornecedor. `Pedido!H2`, `D5` e `B5` foram intencionalmente preservados em ambas as montagens. Confirmar separação documental TESTE/REAL e exportação PDF/XLSX antes de emitir pedido real.
+- [x] **Higienização de montagens concluída em 19/11/2026:** apagados seis pares F/G e as notas LAB correspondentes; cobertura, horário e totais LAB removidos de Configurações/Resumo, com `B21=DESATIVADA`. Mantidas sem alteração todas as fórmulas, as abas/contagens por família, o código, a numeração e os IDs das planilhas/históricos. Criados dois backups adicionais imediatamente antes da alteração. O vínculo de diagnóstico `Configurações!B17` ainda contém ID LAB e será revisado na implantação. [Evidências F14](F14_1_INVENTARIO_E_PREPARACAO_SEGREGADA_2026-11-19.md).
 - [ ] Definir a retenção e auditoria de XMLs por **ID de arquivo/chave/hash** e verificar limite atual de 200 itens; o algoritmo atual de nome/mtime precisa de decisão de robustez antes do uso contínuo.
 - [ ] Definir ativação do módulo 07 e gatilho mensal independente (com diagnóstico de gatilhos ajustado), e validar o primeiro fechamento automático em ambiente separado. **Não fazem parte do aceite funcional já concedido ao G4.**
 
