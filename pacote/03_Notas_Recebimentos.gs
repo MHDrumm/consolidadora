@@ -53,6 +53,11 @@ function ceLerXml_(texto,arquivo) {
   ceAssert_(chave.slice(6,20)===cnpj&&/^\d{1,9}$/.test(numero)&&Number(chave.slice(25,34))===Number(numero)&&Number(chave.slice(22,25))===Number(serie),'CNPJ, número ou série não correspondem à chave.');
   const data=ceXmlTexto_(ide,'dhEmi')||ceXmlTexto_(ide,'dEmi');ceData_(data.slice(0,10));
   const simulado=ceXmlSimulacao_(root,inf,ide,emit,prot,chave,cnpj,numero,serie,data);
+  // tpAmb=2 corresponde ao ambiente de homologacao fiscal da SEFAZ.
+  // Nao registrar em producao assistida uma NF que tenha sido autorizada somente em homologacao.
+  if(CE_CONFIG.PERFIL_INSTALACAO==='PRODUCAO_ASSISTIDA')
+    ceAssert_(!simulado&&ceXmlTexto_(ide,'tpAmb')==='1',
+      'Documento fiscal em ambiente de homologacao/simulacao; somente NF-e de producao (tpAmb=1).');
   if(!simulado)ceAssert_(['100','150'].includes(ceXmlTexto_(prot,'cStat'))&&
     ceXmlTexto_(prot,'chNFe')===chave&&ceXmlTexto_(prot,'nProt'),'Protocolo de autorização ausente ou divergente.');
   const total=ceXmlFilho_(ceXmlFilho_(inf,'total'),'ICMSTot');ceAssert_(total,'Totais fiscais ausentes.');
