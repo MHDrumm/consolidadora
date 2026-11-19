@@ -631,6 +631,8 @@ function ceFontePreProducaoSegura_(cfg,montagem,historico) {
   const m=ceId_(montagem),h=ceId_(historico),
     proibidos=CE_ISOLAMENTO.FONTES_NAO_USAR_EM_PRE_PRODUCAO;
   ceAssert_(m&&h&&m!==h&&m!==ceId_(cfg.PLANILHA_ID)&&
+    h!==ceId_(cfg.PLANILHA_ID)&&
+    m!==CE_ISOLAMENTO.LAB_PLANILHA&&h!==CE_ISOLAMENTO.LAB_PLANILHA&&
     !proibidos.includes(m)&&!proibidos.includes(h),
     'PRE_PRODUCAO: fonte referencia montagem/historico original ou LAB. Use copias isoladas.');
   return true;
