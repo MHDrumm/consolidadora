@@ -67,4 +67,26 @@ Após verificar os dois backups previamente realizados em `LAB V3 — Congelamen
 6. Os indicadores de testes persistem em `Configurações!B18:B21` e `Resumo!B20:C25` em ambas as montagens. `Pedido!H2` tem data fixa de teste e `Pedido!D5` sequência 2; revisar e conciliar a política de numeração **antes** de modificar a data/seq. Ao preparar a instalação real, apontar a referência de diagnóstico B17 à nova V3 somente quando a configuração e os scripts da instalação segregada estiverem validados; os IDs das montagens e históricos podem ser mantidos, conforme decisão do responsável.
 7. Estabelecer cadastros, pedidos abertos, NFs em trânsito e estoques físicos **reais** mediante conciliação. Executar a versão de pré-produção em isolamento antes da autorização formal para produção.
 
-**Estado atualizado:** seis backups preservados, nova Consolidadora pré-produção estrutural limpa e bloqueada, **dois históricos originais limpos e com IDs preservados**. As duas montagens originais foram examinadas **sem escrita**; as quantidades em I estão vazias, há seis pares F/G com resíduos LAB e indicadores de teste. O responsável informou ter removido o gatilho da Consolidadora, sem conferência independente. **Não modificar os IDs do histórico nem presumir que a montagem envia pedidos diretamente à V3**. Código instalado, revisão de numeração, limpeza restrita de dados operacionais e liberação PROD continuam pendentes. Nenhuma integração externa foi ativada.
+**Estado após a higienização:** seis backups originais preservados, mais dois snapshots imediatamente anteriores à limpeza F/G; Consolidadora de pré-produção estrutural limpa e bloqueada; **dois históricos limpos**, dois arquivos de montagem **higienizados exclusivamente nos resíduos de saldos LAB**, mantendo IDs, numeração, fórmulas e famílias. Gatilhos e código instalado não foram alterados nem auditados; produção ainda **NO-GO**. Nenhuma integração externa foi ativada.
+
+## Fase 14.3 — Higienização seletiva das montagens (19/11/2026)
+
+O responsável pediu para **manter a numeração como está** (prefixo, data, sequência e reserva pelo histórico) e **preservar as contagens das abas por família**, sem zerá-las. Conferidos valores e notas `CEV3|SALDOS_LAB|V1` e a ausência de fórmulas em todos os alvos.
+
+**Snapshots adicionais do Google Drive**, dentro de `LAB V3 — Congelamento 2026-11-19`:
+
+| Montagem | Backup imediatamente antes da limpeza |
+| --- | --- |
+| EuroRoma `1IHgGRuZN3Q9afTybkw6Dd0MhtqpClVsGwtxxAVcdVGU` | `1ljxIgggQ_2M1yEYXTh1F7c56CEMHUwphEDXj17lp5Wk` |
+| Círculo `17ZNpWUT5izJCFNVZ04KXy64Rai59wnK6U5A2PKiZ-I0` | `13xXKaOjVsc15bMcLj1bEmiQ4fQa4oeYftlzDSgN08XI` |
+
+**Alterações em ambas as montagens, executadas pelo conector Google Sheets:**
+
+- `Pedido!F:G` **somente** nas linhas EuroRoma **11, 45, 203** e Círculo **1395, 1397, 1405**: excluídos os valores numéricos (inclusive zeros de teste) e suas notas `CEV3|SALDOS_LAB|V1`; preservadas validações, formatos, fórmulas das colunas E/H e demais células.
+- `Configurações!B18:C19`: apagados horários, cobertura e descrições antigas do LAB; `B20=NÃO` (origem ainda não homologada), `B21=DESATIVADA` (opção **válida do dropdown** existente). Atualizados os textos explicativos em `C16`, `C20` e `C21`.
+- `Resumo!B20:C20`: agora indica **AGUARDANDO CONFIGURAÇÃO**; `C21` atualizado para destacar a publicação externa desativada; `B22:C25` (datas e números de laboratório) ficou vazio. Rótulos da coluna A preservados; `B21=DESATIVADA (EXTERNA)` preservado.
+- **Não tocados:** `Pedido!B5` (fórmula de numeração), `D5` (sequência 2), `H2` (data existente); `Pedido!I` já sem quantidades; todas as abas por família, contagens, cadastros, fórmulas e layout; `Configurações!B6:B7` (montagem/histórico), `B17` (ID LAB usado como referência diagnóstica provisória) e `B22` (histórico alternativo EuroRoma legado); scripts, triggers e tabelas da Consolidadora.
+- **Pós-validação nos dois arquivos:** F/G integralmente vazias e sem notas; validação de números não negativos em F/G preservada, dropdown `B21` mantido, numeração e data intocadas, fórmulas E/H íntegras, `Pedido!I` vazio, `Resumo` sem antigos totais LAB.
+
+**Importante:** `Configurações!B17` ainda contém o ID da Consolidadora LAB para fins diagnósticos; **não vincula automaticamente pedidos**. Revisar quando a nova Consolidadora estiver configurada. A limpeza de F/G não produz saldo inicial real, que deve ser conciliado posteriormente. O usuário informou ter removido o gatilho `f135SincronizacaoAgendada`; essa remoção não foi verificada diretamente via Apps Script.
+
