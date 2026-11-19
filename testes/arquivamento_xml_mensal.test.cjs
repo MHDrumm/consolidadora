@@ -14,10 +14,11 @@ const source = fs.readFileSync(
   path.join(__dirname, '..', 'pacote', '07_Arquivamento_XML_Mensal_OPCIONAL.gs'), 'utf8');
 
 function fixture(opts={}) {
-  const {anoDuplicado=false, importado=true, ativo=false, jaNoDestino=false,
-    destinoDivergente=false, destinoMisto=false, competenciaAtual='2026-11'}=opts;
-  const events={movidos:0,pastasCriadas:0,logs:[]};
-  const iter=x=>{let i=0;return {hasNext:()=>i<x.length,next:()=>x[i++]};};
+  const {anoDuplicado=false,importado=true,ativo=false,jaNoDestino=false,
+    destinoDivergente=false,destinoMisto=false,nomeDiferente=false,
+    jaEmDuplicados=false,competenciaAtual='2026-11'}=opts;
+  const events={movidos:0,pastasCriadas:0,logs:[],ultimoDestino:null};
+  const iter=items=>{let i=0;return{hasNext:()=>i<items.length,next:()=>items[i++]};};
   const parent=id=>({getId:()=>id});
   const blobOf=txt=>({getDataAsString:()=>txt,
     getBytes:()=>Array.from(Buffer.from(txt,'utf8'))});
@@ -26,26 +27,53 @@ function fixture(opts={}) {
     getBlob:()=>blobOf('EXEMPLO.xml'),
     getLastUpdated:()=>new Date('2026-11-01T12:00:00Z'),
     getParents:()=>iter([parent(atual)]),
-    moveTo:destino=>{events.movidos++;atual=destino.getId();}};
-  const destinoIgual={getId:()=> 'DUPLICADO_IGUAL',
-    getName:()=> 'EXEMPLO.xml',getBlob:()=>blobOf('EXEMPLO.xml')};
-  const destinoOutro={getId:()=> 'DUPLICADO_DIVERGENTE',
-    getName:()=> 'EXEMPLO.xml',getBlob:()=>blobOf('<xml>outro conteudo</xml>')};
-  const arquivosDestino=destinoMisto?[destinoIgual,destinoOutro]:
+    moveTo:destino=>{
+      events.movidos++;atual=destino.getId();
+      events.ultimoDestino=destino.getId();destino._files.push(file);
+    }};
+  const destinoIgual={getId:()=> 'IGUAL',
+    getName:()=> nomeDiferente?'OUTRO_NOME.xml':'EXEMPLO.xml',
+    getBlob:()=>blobOf('EXEMPLO.xml')};
+  const destinoOutro={getId:()=> 'DIVERGENTE',
+    getName:()=> 'EXEMPLO.xml',
+    getBlob:()=>blobOf('<xml>conteudo divergente</xml>')};
+  const historicos=destinoMisto?[destinoIgual,destinoOutro]:
     jaNoDestino?[destinoDivergente?destinoOutro:destinoIgual]:[];
-  const dir=(name,id,files=[])=>({
-    getName:()=>name,getId:()=>id,getFiles:()=>iter(files),
-    getFoldersByName:()=>iter([]),
-    getFilesByName:()=>iter(arquivosDestino),
-    createFolder:()=>{events.pastasCriadas++;return dir('criada','MONTH');}
-  });
-  const month=dir('10 - Outubro','MONTH');
-  const year={...dir('2026','YEAR'),
-    getFoldersByName:name=>iter(name==='10 - Outubro'?[month]:[])};
-  const root={...dir('XML Recebidos','ROOT'),
-    getFoldersByName:name=>iter(name==='2026'?(anoDuplicado?[year,year]:[year]):[])};
-  const entrada={...dir('Entrada','ENTRY',[file]),
-    getParents:()=>iter([parent('ROOT')])};
+  const children=new Map();
+  const dir=(name,id,files=[])=>{
+    const obj={_files:files,
+      getName:()=>name,getId:()=>id,
+      getFiles:()=>iter(files.filter(v=>v!==file||atual===id)),
+      getFilesByName:n=>iter(files.filter(v=>v.getName()===n)),
+      getFoldersByName:n=>iter((children.get(id)||[]).filter(v=>v.getName()===n)),
+      createFolder:n=>{
+        const novos=children.get(id)||[];
+        const novoId= id==='ROOT'&&n==='Duplicados'?'DUP_ROOT':
+          id==='DUP_ROOT'&&n==='2026'?'DUP_YEAR':
+          id==='DUP_YEAR'&&n==='10 - Outubro'?'DUP_MONTH':
+          'CREATED_'+id+'_'+n;
+        const novo=dir(n,novoId);
+        children.set(id,novos.concat([novo]));
+        events.pastasCriadas++;
+        return novo;
+      }};
+    return obj;
+  };
+  const month=dir('10 - Outubro','MONTH',historicos);
+  const year=dir('2026','YEAR');
+  children.set('YEAR',[month]);
+  const root=dir('XML Recebidos','ROOT');
+  children.set('ROOT',anoDuplicado?[year,year]:[year]);
+  if(jaEmDuplicados){
+    const dupRoot=dir('Duplicados','DUP_ROOT');
+    const dupYear=dir('2026','DUP_YEAR');
+    const dupMonth=dir('10 - Outubro','DUP_MONTH',[destinoIgual]);
+    children.set('DUP_ROOT',[dupYear]);
+    children.set('DUP_YEAR',[dupMonth]);
+    children.set('ROOT',(children.get('ROOT')||[]).concat([dupRoot]));
+  }
+  const entrada=dir('Entrada','ENTRY',[file]);
+  entrada.getParents=()=>iter([parent('ROOT')]);
   const drive={getFolderById:id=>id==='ROOT'?root:id==='ENTRY'?entrada:null,
     getFileById:()=>file};
   const code=source
@@ -54,7 +82,7 @@ function fixture(opts={}) {
       "RAIZ_ID: 'ROOT'")
     .replace("ENTRADA_ID: '1EC43U2jyUUBV9aM2a-TzuV5exoqsNKIF'",
       "ENTRADA_ID: 'ENTRY'");
-  assert.notEqual(code,source, 'fixture deve substituir flags e IDs');
+  assert.notEqual(code,source,'Substituicao das flags e IDs da fixture falhou');
   const ctx={
     CE_CONFIG:{AMBIENTE:'TESTE',PLANILHA_ID:'15E_t21P8x_EBHQD3Qjm7D0aQvElaowhszVTjoee13m0',
       PASTA_XML_ID:'ENTRY',PUBLICAR_SALDOS:false,ENVIAR_FINANCEIRO:false},
@@ -69,14 +97,12 @@ function fixture(opts={}) {
       ['CHAVE',{chave:'CHAVE',arquivo:'EXEMPLO.xml',hash:'HNF',status:'meta'}]]:[])}}),
     ceLerXml_:()=>({nf:{chave:'CHAVE',hash:'HNF',data:'2026-10-28'},docHash:'DOC'}),
     ceMeta_:()=>({registro:{tipo:'NF',ambiente:'TESTE',xml:{estado:'CONCLUIDO',hash:'DOC'}}}),
-    ceHash_:x=>JSON.stringify(x),
-    ceAssert_:(ok,msg)=>{if(!ok)throw Error(msg);},
-    Logger:{log:msg=>events.logs.push(String(msg))},
-    ScriptApp:{getProjectTriggers:()=>[]}
+    ceHash_:x=>JSON.stringify(x),ceAssert_:(ok,msg)=>{if(!ok)throw Error(msg);},
+    Logger:{log:msg=>events.logs.push(String(msg))},ScriptApp:{getProjectTriggers:()=>[]}
   };
   vm.runInNewContext(code+
-    '\nthis.api={previaArquivamentoXmlMensalV3,confirmarArquivamentoXmlMensalV3};',ctx);
-  return {api:ctx.api,events};
+    '\nthis.api={previaArquivamentoXmlMensalV3,confirmarArquivamentoXmlMensalV3,ceArqXmlChaveNfeTexto_,ceArqXmlCompararDestino_};',ctx);
+  return {api:ctx.api,events,month,root,drive};
 }
 
 test('previsualizar nao cria pastas nem move XMLs',()=>{
@@ -164,17 +190,19 @@ test('destino com arquivos iguais e divergentes prevalece CONFLITO_CONTEUDO',()=
   assert.equal(p.analises[0].identicos,1);
   assert.equal(p.analises[0].divergentes,1);
 });
-test('relatorio mensal classifica duplicatas sem mover ou excluir',()=>{
+test('relatorio mensal arquiva copia identica em Duplicados sem excluir original',()=>{
   const x=fixture({jaNoDestino:true,ativo:true});
   const plano=x.api.previaArquivamentoXmlMensalV3();
   const r=x.api.confirmarArquivamentoXmlMensalV3({
     confirmado:true,token:plano.token});
-  assert.equal(r.quantidade,0);
+  assert.equal(r.quantidade,1);
+  assert.equal(r.relatorio.duplicadosMovidos,1);
   assert.equal(r.relatorio.duplicadosIdenticos,1);
-  assert.equal(r.relatorio.pendentesNaEntradaInspecionados,1);
+  assert.equal(r.relatorio.pendentesNaEntradaInspecionados,0);
   assert.equal(r.relatorio.arquivosExcluidos,0);
-  assert.equal(x.events.movidos,0);
-  assert.equal(x.events.pastasCriadas,0);
+  assert.equal(x.events.movidos,1);
+  assert.equal(x.events.pastasCriadas,3);
+  assert.equal(x.events.ultimoDestino,'DUP_MONTH');
   const logs=x.events.logs.map(t=>JSON.parse(t));
   assert.ok(logs.some(l=>l.etapa==='RELATORIO_ARQUIVAMENTO_XML_MENSAL_V3'));
 });
@@ -196,4 +224,48 @@ test('SHA-256 original compare apenas bytes exatos',()=>{
   const esperado=crypto.createHash('sha256').update('EXEMPLO.xml','utf8').digest('hex');
   assert.equal(p.analises[0].sha256,esperado);
   assert.equal(p.analises[0].situacao,'DUPLICADO_IDENTICO');
+});
+
+test('mesma NF com nome diferente e bytes iguais vai a Duplicados',()=>{
+  const x=fixture({jaNoDestino:true,nomeDiferente:true,ativo:true});
+  const p=x.api.previaArquivamentoXmlMensalV3();
+  assert.equal(p.aptos,0);
+  assert.equal(p.duplicadosParaArquivar,1);
+  assert.equal(p.analises[0].situacao,'DUPLICADO_IDENTICO');
+  assert.equal(p.analises[0].nomeDiferente,true);
+  assert.equal(p.analises[0].destino,'Duplicados/2026/10 - Outubro');
+  const r=x.api.confirmarArquivamentoXmlMensalV3({confirmado:true,token:p.token});
+  assert.equal(r.quantidade,1);
+  assert.equal(r.movidos[0].tipo,'DUPLICADO_ARQUIVADO');
+  assert.equal(x.events.ultimoDestino,'DUP_MONTH');
+  assert.equal(x.month._files.length,1);
+});
+test('duplicado ja na pasta Duplicados nao e movido outra vez',()=>{
+  const x=fixture({jaNoDestino:true,jaEmDuplicados:true,ativo:true});
+  const p=x.api.previaArquivamentoXmlMensalV3();
+  assert.equal(p.planejados,0);
+  assert.equal(p.analises[0].situacao,'BLOQUEADO_DUPLICADOS');
+  assert.equal(x.events.movidos,0);
+});
+test('SHA idêntico e nome distinto identifica mesmo documento sem apagar',()=>{
+  const x=fixture({jaNoDestino:true,nomeDiferente:true,ativo:false});
+  const p=x.api.previaArquivamentoXmlMensalV3();
+  assert.equal(p.analises[0].copiasDestino,1);
+  assert.equal(p.analises[0].identicos,1);
+  assert.equal(p.analises[0].divergentes,0);
+  assert.equal(x.events.pastasCriadas,0);
+  assert.equal(x.events.movidos,0);
+});
+test('chave NF-e igual com bytes divergentes bloqueia nome diferente',()=>{
+  const chave='42261084043009000170550010024250431863474486';
+  const a='<nfeProc><NFe><infNFe Id="NFe'+chave+'"></infNFe></NFe></nfeProc>';
+  const b='<nfeProc><NFe><infNFe Id="NFe'+chave+'">mudou</infNFe></NFe></nfeProc>';
+  const x=fixture();
+  const blob=txt=>({getDataAsString:()=>txt,getBytes:()=>Array.from(Buffer.from(txt))});
+  const outro={getName:()=> 'OUTRO.xml',getId:()=> 'ID2',getBlob:()=>blob(b)};
+  x.month._files.push(outro);
+  const sha=crypto.createHash('sha256').update(a).digest('hex');
+  const r=x.api.ceArqXmlCompararDestino_(x.month,'ORIGINAL.xml',sha,chave,new Map());
+  assert.equal(r.situacao,'CONFLITO_CONTEUDO');
+  assert.equal(r.divergentes,1);
 });

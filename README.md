@@ -38,7 +38,7 @@ O gatilho **importa XMLs**, mas **não homologa faturamentos, não confirma vín
 
 ## Arquivamento opcional de XMLs — ainda não instalar
 
-O arquivo [`pacote/07_Arquivamento_XML_Mensal_OPCIONAL.gs`](pacote/07_Arquivamento_XML_Mensal_OPCIONAL.gs) prepara o fechamento mensal por ano/mês, com pasta `Entrada` e raiz `XML Recebidos`. O usuário copiou uma versão anterior para executar a prévia no Apps Script, mas **o arquivamento permanece desativado e sem gatilho mensal**. A pasta `2026` duplicada já foi resolvida. A versão atual do GitHub compara colisões de nome por SHA-256 e emite relatório de fechamento com pendências, sem apagar arquivos. Consulte [as instruções e evidências do G1](docs/ARQUIVAMENTO_XML_MENSAL_OPCIONAL_V3.md).
+O arquivo [`pacote/07_Arquivamento_XML_Mensal_OPCIONAL.gs`](pacote/07_Arquivamento_XML_Mensal_OPCIONAL.gs) prepara o fechamento mensal por ano/mês, com pasta `Entrada` e raiz `XML Recebidos`. O usuário copiou uma versão anterior para executar prévias no Apps Script, mas **o arquivamento permanece desativado e sem gatilho mensal**. A árvore `2026` já foi conciliada. A versão atual verifica SHA-256 e chave NF-e **mesmo se os nomes forem diferentes**, permite arquivar cópias idênticas em `Duplicados/ANO/MM - Mês` e emite relatório detalhado, sem apagar arquivos. Em 19/11/2026 foram movidas **cinco cópias idênticas pelo Google Drive**, com os originais intactos. [Conferência da movimentação](docs/G4_MOVIMENTACAO_DUPLICADOS_2026-11-19.md). Consulte [as instruções e evidências do G1](docs/ARQUIVAMENTO_XML_MENSAL_OPCIONAL_V3.md).
 
 ## Testes locais
 
