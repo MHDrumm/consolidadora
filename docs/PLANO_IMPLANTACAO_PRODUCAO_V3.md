@@ -19,7 +19,8 @@ O registro técnico FAT pode continuar existindo como parte do vínculo da NF; *
 - [ ] Registrar versão GitHub, versões dos seis módulos da Consolidadora e dos cinco módulos comuns das montagens; guardar exportação do projeto Apps Script + manifesto.
 - [ ] Inventariar, por conta proprietária, gatilhos, responsáveis, permissões e destinos de escrita; revisar ocorrência de falha `onOpen`.
 - [ ] Salvar cópias de todas as planilhas e históricos LAB e preservar a pasta original de XML para auditoria; não apagar os testes.
-- [ ] Concluir G1–G4 da [auditoria](AUDITORIA_FINAL_V3_2026-11-18.md) em cópias, com logs e sem modificar a montagem em uso como LAB.
+- [x] G1 validado no LAB; G2 e G3 encerrados por aceite expresso do responsável em 19/11/2026, com riscos residuais documentados (sem ensaios práticos adicionais).
+- [ ] Concluir G4 da [auditoria](AUDITORIA_FINAL_V3_2026-11-18.md): ciclo de vida de XMLs, duplicatas, arquivamento e política de rastreabilidade; preservar o LAB.
 
 ## Fase B — preparar objetos exclusivos de produção (sem ativação)
 
@@ -58,8 +59,9 @@ Os IDs **ainda não foram definidos**. Os campos abaixo são placeholders; não 
 ## Fase D — homologação técnica da instalação nova
 
 - [ ] Validar em **pré-produção separada** pelo menos um XML modelo 55 autorizado (cópia de teste, sem lançar efeitos reais) e duplicata/erro.
-- [ ] Executar cenário de interrupção e retomada; revisar `PREPARADO`, `CONCLUIDO`, hashes e idempotência.
-- [ ] Executar concorrência entre gatilho e confirmação manual e garantir bloqueio seguro.
+- [x] G2: 25 cenários de interrupção simulada aprovados; o responsável dispensou ensaio de interrupção real nesta fase, aceitando o risco residual em 19/11/2026.
+- [x] G3: proteções de interface e `LockService` validadas no nível disponível; o responsável dispensou ensaio de concorrência real nesta fase, aceitando o risco residual em 19/11/2026.
+- [ ] *Opcional recomendado antes de aumento de escala:* ensaios reais de falha/concorrência em cópia isolada, sem reabrir G2 e G3 automaticamente.
 - [ ] Em cada fornecedor, criar um pedido fictício **somente na pré-produção**, homologar, importar XML de teste e receber pela interface única. Confirmar F/G e estado de fila.
 - [ ] Rodar `testarRegrasConsolidadoraV3()`, diagnósticos e comparar totais de fonte, saldo, NF e recebimentos com expectativa assinada.
 - [ ] Conferir que gatilhos e pastas da nova instalação não apontem para o LAB ou a V2.
@@ -82,8 +84,8 @@ Os IDs **ainda não foram definidos**. Os campos abaixo são placeholders; não 
 
 ## Critério formal GO / NO-GO
 
-**GO** somente quando: gates de segurança G1–G5 encerrados; dados iniciais reconciliados; objetos e scripts de produção separados; integração externa explicitamente autorizada ou mantida bloqueada; teste integrado em pré-produção aprovado; backup e reversão ensaiados; responsável assinou liberação.
+**GO** somente quando: gates G1–G5 encerrados (G2/G3 mediante aceite documentado dos riscos residuais, sem equivaler a ensaio real); dados iniciais reconciliados; objetos e scripts de produção separados; integração externa explicitamente autorizada ou mantida bloqueada; teste integrado em pré-produção aprovado; backup e reversão definidos e conferidos; responsável assinou liberação.
 
 **NO-GO** se houver qualquer divergência de fornecedor/código/UM, uma NF com origem ambígua que contamine saldo, operação incompleta sem plano de retomada, gatilho desconhecido, falta de permissões, publicação externa não autorizada ou XML de produção sem política de retenção.
 
-**Estado atual (18/11/2026): G1 (leitura/importação de NF-e autorizada) e G5 (integridade) concluídos no LAB; G2 aprovado em 25 falhas simuladas, mas ainda pendente em Apps Script real; NO-GO para dados reais.** Idempotência de um novo ciclo após G1, encerramento prático de G2 e G3–G4, além de segregação/validação da produção, permanecem pendentes. [Ensaios de G2](G2_RECUPERACAO_INTERRUPCOES_V3.md).
+**Estado atualizado em 19/11/2026: G1 e G5 validados; G2 e G3 encerrados por aceite do responsável com risco residual reconhecido; G4 continua em preparação. NO-GO para dados reais.** Pendentes a política de arquivamento/rastreabilidade, idempotência após G1, cadastros e saldos iniciais, segregação PROD, integrações e preparação da implantação. [Evidências de G2](G2_RECUPERACAO_INTERRUPCOES_V3.md).
