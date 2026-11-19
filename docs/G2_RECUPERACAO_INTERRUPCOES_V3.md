@@ -1,6 +1,6 @@
 # G2 — Recuperação de interrupções na V3.0.5
 
-**Data:** 18/11/2026. **Situação:** lógica aprovada em simulações; interrupção real no Apps Script ainda pendente.
+**Ensaios:** 18/11/2026. **Decisão:** 19/11/2026. **Situação:** G2 ENCERRADO POR ACEITE EXPRESSO DO RESPONSÁVEL com base nas simulações; interrupção real no Apps Script **não executada** e risco residual aceito nesta fase.
 
 **Nenhuma planilha, XML, pedido, gatilho ou configuração LAB foi alterada.**
 
@@ -42,7 +42,7 @@ node --test testes/*.cjs pedidos/comum/testes_unificados.cjs
 - A recuperação de XML PREPARADO depende de reimportar o mesmo XML antes da retomada geral.
 - As integrações externas continuam desligadas e não há etapa manual separada de faturamento.
 
-## Verificação prática ainda exigida para concluir G2
+## Ensaio prático complementar recomendado, não obrigatório nesta fase
 
 1. Criar uma cópia isolada e coerente da V3.0.5, históricos e pasta XML, com IDs próprios, sem gatilhos operando sobre os arquivos originais.
 2. Usar pedido, NF e recebimento fictícios específicos dessa cópia. Não inserir movimentos de teste no LAB principal.
@@ -52,4 +52,4 @@ node --test testes/*.cjs pedidos/comum/testes_unificados.cjs
 6. Exigir diagnóstico final INTEGRIDADE_OK, zero erros e zero operações incompletas; preservar logs do erro, da retomada e do diagnóstico.
 7. Remover instrumentação e deixar a cópia sem gatilhos após o ensaio.
 
-**G2 permanece parcialmente aberto:** a lógica passou, mas a comprovação real em cópia é pré-requisito para liberar produção.
+**Decisão de 19/11/2026:** o responsável pelo projeto considera **G2 concluído** e aceita as limitações de validação acima. O ensaio prático fica **recomendado, mas não será repetido nem exigido como gate nesta fase**. Esse aceite não comprova comportamento de falha real em Apps Script e não libera, por si só, a produção.

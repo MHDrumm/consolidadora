@@ -47,12 +47,14 @@ As nove verificações isoladas cobriram: vínculo normal; fornecedor divergente
 | ID | Pendência | Relevância | Critério de fechamento |
 | --- | --- | --- | --- |
 | G1 | Importação de XML **autorizado real** em cópia controlada no LAB | **CONCLUÍDO NA IMPORTAÇÃO — 18/11/2026** | Duas NFs Círculo reais (2401213 e 2425043) copiadas para `Entrada`, importadas na V3 como XML autorizado, com 15 itens e trânsito sem recebimento; sem envio externo. Idempotência de execução seguinte ainda a conferir. [Detalhes](ARQUIVAMENTO_XML_MENSAL_OPCIONAL_V3.md) |
-| G2 | Recuperação após interrupção no meio de uma operação | **LÓGICA APROVADA; APPS SCRIPT REAL PENDENTE** | 25 interrupções simuladas aprovadas (10 pedido, 5 XML, 7 REC, 3 projeções/fila); uma proteção de XML PREPARADO confirmada. Falta ensaio de falha real em cópia isolada. [Evidência](G2_RECUPERACAO_INTERRUPCOES_V3.md) |
-| G3 | Simultaneidade entre gatilho e confirmação manual | Alta | Uma operação conclui e outra aguarda ou bloqueia de modo íntegro; nenhum movimento duplicado |
+| G2 | Recuperação após interrupção no meio de uma operação | **ENCERRADO POR ACEITE DO RESPONSÁVEL — 19/11/2026** | 25 interrupções simuladas aprovadas (10 pedido, 5 XML, 7 REC, 3 projeções/fila); proteção XML PREPARADO confirmada. Ensaio de interrupção real no Apps Script **não realizado**; risco residual aceito nesta fase. [Evidência e ressalvas](G2_RECUPERACAO_INTERRUPCOES_V3.md) |
+| G3 | Simultaneidade entre gatilho e confirmação manual | **ENCERRADO POR ACEITE DO RESPONSÁVEL — 19/11/2026** | Botões bloqueiam nova ação enquanto a interface opera; `LockService.getScriptLock()` na V3.0.5, com espera máxima de 30 s; recusa de lock ocupado aprovada em simulação. Execução concorrente real entre gatilho e painel **não realizada**; risco residual aceito nesta fase. |
 | G4 | Identidade e ciclo de vida de XML na pasta | Alta para uso contínuo | Definir arquivamento/monitoramento de limite de 200 e política para nome/data alterados; avaliar ID do Drive + hash, que o importador automático atual **não armazena por arquivo** |
 | G5 | Diagnóstico final da instalação após último recebimento | **CONCLUÍDO — 18/11/2026, 16h53 (BRT)** | `diagnosticarConsolidadoraV3()`: V3.0.5, `INTEGRIDADE_OK`, 0 erros, 0 avisos, nenhuma operação incompleta, apenas `f135SincronizacaoAgendada`; 0 dados alterados; saídas externas desativadas. Evidência: log fornecido pelo operador após os testes de recebimento. |
 | G6 | Falha esporádica de `onOpen` reportada em captura | Média | Abrir montagem/painel em nova sessão, ler erro exato se reincidir e verificar acesso ao menu |
 | G7 | Ensaiar XML novo da EuroRoma pela automação V3.0.5 | Média | Log de importação automática e idempotência; o fluxo de pedidos/recebimentos da EuroRoma já passou nos testes anteriores |
+
+**Atualização em 19/11/2026:** G2 e G3 foram considerados **concluídos por decisão expressa do responsável**, aceitando as evidências atuais e dispensando ensaios práticos adicionais nesta fase. Trata-se de **aceite de risco residual**, não de comprovação de concorrência ou falha real no Apps Script. G4, a segregação do ambiente e os demais critérios de preparação de produção permanecem em aberto.
 
 **Sem alteração funcional nesta auditoria.** Esses pontos não autorizam abrir novas etapas manuais nem alterar F/G.
 
