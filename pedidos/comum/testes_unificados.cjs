@@ -8,16 +8,16 @@ const modules=['01_Config_Nucleo.gs','02_Numeracao_F132.gs','03_Pedido_PDF_Histo
 const source=modules.map(f=>fs.readFileSync(path.join(dir,f),'utf8')).join('\n');
 let tests=0;
 function test(label,fn){fn();tests++;console.log('✓ '+label);}
-const V3='15E_t21P8x_EBHQD3Qjm7D0aQvElaowhszVTjoee13m0';
-const eur={name:'EUROROMA',prefix:'ER',cnpj:'07182774000120',montagem:'1IHgGRuZN3Q9afTybkw6Dd0MhtqpClVsGwtxxAVcdVGU',historico:'1NgD6YhE3F3IADNzN3Ruv5O9DPajw8CELMDsfFYbXFAY',ultima:310};
-const cir={name:'CIRCULO',prefix:'CI',cnpj:'84043009000170',montagem:'17ZNpWUT5izJCFNVZ04KXy64Rai59wnK6U5A2PKiZ-I0',historico:'1f1L_n5didFvVQNQV3XLTZan0gP8HE8blagIjl7JFi4w',ultima:2294};
+const V3='1igcHzQU4DYGAerIFFSBfGwk-BJffP5scvLpuO2DFxRA';
+const eur={name:'EUROROMA',prefix:'ER',cnpj:'07182774000120',montagem:'1IHgGRuZN3Q9afTybkw6Dd0MhtqpClVsGwtxxAVcdVGU',historico:'1NgD6YhE3F3IADNzN3Ruv5O9DPajw8CELMDsfFYbXFAY',ultima:310,pasta:'1M5y3UQKO8eGF9IfO-7qwrTzOsMch9Dr9'};
+const cir={name:'CIRCULO',prefix:'CI',cnpj:'84043009000170',montagem:'17ZNpWUT5izJCFNVZ04KXy64Rai59wnK6U5A2PKiZ-I0',historico:'1f1L_n5didFvVQNQV3XLTZan0gP8HE8blagIjl7JFi4w',ultima:2294,pasta:'1Ah36Uhgsxl4BK_hDLkSVEy4nIfrJ1qEz'};
 function fixture(f,cfgOver={},pedOver={}) {
  const rows=[
  ['CONFIGURAÇÕES', 'VALOR'],
  ['ID fornecedor',f.name],['Fornecedor',f.name],['CNPJ fornecedor',f.cnpj],['Prefixo pedido',f.prefix],
  ['ID planilha montagem',f.montagem],['ID histórico pedidos',f.historico],
  ['Primeira linha de itens',11],['Última linha de itens',f.ultima],['Coluna quantidade',9],
- ['Pasta PDF (ID)',''],['Publicação de saldos','DESATIVADA'],['ID Consolidadora V3',V3]
+ ['Pasta PDF (ID)',f.pasta],['Publicação de saldos','DESATIVADA'],['ID Consolidadora V3',V3]
  ];
  for(const [key,value] of Object.entries(cfgOver)){let target=rows.find(x=>x[0]===key);if(target)target[1]=value;else rows.push([key,value]);}
  const selected=f.name==='CIRCULO'
@@ -174,26 +174,63 @@ test('XLSX tem assinatura, recusa divergência e não altera a condição do his
  assert.match(source,/XLSX já existente diverge da montagem/);
  assert.match(source,/pedPDFConferido_\(pedPastaPDF_\(ss\),numero,prova\.hash\)/);
 });
-test('Menu condicional mostra exportações somente quando liberadas',()=>{
+test('Menu permite exportações PDF e XLSX de modo independente',()=>{
  const onOpenCode=fs.readFileSync(path.join(dir,'04_Menu_Diagnosticos.gs'),'utf8')
    .split('function diagnosticarPedidosUnificados')[0];
- for(const enabled of [false,true]){
+ for(const [pdf,xlsx,esperado] of [
+   [false,false,[]],
+   [true,false,['gerarPDF']],
+   [false,true,['gerarXLSX']],
+   [true,true,['gerarPDF','gerarXLSX','gerarPDFeXLSX']]
+ ]){
   const items=[];
   const menu={
    addItem(label,fn){items.push({label,fn});return this;},
    addSeparator(){items.push({separator:true});return this;},
    addToUi(){items.push({registered:true});return this;}
   };
-  vm.runInNewContext('const PED_EXPORTACAO_HABILITADA='+enabled+';\n'+onOpenCode+'\nonOpen();',{
+  vm.runInNewContext('const PED_EXPORTACAO_PDF_HABILITADA='+pdf+';const PED_EXPORTACAO_XLSX_HABILITADA='+xlsx+';\n'+onOpenCode+'\nonOpen();',{
    pedConfiguracao_:()=>({idFornecedor:'CIRCULO'}),
    SpreadsheetApp:{getUi:()=>({createMenu:title=>{
     assert.equal(title,'📦 Pedidos CIRCULO');return menu;
    }})}
   });
   assert.deepEqual(items.filter(x=>x.fn&&/^gerar/.test(x.fn)).map(x=>x.fn),
-    enabled?['gerarPDF','gerarXLSX','gerarPDFeXLSX']:[]);
+    esperado);
   assert.equal(items.filter(x=>x.registered).length,1);
   assert.equal(items.at(-2).fn,'salvarPedido');
  }
 });
+test('Perfil de produção exige IDs e pasta autorizados, sem cruzar fornecedores',()=>{
+ for(const f of [eur,cir]){
+   const {ctx}=fixture(f);
+   const cfg=vm.runInContext('pedConfiguracao_()',ctx);
+   assert.equal(cfg.idConsolidadoraV3,V3);
+   assert.equal(cfg.pastaPdf,f.pasta);
+   assert.equal(vm.runInContext('CONFIG.AMBIENTE',ctx),'PRODUCAO');
+   assert.equal(vm.runInContext('PED_EXPORTACAO_PDF_HABILITADA',ctx),true);
+   assert.equal(vm.runInContext('PED_EXPORTACAO_XLSX_HABILITADA',ctx),true);
+ }
+ assert.throws(()=>vm.runInContext('pedConfiguracao_()',fixture(cir,{'ID Consolidadora V3':'15E_t21P8x_EBHQD3Qjm7D0aQvElaowhszVTjoee13m0'}).ctx),/PRODUÇÃO ASSISTIDA/);
+ assert.throws(()=>vm.runInContext('pedConfiguracao_()',fixture(cir,{'ID histórico pedidos':eur.historico}).ctx),/pares autorizados/);
+ assert.throws(()=>vm.runInContext('pedConfiguracao_()',fixture(eur,{'Pasta PDF (ID)':''}).ctx),/Pasta PDF/);
+});
+
+test('Pedido real não chega ao histórico se o PDF assinado estiver ausente',()=>{
+ const fx=fixture(cir),{ctx,ss,pedido}=fx;
+ let historicoAberto=false,conferido=false;
+ ctx.LockService={getScriptLock:()=>({tryLock:()=>true,releaseLock:()=>{}})};
+ ctx.SpreadsheetApp.openById=()=>{historicoAberto=true;throw Error('Nao deveria abrir historico');};
+ ctx.pedPedido_=()=>({ss,pedido});
+ ctx.pedNumero_=()=> 'CI-20261116-001';
+ ctx.pedValidarReservaF13_4_=()=>{};
+ ctx.pedAba_=()=>({});
+ ctx.pedAssinaturaPedidoF13_4_=()=>({hash:'hash',itens:1});
+ ctx.pedPastaPDF_=()=>({});
+ ctx.pedPDFConferido_=()=>{conferido=true;throw Error('Gere o PDF primeiro');};
+ assert.throws(()=>ctx.salvarPedido(),/Gere o PDF primeiro/);
+ assert.equal(conferido,true);
+ assert.equal(historicoAberto,false);
+});
+
 console.log('\nTESTES UNIFICADOS: '+tests+' APROVADOS');
