@@ -20,7 +20,7 @@ O registro técnico FAT pode continuar existindo como parte do vínculo da NF; *
 - [ ] Inventariar, por conta proprietária, gatilhos, responsáveis, permissões e destinos de escrita; revisar ocorrência de falha `onOpen`.
 - [ ] Salvar cópias de todas as planilhas e históricos LAB e preservar a pasta original de XML para auditoria; não apagar os testes.
 - [x] G1 validado no LAB; G2 e G3 encerrados por aceite expresso do responsável em 19/11/2026, com riscos residuais documentados (sem ensaios práticos adicionais).
-- [ ] Concluir G4 da [auditoria](AUDITORIA_FINAL_V3_2026-11-18.md): ciclo de vida de XMLs, duplicatas, arquivamento e política de rastreabilidade; preservar o LAB.
+- [ ] Concluir G4: a movimentação controlada de cinco cópias duplicadas foi validada **diretamente no Drive** em 19/11/2026; faltam prévia do módulo atualizado no Apps Script e configuração mensal/retenção. [Evidência](G4_MOVIMENTACAO_DUPLICADOS_2026-11-19.md).
 
 ## Fase B — preparar objetos exclusivos de produção (sem ativação)
 
