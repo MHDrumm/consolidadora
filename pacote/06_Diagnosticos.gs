@@ -27,15 +27,21 @@ function diagnosticarConsolidadoraV3() {
   c.fila.lista.filter(f=>ceTxt_(f.id).startsWith('CEV3|')).forEach(f=>verificar('Financeiro '+f.numero,()=>{
     const e=ceFinanceiroElegivel_(c,f.chave);ceAssert_(e.elegivel,'Fila financeira sem elegibilidade atual.');
     const meta=JSON.parse(f.obs);ceAssert_(meta.hashXml===e.n.nf.hash&&meta.faturamento===e.n.reg.faturamento.hash,'Fila financeira com referência divergente.');
-    ceAssert_(f.destino==='NENHUM (TESTE)'&&f.status==='SIMULAÇÃO - NÃO ENVIAR · CEV3','Estado financeiro indevido.');
+    ceAssert_(f.destino===ceEtiqueta_('NENHUM (TESTE)','NENHUM (BLOQUEADO)')&&
+      f.status===ceEtiqueta_('SIMULAÇÃO - NÃO ENVIAR · CEV3','RETIDA - NÃO ENVIAR · CEV3'),'Estado financeiro indevido.');
     ceAssert_(f.total===e.n.nf.total&&f.produtos===e.n.nf.produtos&&f.parcelas===e.parcelas.length,'Valores da fila alterados.');
   }));
   const ts=ScriptApp.getProjectTriggers().map(t=>t.getHandlerFunction()),agendados=ts.filter(x=>x==='f135SincronizacaoAgendada').length;
-  const esperados=CE_CONFIG.PERFIL_INSTALACAO==='PRE_PRODUCAO'?0:1;
-  if(agendados!==esperados)
-    avisos.push('Perfil '+CE_CONFIG.PERFIL_INSTALACAO+
-      ': esperados '+esperados+' gatilhos f135; encontrados '+agendados+'.');
-  ts.filter(n=>n!=='f135SincronizacaoAgendada').forEach(n=>avisos.push('Gatilho fora do fluxo V3: '+n));
+
+  const esperados=CE_CONFIG.PERFIL_INSTALACAO==='LAB'?1:0,
+    instalacaoReal=CE_CONFIG.PERFIL_INSTALACAO==='PRODUCAO_ASSISTIDA';
+  if(agendados!==esperados) {
+    const aviso='Perfil '+CE_CONFIG.PERFIL_INSTALACAO+
+      ': esperados '+esperados+' gatilhos f135; encontrados '+agendados+'.';
+    (instalacaoReal?erros:avisos).push(aviso);
+  }
+  ts.filter(n=>n!=='f135SincronizacaoAgendada').forEach(n=>
+    (instalacaoReal?erros:avisos).push('Gatilho fora do fluxo V3: '+n));
   const r={versao:CE_CONFIG.VERSAO,ambiente:CE_CONFIG.AMBIENTE,perfilInstalacao:CE_CONFIG.PERFIL_INSTALACAO,gatilhosEsperados:esperados,status:erros.length?'INTEGRIDADE_COM_ERROS':incompletas.length?'RETOMADA_NECESSARIA':'INTEGRIDADE_OK',
     tabelas:Object.fromEntries(Object.keys(CE_TABELAS).map(k=>[k,c[k].lista.length])),totalErros:erros.length,erros:erros.slice(0,25),operacoesIncompletas:incompletas.slice(0,25),
     totalAvisos:avisos.length,avisos:avisos.slice(0,25),gatilhos:ts,publicacaoExterna:false,envioFinanceiroExterno:false,dadosAlterados:0};
@@ -79,7 +85,7 @@ function testarRegrasConsolidadoraV3() {
     'Fornecedor sem integração foi rejeitado.'));
   teste('Fonte incompleta bloqueada',()=>bloqueia(()=>ceFontesDoCadastro_({lista:[
     {id:'07182774000120',nome:'EuroRoma',idFonte:'EUROROMA',montagem:'MONTAGEM'}]})));
-  teste('Publicação externa bloqueada em teste',()=>ceAssert_(CE_CONFIG.AMBIENTE==='TESTE'&&!CE_CONFIG.PUBLICAR_SALDOS&&!CE_CONFIG.ENVIAR_FINANCEIRO,'Modo indevido'));
+  teste('Publicação e financeiro externos bloqueados no perfil atual',()=>ceAssert_(!CE_CONFIG.PUBLICAR_SALDOS&&!CE_CONFIG.ENVIAR_FINANCEIRO,'Modo indevido'));
   const simLab={
     destinos:[{fornecedor:'CIRCULO',cnpj:'84043009000170',montagem:'MONTAGEM_CI',
       historicoV3:'HIST_CI',historicoMontagem:'HIST_CI'}],
@@ -110,8 +116,10 @@ function testarRegrasConsolidadoraV3() {
     bloqueia(()=>ceSaldosLabValidarConfirmacao_({
       confirmado:true,token:ceSaldosLabToken_(bloqueado)},bloqueado));
   });
-  teste('Sincronização LAB aceita prévia intacta de fornecedor autorizado',()=>{
-    ceSaldosLabValidarConfirmacao_({confirmado:true,token:ceSaldosLabToken_(simLab)},simLab);
+  teste('Sincronizacao LAB exige o perfil LAB para aprovar previa',()=>{
+    const confirmar=()=>ceSaldosLabValidarConfirmacao_({
+      confirmado:true,token:ceSaldosLabToken_(simLab)},simLab);
+    if(CE_CONFIG.PERFIL_INSTALACAO==='LAB')confirmar();else bloqueia(confirmar);
   });
   teste('Sincronização LAB aceita EuroRoma e Círculo somente após prévia conjunta',()=>{
     const ambos=JSON.parse(JSON.stringify(simLab));
@@ -125,7 +133,9 @@ function testarRegrasConsolidadoraV3() {
         depois:[12,0],notasDepois:['CEV3|SALDOS_LAB|F','CEV3|SALDOS_LAB|G']}],
         semCobertura:0,pendentesConciliacao:0}});
     const token=ceSaldosLabToken_(ambos);
-    ceSaldosLabValidarConfirmacao_({confirmado:true,token},ambos);
+    if(CE_CONFIG.PERFIL_INSTALACAO==='LAB')
+      ceSaldosLabValidarConfirmacao_({confirmado:true,token},ambos);
+    else bloqueia(()=>ceSaldosLabValidarConfirmacao_({confirmado:true,token},ambos));
     const alterado=JSON.parse(JSON.stringify(ambos));
     alterado.aprovados[1].tarefas.alteracoes[0].depois[0]=11;
     bloqueia(()=>ceSaldosLabValidarConfirmacao_({confirmado:true,token},alterado));
@@ -142,7 +152,7 @@ function testarRegrasConsolidadoraV3() {
       bloqueia(()=>ceSaldosLabValidarAutomatico_(simLab));
       ceAssert_(CE_CONFIG.GRAVAR_SALDOS_LAB===false&&
         CE_CONFIG.SINCRONIZAR_SALDOS_LAB_AUTOMATICO===false,
-        'PRE_PRODUCAO permite gravacao de saldos.');
+        'Perfil sem automacao permite gravacao de saldos.');
     }
   });
   teste('Gatilho LAB automático bloqueia fornecedor divergente',()=>{
@@ -157,7 +167,7 @@ function testarRegrasConsolidadoraV3() {
 
   const nfXmlTeste={arquivo:'XML_LAB_ANTIGO.xml',
     importado:'2026-11-18T01:00:00.000Z',
-    status:ceComMeta_('',{versao:3,tipo:'NF',ambiente:'TESTE',
+    status:ceComMeta_('',{versao:3,tipo:'NF',ambiente:CE_CONFIG.AMBIENTE,
       xml:{hash:'HASH_TESTE',estado:'CONCLUIDO'},faturamento:null})};
   const arquivoXmlTeste=(nome,alterado)=>({
     getName:()=>nome,getLastUpdated:()=>new Date(alterado)
@@ -188,7 +198,7 @@ function testarRegrasConsolidadoraV3() {
   });
   teste('XML automático retoma registro que ficou PREPARADO',()=>{
     const preparacao=Object.assign({},nfXmlTeste,{status:ceComMeta_('',{
-      versao:3,tipo:'NF',ambiente:'TESTE',
+      versao:3,tipo:'NF',ambiente:CE_CONFIG.AMBIENTE,
       xml:{hash:'HASH_TESTE',estado:'PREPARADO'},faturamento:null})});
     const s=ceXmlAutoSelecionar_([
       arquivoXmlTeste('XML_LAB_ANTIGO.xml','2026-11-18T00:30:00Z')],[preparacao]);
@@ -201,7 +211,6 @@ function testarRegrasConsolidadoraV3() {
     ceAssert_(s.candidatos[0].getName()==='CI.xml','Ordem do lote XML incorreta.');
   });
   teste('XML automatico respeita perfil e bloqueia integracoes externas',()=>ceAssert_(
-    CE_CONFIG.AMBIENTE==='TESTE'&&
     CE_CONFIG.IMPORTAR_XMLS_AUTOMATICO===(CE_CONFIG.PERFIL_INSTALACAO==='LAB')&&
     CE_CONFIG.MAX_XMLS_AUTO_POR_EXECUCAO===20&&
     CE_CONFIG.PUBLICAR_SALDOS===false&&CE_CONFIG.ENVIAR_FINANCEIRO===false,
