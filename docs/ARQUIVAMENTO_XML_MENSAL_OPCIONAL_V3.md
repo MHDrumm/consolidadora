@@ -1,6 +1,6 @@
 # Módulo opcional 07 — Arquivamento mensal dos XMLs
 
-**Estado:** módulo 07 já foi copiado manualmente pelo usuário para prévias, mas as atualizações do GitHub **não são instaladas automaticamente**. Arquivamento permanece **DESATIVADO** (`HABILITADO: false`) e **SEM GATILHO MENSAL**.  
+**Estado:** módulo 07 está instalado manualmente em versão anterior para prévias, mas a versão nova no GitHub **não é sincronizada com o Apps Script**. Arquivamento mensal permanece **DESATIVADO** (`HABILITADO: false`) e **SEM GATILHO MENSAL**. Em 19/11/2026, cinco cópias idênticas foram **movidas diretamente pelo conector do Google Drive** para `Duplicados`, com IDs preservados, fora da execução do módulo. [Evidências](G4_MOVIMENTACAO_DUPLICADOS_2026-11-19.md).  
 **Arquivo:** `pacote/07_Arquivamento_XML_Mensal_OPCIONAL.gs`.  
 **Compatibilidade:** V3.0.5 de TESTE, junto com os módulos centrais da Consolidadora. Não faz parte dos seis módulos obrigatórios.
 
@@ -18,11 +18,11 @@
 2. Inspeciona **somente arquivos soltos diretamente em Entrada**. Não percorre pastas antigas e não altera a sincronização de 15 minutos.
 3. Analisa o XML pelo mesmo parser `ceLerXml_` da V3 e identifica competência pela **data de emissão da NF**, não por upload nem vencimento.
 4. Confere na tabela de NFs se **a mesma chave, arquivo, hash do documento e hash fiscal** já estão importados como `CONCLUIDO` em TESTE.
-5. Arquiva apenas **meses encerrados**. Quando existe arquivo **com mesmo nome** no destino, compara o **SHA-256 dos bytes originais** em todas as cópias: `DUPLICADO_IDENTICO` se todas forem iguais; `CONFLITO_CONTEUDO` se alguma divergir. **Ambos permanecem na Entrada, sem exclusão nem substituição automática.**
+5. Arquiva apenas **meses encerrados**. Compara os bytes SHA-256 e, em NF-e modelo 55, a **chave fiscal**, em todos os XMLs da pasta de mês histórico, independentemente do nome. Se encontrar cópia idêntica, classifica como `DUPLICADO_IDENTICO` e prevê mover **somente a cópia da Entrada** para `Duplicados/ANO/MM - Mês`. Se houver divergência no mesmo nome/chave, classifica `CONFLITO_CONTEUDO` e **não move**. Nunca exclui nem substitui o original.
 6. Cria pastas de ano e mês **somente na execução habilitada**; nunca durante prévia.
 7. Reconfere origem, data de modificação, hashes fiscais e **SHA-256 bruto**, além de comparar novamente o destino antes de `moveTo()`. Registra bloqueios individualmente e confere o novo pai.
-8. Limites iniciais: examina no máximo **120** arquivos por execução; move no máximo **30**. Excedentes são sinalizados; não há garantia de esvaziar Entrada em um único fechamento.
-9. Relatório de fechamento mensal `RELATORIO_ARQUIVAMENTO_XML_MENSAL_V3`: total inspecionado, movidos, duplicatas idênticas, conflitos reais de conteúdo, bloqueados, aguardando importação, mês aberto, pendentes na Entrada dentre os inspecionados, aptos restantes, indicação de mais arquivos e `arquivosExcluidos: 0`. Cada XML recebe uma linha com situação e destino.
+8. Limites iniciais: examina no máximo **120** arquivos da Entrada, move no máximo **30**, inspeciona no máximo **350 itens por pasta mensal histórica ou de duplicados**. Ao superar limite de destino, bloqueia aquele arquivo; não assume que a comparação foi completa. O relatório sinaliza excedentes.
+9. Relatório de fechamento mensal `RELATORIO_ARQUIVAMENTO_XML_MENSAL_V3`: total inspecionado, movidos para pastas canônicas, **duplicados movidos para Duplicados**, conflitos reais, bloqueados, aguardando importação, mês aberto, pendentes entre inspecionados, aptos restantes e `arquivosExcluidos: 0`. Cada XML recebe situação e destino. Reconfere original canônico antes de mover sua cópia.
 
 ## Atualização do relatório no Apps Script instalado manualmente
 
@@ -35,7 +35,7 @@ A constante `HABILITADO: false` bloqueia toda movimentação. O módulo tem fun�
 **Somente quando os ensaios restantes forem aprovados, em cópia do LAB e com autorização:**
 
 1. Confirmar a árvore `2026` única (a duplicidade foi resolvida pelo usuário) e conferir as pastas de mês, sem perder XMLs.
-2. **Atualizar o módulo 07 inteiro** no Apps Script quando for verificar a nova prévia SHA-256: as mudanças afetam funções auxiliares, análise, confirmação e execução, não apenas a função de prévia. Manter os seis módulos originais.
+2. **Atualizar o módulo 07 inteiro** no Apps Script quando for verificar a nova prévia com `Duplicados`: as mudanças afetam funções auxiliares, análise, confirmação e execução, não apenas a função de prévia. Manter os seis módulos originais e **`HABILITADO: false`**.
 3. Executar `previaArquivamentoXmlMensalV3()`; validar candidatos e bloqueios. Essa função não altera Drive nem dados.
 4. Testar em **cópia** usando `HABILITADO: true` e `confirmarArquivamentoXmlMensalV3({confirmado:true,token:...})`. O token deve ser obtido da prévia imediatamente anterior.
 5. Conferir a criação de pastas, arquivos movidos, política de nome duplicado, retomada e execução concorrente do importador antes de ativar a rotina mensal.
@@ -52,8 +52,9 @@ A constante `HABILITADO: false` bloqueia toda movimentação. O módulo tem fun�
 | Não consta como NF importada e concluída | `AGUARDANDO_IMPORTACAO`, não move |
 | NF do mês aberto | `MES_ABERTO`, não move |
 | Ano ou mês com pastas duplicadas | `BLOQUEADO`, não move |
-| Mesmo nome e SHA-256 idêntico no destino | `DUPLICADO_IDENTICO`, não move e não exclui |
-| Mesmo nome e conteúdo diferente em alguma cópia do destino | `CONFLITO_CONTEUDO`, não move e exige conferência manual |
+| Mesmo nome **ou bytes idênticos sob outro nome** no arquivo histórico | `DUPLICADO_IDENTICO`; cópia da Entrada é candidata a `Duplicados/ANO/MM - Mês` |
+| Mesmo nome ou chave NF-e com conteúdo diferente no destino | `CONFLITO_CONTEUDO`; não move e exige conferência manual |
+| Mesmo XML já registrado em `Duplicados` | `BLOQUEADO_DUPLICADOS`; não move nem sobrescreve |
 | XML divergente, inválido ou modificado | `BLOQUEADO`, não move |
 | Arquivamento desabilitado | Confirmação rejeitada, não move |
 | Arquivo apto, pasta única e mês encerrado | Move na execução habilitada, mantendo o ID do Drive |
@@ -79,8 +80,8 @@ Esses são documentos fiscais reais **usados apenas como entrada de teste na Con
 
 ## Validações de código
 
-O módulo atualizado passou em **13 testes de lógica com dublês**: prévia sem escrita, bloqueio desabilitado, ano duplicado, NF não importada, cópia idêntica, mês aberto, movimentação, logs, conflito de conteúdo, múltiplas cópias mistas, fechamento sem exclusão, relatório de movimentação e hash de bytes. **Não representam execução real de movimentação no Drive.**
+O módulo atualizado passou em **17 testes de lógica com dublês**, incluindo detecção de XML idêntico com nome diferente, conflito de chave com conteúdo divergente, criação de `Duplicados/ano/mês`, preservação de originais, relatório de movimentação, bloqueios e ausência de exclusões. **A execução do módulo novo dentro do Apps Script ainda não foi realizada.**
 
 ## Prévia registrada em 19/11/2026 (versão anterior)
 
-O usuário executou `previaArquivamentoXmlMensalV3()` e obteve **15 arquivos inspecionados**: 4 `DESTINO_JA_CONTEM_NOME`, 10 `MES_ABERTO`, 1 `APTO`, sem gravações ou movimentações. A versão aprimorada reclassificará as quatro colisões de nome pelo SHA-256; **o resultado ainda precisa ser verificado no Apps Script real**. A prévia continuará sem criar pastas, mover ou excluir.
+O usuário executou duas prévias: a primeira identificou **4 colisões de nome, 10 arquivos no mês aberto e 1 apto**. A segunda, após atualização do SHA-256, confirmou **4 `DUPLICADO_IDENTICO`, 10 `MES_ABERTO`, 1 `APTO` e 0 conflitos**. Uma inspeção posterior dos bytes no Drive identificou que o arquivo `APTO` da Ecofibras já tinha original idêntico **com outro nome**. Assim, as **cinco cópias** foram verificadas e movidas manualmente pelo conector Drive para a árvore Duplicados em 19/11/2026. A nova versão do módulo prevê identificar esse caso automaticamente e exige nova prévia para observar os 10 XMLs de novembro remanescentes. [Relatório](G4_MOVIMENTACAO_DUPLICADOS_2026-11-19.md).
