@@ -218,7 +218,8 @@ function f135SincronizacaoAgendada() {
  * e mediante comando manual confirmado no painel. Nao importa XML,
  * nao escreve F/G nas montagens e nao cria novo gatilho.
  */
-function ceSincronizarHistoricosManualV3() {
+function ceSincronizarHistoricosManualV3(confirmado) {
+  ceAssert_(confirmado===true,'Confirme a sincronizacao manual da PRE_PRODUCAO.');
   return ceLock_(()=>{
     ceAssert_(CE_CONFIG.PERFIL_INSTALACAO==='PRE_PRODUCAO',
       'Esta manutencao manual e exclusiva da PRE_PRODUCAO.');
