@@ -1,0 +1,55 @@
+# Fase 14.1 — Inventário, cópias LAB e pré-produção bloqueada
+
+**Execução:** 19/11/2026. **Status:** cópias de segurança e Consolidadora estrutural concluídas; **migração dos quatro arquivos atuais ainda bloqueada pela verificação dos gatilhos instalados**. Produção **NÃO** liberada.
+
+## Decisão do responsável
+
+Reaproveitar **os IDs e a estrutura** dos dois arquivos de pedidos e seus históricos. Não reconstruir as quatro planilhas. Arquivar cópias completas do laboratório, separar os registros fictícios e preparar uma Consolidadora V3 nova e limpa. **Nenhum registro de teste deve migrar como dado real.**
+
+## Cópias completas de laboratório verificadas no Google Drive
+
+Pasta criada `LAB V3 — Congelamento 2026-11-19`:
+`1-732Gn_bGcm13eQBc3kivDHqQuZggvP3`, dentro da pasta cedida pelo usuário `HistoricoDesenvolvimentoConsolidadora` (`1Hzlt5S4UjmkLg9KBP_9A8qUxfrfCUEJs`).
+
+| Arquivo de origem | ID origem | ID cópia preservada |
+| --- | --- | --- |
+| Consolidadora V3 LAB | `15E_t21P8x_EBHQD3Qjm7D0aQvElaowhszVTjoee13m0` | `1jV2EVTdKaclod2dm_MeQOoPzyL_q-JVL4Wa-4omkDh8` |
+| Pedido EuroRoma | `1IHgGRuZN3Q9afTybkw6Dd0MhtqpClVsGwtxxAVcdVGU` | `1H0mUi1rIqS6LjSLyHMQAljX52EbvkcbJKlnCU4y9RNM` |
+| Pedido Círculo | `17ZNpWUT5izJCFNVZ04KXy64Rai59wnK6U5A2PKiZ-I0` | `1I0g_yYuxnJ7eRMqwOGnfWC43YLge_EGCaNMnztNR394` |
+| Histórico EuroRoma | `1NgD6YhE3F3IADNzN3Ruv5O9DPajw8CELMDsfFYbXFAY` | `1BGC1ym0B3NaloeNiZJ-KvdACRw785J57Ya6mLVnWbxk` |
+| Histórico Círculo | `1f1L_n5didFvVQNQV3XLTZan0gP8HE8blagIjl7JFi4w` | `1IhhxBndNEyc9ZZfHoELfv8MEbXg8m82F5LdLthOTias` |
+| Histórico EuroRoma alternativo da V3 F14, legado | `1XaoaRV8_UvGi9lG20onLyF5i1yxu_DNie0vSR54A35o` | `17ShktmbstRvUWL7L9Evi7FGoP3RMNmwgQ9dlnIVYUGY` |
+
+O Drive confirmou as **seis cópias nativas** dentro da pasta. Os originais permaneceram com os mesmos IDs e nos diretórios anteriores. As cópias representam um **snapshot de conteúdo das planilhas**; scripts vinculados, versões efetivamente instaladas, acionadores e permissões operacionais ainda exigem inventário separado, pois a cópia do Drive não prova que esses objetos tenham sido capturados ou desativados.
+
+## Consolidadora de pré-produção — estrutura limpa e sem conexões
+
+Pasta criada: `PRE-PRODUÇÃO V3 — NÃO ATIVAR`, ID `1qiAIJdZmX6Eaa8kB7cTT9doO0NXAUraB`.
+
+Arquivo copiado do LAB, **não o mesmo arquivo**, ID `1igcHzQU4DYGAerIFFSBfGwk-BJffP5scvLpuO2DFxRA`, título `Consolidadora V3 — PRÉ-PRODUÇÃO ESTRUTURAL — BLOQUEADA`.
+
+Foram preservadas as **15 abas** e suas linhas de cabeçalho, configurações visuais e validações da cópia. Foram apagados **somente na cópia de pré-produção** os conteúdos abaixo da primeira linha das 14 abas operacionais: `Conferência`, `Movimentações`, `Pedidos`, `Itens NF`, `Saldo Fábrica`, `Pedidos Fonte - Lotes`, `Pedidos Fonte - Itens`, `Recebimentos NF - Lotes`, `Financeiro - Fila`, `NF - Financeiro XML`, `NF - Parcelas XML`, `Homologação - Pedidos`, `NF - Em Trânsito`, `Destinos - Saldos LAB`. Verificação por leitura das linhas 1 a 3 confirmou cabeçalhos intactos e ausência de registros nessas 14 abas.
+
+Na aba `Fornecedores`, permanecem as duas fichas básicas de Círculo e EuroRoma (nomes, CNPJ, identificadores e prefixos), mas ambas foram **desativadas**: `Ativo=Não`, `Fonte Pedidos Ativa=NÃO`; IDs de montagem e histórico (F/G) zerados; observação `PRÉ-PRODUÇÃO BLOQUEADA`. Não há destinos LAB autorizados na nova cópia.
+
+**O arquivo NÃO pode ser executado como aplicativo**: a V3.0.5 no GitHub contém `CE_CONFIG.PLANILHA_ID` fixo no LAB, configurações e guardas `AMBIENTE='TESTE'` e referências de XMLs. É necessário criar uma instalação segregada de scripts e configurar os IDs de produção, sem ativar integrações externas. A presença e os gatilhos de um eventual script vinculado à cópia **não foram verificados**, portanto não abrir menus de operação nem executar funções nesse arquivo antes da revisão técnica.
+
+## Arquivos de pedidos/históricos originais — preservados, NÃO limpos ainda
+
+A inspeção do conteúdo e das configurações confirmou:
+
+- Montagem **EuroRoma**: `Configurações!B17` ainda aponta ao ID da V3 LAB; `B21` indica `AUTORIZADA TESTE`, `B22` guarda referência ao histórico alternativo da V3; a montagem tem catálogo e fórmulas de contagem/saldo/pedido que não devem ser eliminados.
+- Montagem **Círculo**: `Configurações!B17` ainda aponta à V3 LAB; `B21` indica `AUTORIZADA TESTE`; catálogo grande e abas auxiliares, inclusive algumas ocultas, precisam ser preservadas.
+- Histórico **EuroRoma**: `Índice` com 3 registros fictícios, 3 abas `Pedido_...`, além de `Controle - Numeração` com reservas de teste.
+- Histórico **Círculo**: `Índice` com 6 registros fictícios, 6 abas `Pedido_...`, além de `Controle - Numeração` com reservas de teste.
+- O LAB principal permanece com registros reais usados como **fixtures** e simulados, e há evidência anterior de um gatilho `f135SincronizacaoAgendada` de 15 minutos. Não é possível confirmar ou desligar os gatilhos instalados diretamente com as ferramentas aqui conectadas. **Não apagar o histórico original enquanto houver uma integração que possa repovoá-lo ou tentar reimportá-lo.**
+
+## Próximas ações obrigatórias antes de limpar as quatro planilhas de ID fixo
+
+1. **Inventariar e desativar os acionadores** no projeto Apps Script original da Consolidadora (`f135SincronizacaoAgendada`) e nas montagens (inclusive `onEdit` instalável e eventuais gatilhos auxiliares), conferindo por conta proprietária. O menu simples `onOpen` e os demais acionadores também exigem inspeção. Nenhum gatilho foi alterado nesta fase.
+2. Exportar o código **efetivamente instalado** e o manifesto de cada projeto, comparar com o GitHub e guardar o snapshot; copiar uma planilha não comprova o backup da instalação Apps Script.
+3. Revalidar os seis backups; então limpar os pedidos fictícios dos dois índices, excluir **somente as abas `Pedido_...` de testes**, limpar as reservas em `Controle - Numeração`, preservando cabeçalhos, formatações, validações, fórmulas e cadastros. Revisar a numeração para que não reutilize inadvertidamente números oficiais.
+4. Limpar nas duas montagens apenas contagens, quantidades de pedidos, referências/saldos TESTE e campos operacionais, mantendo a íntegra do cadastro, fórmulas, `Resumo`, `Pedido PDF`, famílias e `Configurações`. Reconfigurar `B17`, `B21`, históricos e demais destinos somente após decidir a instalação definitiva.
+5. Estabelecer cadastros, pedidos abertos, NFs em trânsito e estoques físicos **reais** mediante conciliação. Executar a versão de pré-produção em isolamento antes da autorização formal para produção.
+
+**Estado:** cópias do LAB verificadas, estrutura da nova Consolidadora limpa, quatro arquivos originais preservados. Scripts, gatilhos, limpeza dos quatro IDs fixos e operação PROD ainda **PENDENTES**. Nenhuma integração externa foi ativada.
