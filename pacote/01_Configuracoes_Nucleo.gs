@@ -1,11 +1,11 @@
 /** Controle de estoques e recebimentos — V3.0.5 — 18/11/2026.
- * Seis módulos, uma única interface. O ambiente TESTE não publica externamente.
+ * Seis módulos, uma interface. Produção assistida usa operações manuais, sem integrações externas.
  * Não há efeitos colaterais ao carregar o código. Os dados antigos são preservados.
  */
 const CE_CONFIG = Object.freeze({
   VERSAO: '3.1.0', AMBIENTE: 'PRODUCAO',
-  // Perfil da INSTALACAO, independente do ambiente fiscal/operacional TESTE.
-  // Nao trocar somente PLANILHA_ID: a validacao abaixo exige segregacao completa.
+  // Perfil da instalacao controla IDs, perfil de dados e operacoes permitidas.
+  // Nao copiar este arquivo para LAB nem mudar IDs sem validar perfil e pasta XML.
   PERFIL_INSTALACAO: 'PRODUCAO_ASSISTIDA',
   AUTORIZAR_GATILHO: false, // Permissao para INSTALAR, nao cria gatilho ao carregar.
   PLANILHA_ID: '1igcHzQU4DYGAerIFFSBfGwk-BJffP5scvLpuO2DFxRA',
@@ -27,7 +27,7 @@ const CE_CONFIG = Object.freeze({
 });
 
 /**
- * Referencias usadas exclusivamente para BLOQUEAR misturas de instalacoes.
+ * Referencias fixas para BLOQUEAR mistura de fornecedores, arquivos e ambientes.
  * Os quatro arquivos originais de pedidos/historicos devem ser reaproveitados
  * na implantacao futura, mas NUNCA como fontes de ensaio da PRE_PRODUCAO.
  * Este arquivo continua configurado para o LAB; a PRE_PRODUCAO requer
@@ -639,9 +639,9 @@ function ceValidarInstalacao_(cfg,planilhaVinculada) {
   }
   return {perfil,planilha,pastaXml:xml,gatilhoAutorizado:c.AUTORIZAR_GATILHO===true};
 }
-function ceFontePreProducaoSegura_(cfg,montagem,historico) {
+function ceFontePreProducaoSegura_(cfg,montagem,historico,idFonte) {
   if(cfg.PERFIL_INSTALACAO==='PRODUCAO_ASSISTIDA'){
-    const esperado=CE_ISOLAMENTO.FONTES_PRODUCAO[ceNorm_(arguments[3])],
+    const esperado=CE_ISOLAMENTO.FONTES_PRODUCAO[ceNorm_(idFonte)],
       m=ceId_(montagem),h=ceId_(historico);
     ceAssert_(esperado&&m===esperado.montagem&&h===esperado.historico,
       'PRODUCAO_ASSISTIDA: fonte precisa corresponder ao par montagem/historico autorizado.');
