@@ -39,6 +39,11 @@ function ceSincronizar_(c,gravar) {
       const nome=sh.getName(),match=nome.match(regex);ceAssert_(match,'Nome de histórico incompatível: '+nome);ceData_(match[1]);
       const estado=sh.getRange('U1').getDisplayValue();
       if(estado==='CEV3|HISTORICO|PREPARADO'){historicosEmPreparacao++;continue;}
+      // Contrato com salvarPedido(): apenas a aba CONCLUIDA e indexada
+      // pode entrar no livro de pedidos da producao assistida.
+      if(CE_CONFIG.PERFIL_INSTALACAO==='PRODUCAO_ASSISTIDA')
+        ceAssert_(estado==='CEV3|HISTORICO|CONCLUIDO',
+          'Historico nao foi concluido pelo script de montagem: '+nome+'. Nao importar.');
       ceAssert_(sh.getLastRow()<=CE_CONFIG.MAX_LINHAS,'Histórico excede limite.');if(sh.getLastRow()<2)continue;
       const raw=sh.getRange(1,1,sh.getLastRow(),10).getValues(),display=sh.getRange(1,1,sh.getLastRow(),10).getDisplayValues();
       ceAssert_(esperado.every((h,i)=>ceNorm_(display[0][i])===h),'Layout do histórico incompatível em '+nome);
