@@ -9,7 +9,7 @@ const CE_CONFIG = Object.freeze({
   PERFIL_INSTALACAO: 'PRODUCAO_ASSISTIDA',
   AUTORIZAR_GATILHO: false, // Permissao para INSTALAR, nao cria gatilho ao carregar.
   PLANILHA_ID: '1igcHzQU4DYGAerIFFSBfGwk-BJffP5scvLpuO2DFxRA',
-  PASTA_XML_ID: '1ytOZyuA2pvT70YbL0RThT1CE3sthU9XK',
+  PASTA_XML_ID: '1EC43U2jyUUBV9aM2a-TzuV5exoqsNKIF',
   INTERVALO_MINUTOS: 15, MAX_LINHAS: 10000, MAX_ITENS_OPERACAO: 300,
   MAX_XMLS: 200, MAX_XMLS_AUTO_POR_EXECUCAO: 20, MAX_CELULA_JSON: 45000, QTD_ATIPICA: 1000,
   UNIDADES: ['UN','NV','CN','PT','CX','PC','KG','MT','RL'],
@@ -39,7 +39,8 @@ const CE_ISOLAMENTO = Object.freeze({
   LAB_XML_RAIZ: '19bTKlyYiWpedZvyq4ufA4Ou1-BZpNPck',
   PRE_PRODUCAO_PLANILHA: '1igcHzQU4DYGAerIFFSBfGwk-BJffP5scvLpuO2DFxRA',
   PRODUCAO_ASSISTIDA_PLANILHA: '1igcHzQU4DYGAerIFFSBfGwk-BJffP5scvLpuO2DFxRA',
-  PRODUCAO_ASSISTIDA_XML: '1ytOZyuA2pvT70YbL0RThT1CE3sthU9XK',
+  // Entrada historica da pasta XML Recebidos, compartilhada com LAB; manter sem XMLs ficticios na raiz de leitura.
+  PRODUCAO_ASSISTIDA_XML: '1EC43U2jyUUBV9aM2a-TzuV5exoqsNKIF',
   FONTES_PRODUCAO: Object.freeze({
     EUROROMA: Object.freeze({montagem:'1IHgGRuZN3Q9afTybkw6Dd0MhtqpClVsGwtxxAVcdVGU',
       historico:'1NgD6YhE3F3IADNzN3Ruv5O9DPajw8CELMDsfFYbXFAY'}),
