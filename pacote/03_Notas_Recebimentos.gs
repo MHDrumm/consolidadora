@@ -70,7 +70,7 @@ function ceLerXml_(texto,arquivo) {
     ceAssert_(codigo&&unidade,'Código/unidade ausente no XML.');
     return {id:chave+'|'+n,chave,nItem:n,numero,data,cnpj,codigo,produto:ceXmlTexto_(p,'xProd'),
       qtd:ceNumeroXml_(ceXmlTexto_(p,'qCom')),unidade,preco:cePrecoXml_(ceXmlTexto_(p,'vUnCom')),valor:ceCentavosXml_(ceXmlTexto_(p,'vProd'))/100,arquivo,
-      status:simulado?'SIMULAÇÃO INTERNA · SEM VALIDADE FISCAL · CEV3':'IMPORTADO TESTE · CEV3'};
+      status:simulado?'SIMULAÇÃO INTERNA · SEM VALIDADE FISCAL · CEV3':ceEtiqueta_('IMPORTADO TESTE · CEV3','IMPORTADO · CEV3')};
   }).sort((a,b)=>a.nItem-b.nItem);
   ceAssert_(itens.length>0&&itens.length<=CE_CONFIG.MAX_ITENS_OPERACAO,'Quantidade de itens XML fora do limite.');
   ceAssert_(itens.reduce((s,i)=>s+Math.round(i.valor*100),0)===produtos,'Soma dos produtos difere do total vProd.');
@@ -83,7 +83,7 @@ function ceLerXml_(texto,arquivo) {
   const nf={chave,numero,cnpj,razao:ceXmlTexto_(emit,'xNome'),data,total:valor/100,produtos:produtos/100,
     liquido:liq===null?'':liq/100,totalDuplicatas:soma/100,numeroParcelas:parcelas.length,cobranca,arquivo,
     protocolo:simulado?'SEM AUTORIZACAO SEFAZ - SIMULACAO':ceXmlTexto_(prot,'nProt'),
-    tipo:simulado?'SIMULACAO INTERNA · NAO E NOTA FISCAL':'XML AUTORIZADO · USO DE TESTE CEV3',resumo:parcelas.map(p=>p.id+' '+p.data+' R$ '+(p.centavos/100).toFixed(2)).join(' | '),hash};
+    tipo:simulado?'SIMULACAO INTERNA · NAO E NOTA FISCAL':ceEtiqueta_('XML AUTORIZADO · USO DE TESTE CEV3','XML AUTORIZADO · CEV3'),resumo:parcelas.map(p=>p.id+' '+p.data+' R$ '+(p.centavos/100).toFixed(2)).join(' | '),hash};
   return {nf,itens,parcelas,docHash:ceHash_([hash,itens.map(ceFiscalItem_)]),simulado};
 }
 function ceFiscalItem_(i) {return ['id','chave','nItem','numero','data','cnpj','codigo','produto','qtd','unidade','preco','valor'].map(k=>i[k]);}
@@ -145,7 +145,7 @@ function ceImportarXmlsSelecionados_(c,gravar,arquivos,atualizarTransito) {
     if(!row)row=cePut_(c.nfs,Object.assign({},d.nf,{importado:now,status:ceComMeta_('',meta)}));
     else if(meta.xml.estado!=='CONCLUIDO')ceCell_(c.nfs,row,'status',ceComMeta_(row.status,meta));
     d.itens.forEach(i=>cePut_(c.nfItens,i,['status','arquivo']));
-    d.parcelas.forEach(p=>cePut_(c.parcelas,{id:d.nf.chave+'|'+p.id,chave:d.nf.chave,numero:d.nf.numero,cnpj:d.nf.cnpj,parcela:p.id,vencimento:p.data,valor:p.centavos/100,arquivo:d.nf.arquivo,status:d.simulado?'SIMULAÇÃO INTERNA · NÃO É COBRANÇA':'PREPARAÇÃO TESTE · CEV3',
+    d.parcelas.forEach(p=>cePut_(c.parcelas,{id:d.nf.chave+'|'+p.id,chave:d.nf.chave,numero:d.nf.numero,cnpj:d.nf.cnpj,parcela:p.id,vencimento:p.data,valor:p.centavos/100,arquivo:d.nf.arquivo,status:d.simulado?'SIMULAÇÃO INTERNA · NÃO É COBRANÇA':ceEtiqueta_('PREPARAÇÃO TESTE · CEV3','PREPARAÇÃO · CEV3'),
       hash:d.nf.hash,importado:now},['status','arquivo','hash','importado']));
     if(meta.xml.estado!=='CONCLUIDO'){
       meta.xml.estado='CONCLUIDO';
@@ -183,7 +183,7 @@ function ceXmlAutoSelecionar_(arquivos,nfs) {
         const meta=ceMeta_(old[0].status).registro;
         const importado=Date.parse(ceTxt_(old[0].importado));
         const alterado=f.getLastUpdated().getTime();
-        concluido=!!(meta&&meta.tipo==='NF'&&meta.ambiente==='TESTE'&&
+        concluido=!!(meta&&meta.tipo==='NF'&&meta.ambiente===CE_CONFIG.AMBIENTE&&
           meta.xml&&meta.xml.estado==='CONCLUIDO'&&
           Number.isFinite(importado)&&Number.isFinite(alterado)&&alterado<=importado);
       } catch(e) {concluido=false;}
@@ -293,7 +293,7 @@ function ceMovimentosPedido_(c,id) {
 }
 function ceMovimento_(c,tipo,op,l,data) {
   const p=cePedidoGerenciado_(c,l.pedido).pedido;
-  return {id:ceMovId_(tipo,op,l.item,l.pedido),data,fornecedor:p.fornecedor,pedido:l.pedido,item:l.item,tipo,qtd:l.qtd,origem:'TESTE · CEV3',obs:JSON.stringify({versao:3,operacao:op})};
+  return {id:ceMovId_(tipo,op,l.item,l.pedido),data,fornecedor:p.fornecedor,pedido:l.pedido,item:l.item,tipo,qtd:l.qtd,origem:ceEtiqueta_('TESTE · CEV3','PRODUÇÃO · CEV3'),obs:JSON.stringify({versao:3,operacao:op})};
 }
 function cePlanejarFaturamento_(c,dados) {
   const chave=ceChaveNf_(dados.chave),n=ceRegistroNf_(c,chave,false),op=ceOperador_(dados);
@@ -311,14 +311,14 @@ function ceAplicarFaturamento_(c,p,registro) {
   // Valida conflitos em todas as linhas antes de escrever qualquer FAT.
   const movimentos=p.linhas.map(l=>ceMovimento_(c,'FAT',op,l,fat.data));
   movimentos.forEach(m=>{const old=c.movimentos.idx.get(m.id);if(old)ceMesmos_(CE_TABELAS.movimentos.keys.map(k=>old[k]),CE_TABELAS.movimentos.keys.map(k=>m[k]),'Movimento FAT alterado.');});
-  const conferencias=p.linhas.map(l=>({item:l.item,pedido:l.pedido,qtdNF:c.nfItens.idx.get(l.item).qtd,qtdVinculada:l.qtd,diferenca:0,status:'CONFERIDO TESTE · CEV3',decisao:'VÍNCULO EXPLÍCITO',data:fat.data,obs:p.responsavel+' | '+p.documento}));
+  const conferencias=p.linhas.map(l=>({item:l.item,pedido:l.pedido,qtdNF:c.nfItens.idx.get(l.item).qtd,qtdVinculada:l.qtd,diferenca:0,status:ceEtiqueta_('CONFERIDO TESTE · CEV3','CONFERIDO · CEV3'),decisao:'VÍNCULO EXPLÍCITO',data:fat.data,obs:p.responsavel+' | '+p.documento}));
   const relevantes=c.conferencia.lista.filter(r=>n.itens.some(i=>i.id===r.item));
   ceAssert_(relevantes.every(r=>conferencias.some(e=>e.item===r.item&&e.pedido===r.pedido)),'Conferência anterior contém vínculos fora da proposta.');
   conferencias.forEach(row=>{const old=c.conferencia.idx.get(row.item+'|'+row.pedido);if(old)ceMesmos_(CE_TABELAS.conferencia.keys.map(k=>old[k]),CE_TABELAS.conferencia.keys.map(k=>row[k]),'Conferência anterior incompatível.');});
   n.reg.faturamento=fat;ceCell_(c.nfs,n.nf,'status',ceComMeta_(n.nf.status,n.reg));
   conferencias.forEach(row=>cePut_(c.conferencia,row));movimentos.forEach(m=>cePut_(c.movimentos,m));
   fat.estado='CONCLUIDO';ceCell_(c.nfs,n.nf,'status',ceComMeta_(n.nf.status,n.reg));
-  ceAtualizarSaldos_(c);ceAtualizarTransitoNf_(c);return {status:'NF_FATURADA_EM_TESTE',chave:p.chave,vinculos:p.linhas.length,protocolo:fat.hash};
+  ceAtualizarSaldos_(c);ceAtualizarTransitoNf_(c);return {status:ceEtiqueta_('NF_FATURADA_EM_TESTE','NF_FATURADA'),chave:p.chave,vinculos:p.linhas.length,protocolo:fat.hash};
 }
 function ceRecRegistro_(r) {
   let reg;try{reg=ceUnpack_(r.detalhes);}catch(e){throw new Error('Recebimento CEV3 com JSON inválido.');}
@@ -352,12 +352,12 @@ function ceAplicarRecebimento_(c,p,registro) {
   cePlanejarRecebimento_(c,{chave:p.chave,referencia:p.referencia,linhas:p.linhas,responsavel:p.responsavel,documento:p.documento});
   const movs=p.linhas.map(l=>ceMovimento_(c,'REC',p.id,l,reg.data));
   movs.forEach(m=>{const prev=c.movimentos.idx.get(m.id);if(prev)ceMesmos_(CE_TABELAS.movimentos.keys.map(k=>prev[k]),CE_TABELAS.movimentos.keys.map(k=>m[k]),'Movimento REC alterado.');});
-  let row=old;if(!row)row=cePut_(c.recebimentos,{id:p.id,chave:p.chave,numero:n.nf.numero,cnpj:n.nf.cnpj,referencia:p.referencia,data:reg.data,responsavel:p.responsavel,itens:p.linhas.length,qtd:ceSomar_(p.linhas,l=>l.qtd),detalhes:ceJson_(reg),status:'PREPARADO · CEV3',completo:'NÃO',fila:'BLOQUEADO',origem:'TESTE · CEV3',obs:p.documento,atualizado:reg.data});
+  let row=old;if(!row)row=cePut_(c.recebimentos,{id:p.id,chave:p.chave,numero:n.nf.numero,cnpj:n.nf.cnpj,referencia:p.referencia,data:reg.data,responsavel:p.responsavel,itens:p.linhas.length,qtd:ceSomar_(p.linhas,l=>l.qtd),detalhes:ceJson_(reg),status:'PREPARADO · CEV3',completo:'NÃO',fila:'BLOQUEADO',origem:ceEtiqueta_('TESTE · CEV3','PRODUÇÃO · CEV3'),obs:p.documento,atualizado:reg.data});
   movs.forEach(m=>cePut_(c.movimentos,m));
   reg.estado='CONCLUIDO';ceCell_(c.recebimentos,row,'detalhes',ceJson_(reg));ceCell_(c.recebimentos,row,'status','CONCLUÍDO · CEV3');
   const completo=ceNotaCompleta_(c,p.chave);ceCell_(c.recebimentos,row,'completo',completo?'SIM':'NÃO');ceCell_(c.recebimentos,row,'atualizado',ceAgora_());
   ceAtualizarSaldos_(c);ceAtualizarTransitoNf_(c);const financeiro=ceConciliarFinanceiro_(c,p.chave);
-  return {status:completo?'RECEBIMENTO_INTEGRAL_TESTE':'RECEBIMENTO_PARCIAL_TESTE',id:p.id,financeiro};
+  return {status:completo?ceEtiqueta_('RECEBIMENTO_INTEGRAL_TESTE','RECEBIMENTO_INTEGRAL'):ceEtiqueta_('RECEBIMENTO_PARCIAL_TESTE','RECEBIMENTO_PARCIAL'),id:p.id,financeiro};
 }
 function ceNotaCompleta_(c,chave) {
   const n=ceRegistroNf_(c,chave,true);
@@ -476,10 +476,10 @@ function ceAplicarFluxoNf_(c,p) {
     }
   }
   const faturamento=ceAplicarFaturamento_(c,p.faturamento);
-  if(!receber)return {status:'NF_EM_TRANSITO_TESTE',faturamento};
+  if(!receber)return {status:ceEtiqueta_('NF_EM_TRANSITO_TESTE','NF_EM_TRANSITO'),faturamento};
   const rec=cePlanejarRecebimento_(c,p.recebimento);
   const recebimento=ceAplicarRecebimento_(c,rec);
-  const status=recebimento.status==='RECEBIMENTO_INTEGRAL_TESTE'?
-    'NF_FATURADA_E_RECEBIDA_TESTE':'NF_FATURADA_COM_RECEBIMENTO_PARCIAL_TESTE';
+  const status=recebimento.status===ceEtiqueta_('RECEBIMENTO_INTEGRAL_TESTE','RECEBIMENTO_INTEGRAL')?
+    ceEtiqueta_('NF_FATURADA_E_RECEBIDA_TESTE','NF_FATURADA_E_RECEBIDA'):ceEtiqueta_('NF_FATURADA_COM_RECEBIMENTO_PARCIAL_TESTE','NF_FATURADA_COM_RECEBIMENTO_PARCIAL');
   return {status,faturamento,recebimento};
 }
