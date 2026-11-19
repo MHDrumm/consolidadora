@@ -113,7 +113,33 @@ function ceArqXmlPlano_(c, agora) {
 }
 
 function previaArquivamentoXmlMensalV3() {
-  return ceLock_(()=>ceArqXmlPlano_(ceContexto_(), new Date()));
+  return ceLock_(()=>{
+    const plano=ceArqXmlPlano_(ceContexto_(),new Date());
+    const porSituacao={};
+    plano.analises.forEach(a=>{
+      porSituacao[a.situacao]=(porSituacao[a.situacao]||0)+1;
+    });
+    // O Apps Script nao exibe automaticamente o retorno da funcao no
+    // registro de execucao. Publicamos um resumo e o detalhe por arquivo.
+    // Apenas leitura: nenhuma pasta e criada e nenhum XML e movido.
+    Logger.log(JSON.stringify({
+      etapa:'PREVIA_ARQUIVAMENTO_XML_MENSAL_V3',
+      ambiente:plano.ambiente,modo:plano.modo,
+      competenciaAtual:plano.competenciaAtual,
+      raiz:plano.raiz,entrada:plano.origem,
+      inspecionados:plano.inspecionados,
+      porSituacao,aptos:plano.aptos,planejados:plano.planejados,
+      restantes:plano.restantes,maisArquivos:plano.maisArquivos,
+      habilitado:plano.habilitado,
+      token:plano.token,
+      pastasCriadas:0,arquivosMovidos:0,dadosAlterados:0
+    },null,2));
+    plano.analises.forEach(a=>Logger.log(JSON.stringify({
+      arquivo:a.nome,situacao:a.situacao,
+      destino:a.destino||'',motivo:a.motivo||''
+    })));
+    return plano;
+  });
 }
 
 /** Segunda conferência antes de mover; jamais toma o lugar do importador. */
