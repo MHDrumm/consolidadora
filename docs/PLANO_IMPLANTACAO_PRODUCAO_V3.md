@@ -20,7 +20,7 @@ O registro técnico FAT pode continuar existindo como parte do vínculo da NF; *
 - [ ] Inventariar, por conta proprietária, gatilhos, responsáveis, permissões e destinos de escrita; revisar ocorrência de falha `onOpen`.
 - [ ] Salvar cópias de todas as planilhas e históricos LAB e preservar a pasta original de XML para auditoria; não apagar os testes.
 - [x] G1 validado no LAB; G2 e G3 encerrados por aceite expresso do responsável em 19/11/2026, com riscos residuais documentados (sem ensaios práticos adicionais).
-- [ ] Concluir G4: a movimentação controlada de cinco cópias duplicadas foi validada **diretamente no Drive** em 19/11/2026; faltam prévia do módulo atualizado no Apps Script e configuração mensal/retenção. [Evidência](G4_MOVIMENTACAO_DUPLICADOS_2026-11-19.md).
+- [x] **G4 encerrado na homologação funcional por aceite do responsável em 19/11/2026:** 17 testes simulados, cinco cópias movidas diretamente no Drive, e prévia atualizada do Apps Script às 11h03 com 10 XMLs classificados `MES_ABERTO`, 0 movimentações ou alterações. **Não é validação da execução do gatilho mensal**, que permanece para a implantação. [Evidência](G4_MOVIMENTACAO_DUPLICADOS_2026-11-19.md).
 
 ## Fase B — preparar objetos exclusivos de produção (sem ativação)
 
@@ -43,6 +43,7 @@ Os IDs **ainda não foram definidos**. Os campos abaixo são placeholders; não 
 - [ ] Estabelecer posição inicial: pedidos reais ainda abertos na fábrica, NFs reais em trânsito, mercadorias já recebidas e saldos físicos. Uma V3 nova **não deve assumir zero** sem reconciliação e assinatura do responsável.
 - [ ] Definir a numeração e a forma de separar pedido de TESTE e pedido REAL no histórico e na impressão PDF/XLSX.
 - [ ] Definir a retenção e auditoria de XMLs por **ID de arquivo/chave/hash** e verificar limite atual de 200 itens; o algoritmo atual de nome/mtime precisa de decisão de robustez antes do uso contínuo.
+- [ ] Definir ativação do módulo 07 e gatilho mensal independente (com diagnóstico de gatilhos ajustado), e validar o primeiro fechamento automático em ambiente separado. **Não fazem parte do aceite funcional já concedido ao G4.**
 
 ## Fase C — engenharia da versão de produção
 
@@ -88,4 +89,4 @@ Os IDs **ainda não foram definidos**. Os campos abaixo são placeholders; não 
 
 **NO-GO** se houver qualquer divergência de fornecedor/código/UM, uma NF com origem ambígua que contamine saldo, operação incompleta sem plano de retomada, gatilho desconhecido, falta de permissões, publicação externa não autorizada ou XML de produção sem política de retenção.
 
-**Estado atualizado em 19/11/2026: G1 e G5 validados; G2 e G3 encerrados por aceite do responsável com risco residual reconhecido; G4 continua em preparação. NO-GO para dados reais.** Pendentes a política de arquivamento/rastreabilidade, idempotência após G1, cadastros e saldos iniciais, segregação PROD, integrações e preparação da implantação. [Evidências de G2](G2_RECUPERACAO_INTERRUPCOES_V3.md).
+**Estado atualizado em 19/11/2026: G1–G5 concluídos para a homologação do LAB; G2/G3 por aceite de riscos simulados, G4 por aceite funcional sem ativação mensal. NO-GO para dados reais.** Permanecem na implantação: rastreabilidade e escala dos XMLs, gatilho mensal separado, eventual idempotência complementar do G1, segregação PROD, cadastros e saldos reais iniciais, integrações, backup e aceitação formal de operação. G6 (`onOpen`) e G7 (novo XML EuroRoma) permanecem como observações técnicas não executadas. [Auditoria](AUDITORIA_FINAL_V3_2026-11-18.md).
