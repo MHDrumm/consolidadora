@@ -92,7 +92,11 @@ test('Cabecalho A:J do historico e identico no exportador e importador',()=>{
  const m=source('pedidos/comum/03_Pedido_PDF_Historico.gs').match(/const titulo=(\[[^;]+\]);/);
  const c=source('pacote/02_Pedidos.gs').match(/esperado=(\[[^;]+\]);/);
  assert.ok(m&&c,'Cabeçalhos não encontrados.');
- assert.deepEqual(Array.from(vm.runInNewContext(m[1])),Array.from(vm.runInNewContext(c[1])));
+ // O importador normaliza caixa e acentos com ceNorm_: "UN por Pacote" e
+ // "UN POR PACOTE" são a mesma coluna contratual.
+ const norm=x=>String(x).normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').toUpperCase().replace(/\\s+/g,' ');
+ assert.deepEqual(Array.from(vm.runInNewContext(m[1])).map(norm),
+   Array.from(vm.runInNewContext(c[1])).map(norm));
  assert.match(pedido,/CEV3\|HISTORICO\|CONCLUIDO/);
  assert.match(central,/ceHistoricoLiberado_\(estado,nome\)/);
  assert.match(pedido,/\['Nº pedido',numero\]/); // metadado M1, verificar abaixo se mudar
