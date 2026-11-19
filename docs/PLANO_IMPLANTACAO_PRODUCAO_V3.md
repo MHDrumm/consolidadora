@@ -18,7 +18,8 @@ O registro técnico FAT pode continuar existindo como parte do vínculo da NF; *
 - [x] Rodar `diagnosticarConsolidadoraV3()` após os últimos recebimentos. **Aprovado em 18/11/2026 às 16h53 (BRT)**: V3.0.5, `INTEGRIDADE_OK`, 0 erros, 0 avisos, 0 operações incompletas, único gatilho `f135SincronizacaoAgendada`, externas desligadas, 0 dados alterados. Registro e totais em [Auditoria final](AUDITORIA_FINAL_V3_2026-11-18.md#fechamento-do-gate-g5--18112026-16h53-brt).
 - [ ] Registrar versão GitHub, versões dos seis módulos da Consolidadora e dos cinco módulos comuns das montagens; guardar exportação do projeto Apps Script + manifesto.
 - [ ] Inventariar, por conta proprietária, gatilhos, responsáveis, permissões e destinos de escrita; revisar ocorrência de falha `onOpen`.
-- [ ] Salvar cópias de todas as planilhas e históricos LAB e preservar a pasta original de XML para auditoria; não apagar os testes.
+- [ ] **Bloqueio atual de migração:** o gatilho de 15 minutos do LAB estava instalado na última auditoria, e `Configurações!B17/B21` nas duas montagens ainda apontam/autorizam o LAB. **Não limpar os quatro IDs definitivos até desativar e auditar os acionadores no Apps Script**. Esse controle não está acessível no conector Drive. [Evidências F14.1](F14_1_INVENTARIO_E_PREPARACAO_SEGREGADA_2026-11-19.md).
+- [x] Criadas e verificadas **seis cópias LAB** em `HistoricoDesenvolvimentoConsolidadora/LAB V3 — Congelamento 2026-11-19`, incluindo os dois pedidos, os dois históricos, o histórico EuroRoma alternativo e a Consolidadora V3. **Ainda pendentes:** inventário de outros recursos auxiliares, exportação dos códigos efetivamente instalados/manifestos, acionadores por conta e preservação formal da pasta XML. [Inventário F14.1](F14_1_INVENTARIO_E_PREPARACAO_SEGREGADA_2026-11-19.md).
 - [x] G1 validado no LAB; G2 e G3 encerrados por aceite expresso do responsável em 19/11/2026, com riscos residuais documentados (sem ensaios práticos adicionais).
 - [x] **G4 encerrado na homologação funcional por aceite do responsável em 19/11/2026:** 17 testes simulados, cinco cópias movidas diretamente no Drive, e prévia atualizada do Apps Script às 11h03 com 10 XMLs classificados `MES_ABERTO`, 0 movimentações ou alterações. **Não é validação da execução do gatilho mensal**, que permanece para a implantação. [Evidência](G4_MOVIMENTACAO_DUPLICADOS_2026-11-19.md).
 
@@ -38,7 +39,8 @@ Os IDs **ainda não foram definidos**. Os campos abaixo são placeholders; não 
 | Destino de erro/quarentena | PENDENTE | Evitar reprocessamento infinito sem diagnóstico |
 | Destino financeiro externo, caso aprovado | PENDENTE | **Inativo** até autorização específica |
 
-- [ ] Criar cópias técnicas e depois **ambiente PROD separado**, com proprietário, permissões e IDs específicos.
+- [x] Criada uma **pré-produção estrutural separada e bloqueada** (Consolidadora V3 com 15 abas, registros zerados, fontes desativadas, destinos LAB zerados). **Não é instalação PROD funcional**; IDs/scripts, permissões e gatilhos ainda precisam ser isolados. [Inventário F14.1](F14_1_INVENTARIO_E_PREPARACAO_SEGREGADA_2026-11-19.md).
+- [ ] Implantar **ambiente PROD realmente separado**, com proprietário, permissões e IDs próprios e verificação explícita da ausência de gatilhos LAB.
 - [ ] Definir como os cadastros serão transportados **sem movimentos fictícios**; validar fornecedor, CNPJ, SKU, código, unidade e equivalências.
 - [ ] Estabelecer posição inicial: pedidos reais ainda abertos na fábrica, NFs reais em trânsito, mercadorias já recebidas e saldos físicos. Uma V3 nova **não deve assumir zero** sem reconciliação e assinatura do responsável.
 - [ ] Definir a numeração e a forma de separar pedido de TESTE e pedido REAL no histórico e na impressão PDF/XLSX.
