@@ -103,7 +103,7 @@ test('Gatilho automatico bloqueado em PRE_PRODUCAO, inclusive se chamado diretam
   assert.deepEqual(eventos,['historicos','flush','unlock']);
 });
 
-test('Fornecedores explicitamente inativos e sem IDs sao aceitos somente na PRE_PRODUCAO',()=>{
+test('Fornecedores inativos sem IDs sao aceitos na PRE_PRODUCAO e PROD_ASSISTIDA, nao no LAB',()=>{
   const profileCode=core.replace("PERFIL_INSTALACAO: 'PRODUCAO_ASSISTIDA'",
     "PERFIL_INSTALACAO: 'PRE_PRODUCAO'");
   const preCtx=vm.createContext({});
@@ -112,6 +112,7 @@ test('Fornecedores explicitamente inativos e sem IDs sao aceitos somente na PRE_
     idFonte:'CIRCULO',montagem:'',historico:'',aba:'Pedido',
     prefixo:'Pedido_',modo:'SOMENTE PREPARACAO',fonteAtiva:'NAO'};
   assert.equal(preCtx.ceFontesDoCadastro_({lista:[fonte]}).lista.length,0);
+  assert.equal(ctx.ceFontesDoCadastro_({lista:[fonte]}).lista.length,0);
   assert.throws(()=>preCtx.ceFontesDoCadastro_({lista:[{...fonte,ativo:'SIM'}]}),
     /Fonte de pedidos incompleta/);
   const labCtx=vm.createContext({});
