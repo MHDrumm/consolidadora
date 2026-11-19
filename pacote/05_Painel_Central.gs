@@ -110,7 +110,7 @@ function ceHtmlPainel_() {
     ['Resumo','Pedidos','Notas e recebimentos','Operações','Saldos','Financeiro','Diagnósticos']:
     ['Resumo','Pedidos','Notas e recebimentos','Simulações','Saldos','Financeiro','Diagnósticos']).forEach(p=>{const b=button(nav,p,()=>{page=p;selection=null;render();},true);if(page===p)b.classList.add('active');});
     const root=$('main');root.textContent='';add(root,el('h2',page));add(root,el('div',data&&data.ambiente==='PRODUCAO'?
-      'PRODUÇÃO ASSISTIDA: saldos iniciais ainda em conferência. Pedidos, NFs e recebimentos são confirmados manualmente; importação automática, escrita F/G e envio financeiro externo estão desativados.':
+      'PRODUÇÃO ASSISTIDA: saldos pendentes conhecidos entram como pedidos novos nas montagens dos fornecedores, seguem para os históricos e são importados manualmente. Pedidos, NFs e recebimentos exigem conferência; automações, escrita F/G e envio financeiro externo seguem desativados.':
       'Ambiente de teste. Aprovações, movimentações e fila financeira ficam na Consolidadora. A publicação comercial e o envio financeiro externo estão bloqueados; as montagens de fornecedores só recebem saldos pela sincronização manual LAB explicitamente confirmada.','notice'));
     if(!data)return;
     if(page==='Resumo')summary(root);else if(page==='Pedidos')orders(root);else if(page==='Notas e recebimentos')notes(root);else if(page==='Saldos')balances(root);else if(page==='Financeiro')finance(root);else if(page==='Simulações'||page==='Operações')simulacoes(root);else diagnosis(root);
@@ -342,7 +342,7 @@ function ceHtmlPainel_() {
   }
   function simulacoes(root){
     const nav=add(root,el('div',undefined,'card'));
-    add(nav,el('p',data&&data.ambiente==='PRODUCAO'?'Pedidos nascem nas planilhas dos fornecedores e são importados de seus históricos. Para saldos de abertura, registre primeiro na aba Abertura - Saldos Pendentes; esta aba não gera pedidos nem saldos automaticamente.':'Os pedidos são criados somente nas planilhas dos fornecedores. Notas fiscais entram pela importação de XML. Este painel apenas homologa e processa registros em TESTE; não envia dados ao financeiro externo.','notice'));
+    add(nav,el('p',data&&data.ambiente==='PRODUCAO'?'Todos os pedidos, inclusive os criados para representar o saldo pendente conhecido, são preparados na montagem do fornecedor, salvos no histórico e importados manualmente na Consolidadora. Não existe rotina paralela de abertura de saldos.':'Os pedidos são criados somente nas planilhas dos fornecedores. Notas fiscais entram pela importação de XML. Este painel apenas homologa e processa registros em TESTE; não envia dados ao financeiro externo.','notice'));
     const choices=[['HOMOLOGAR','Homologar pedido do histórico'],['FAT','Faturar sem receber'],['REC','Receber NF importada / complementar'],['SALDOS','Conferir saldos']];
     button(nav,'Sincronizar pedidos do histórico',()=>maintenance('SINCRONIZAR','Importar novos pedidos do histórico'),true);
     const choice=select(choices.map(([value,text])=>({value,text})),simModo);add(nav,choice);
