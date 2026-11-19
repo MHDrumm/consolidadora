@@ -86,6 +86,25 @@ function testarRegrasConsolidadoraV3() {
   teste('Fornecedor sem fonte de pedidos é permitido',()=>ceAssert_(
     ceFontesDoCadastro_({lista:[{id:'12345678901234',nome:'Sem pedidos',cnpj:'12345678901234',ativo:'SIM'}]}).lista.length===0,
     'Fornecedor sem integração foi rejeitado.'));
+  teste('Contrato historico: CONCLUIDO, PREPARADO e sem marca',()=>{
+    ceAssert_(ceHistoricoLiberado_('CEV3|HISTORICO|CONCLUIDO','Pedido_exemplo')===true,
+      'Histórico concluído não foi liberado.');
+    ceAssert_(ceHistoricoLiberado_('CEV3|HISTORICO|PREPARADO','Pedido_exemplo')===false,
+      'Histórico em escrita não foi bloqueado.');
+    if(CE_CONFIG.PERFIL_INSTALACAO==='PRODUCAO_ASSISTIDA')
+      bloqueia(()=>ceHistoricoLiberado_('','Pedido_exemplo'));
+  });
+  teste('XML SEFAZ: homologação bloqueada na produção assistida',()=>{
+    const ide=ambiente=>({getChildren:()=>[{
+      getName:()=> 'tpAmb',getText:()=>ambiente
+    }]});
+    ceValidarAmbienteFiscal_(ide('1'),false);
+    if(CE_CONFIG.PERFIL_INSTALACAO==='PRODUCAO_ASSISTIDA'){
+      bloqueia(()=>ceValidarAmbienteFiscal_(ide('2'),false));
+      bloqueia(()=>ceValidarAmbienteFiscal_(ide('1'),true));
+      bloqueia(()=>ceValidarAmbienteFiscal_(ide(''),false));
+    }
+  });
   teste('Fonte incompleta bloqueada',()=>bloqueia(()=>ceFontesDoCadastro_({lista:[
     {id:'07182774000120',nome:'EuroRoma',idFonte:'EUROROMA',montagem:'MONTAGEM'}]})));
   teste('Publicação e financeiro externos bloqueados no perfil atual',()=>ceAssert_(!CE_CONFIG.PUBLICAR_SALDOS&&!CE_CONFIG.ENVIAR_FINANCEIRO,'Modo indevido'));
