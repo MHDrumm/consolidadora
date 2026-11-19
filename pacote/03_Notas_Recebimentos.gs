@@ -42,6 +42,13 @@ function ceXmlSimulacao_(root,inf,ide,emit,prot,chave,cnpj,numero,serie,data) {
   ceAssert_(base.length===43&&chave.slice(0,43)===base,'Chave ficticia nao corresponde ao modelo CEV3.');
   return true;
 }
+/** XML fiscal de homologacao (tpAmb=2) nunca ingressa no livro da producao. */
+function ceValidarAmbienteFiscal_(ide,simulado) {
+  if(CE_CONFIG.PERFIL_INSTALACAO==='PRODUCAO_ASSISTIDA')
+    ceAssert_(!simulado&&ceXmlTexto_(ide,'tpAmb')==='1',
+      'Documento fiscal em ambiente de homologacao/simulacao; somente NF-e de producao (tpAmb=1).');
+  return true;
+}
 function ceLerXml_(texto,arquivo) {
   ceAssert_(texto.length<12000000,'XML excede 12 MB de texto.');
   ceAssert_(!/<!\s*(DOCTYPE|ENTITY)\b/i.test(texto),'DTD ou declaração de entidade não permitida.');
@@ -53,11 +60,7 @@ function ceLerXml_(texto,arquivo) {
   ceAssert_(chave.slice(6,20)===cnpj&&/^\d{1,9}$/.test(numero)&&Number(chave.slice(25,34))===Number(numero)&&Number(chave.slice(22,25))===Number(serie),'CNPJ, número ou série não correspondem à chave.');
   const data=ceXmlTexto_(ide,'dhEmi')||ceXmlTexto_(ide,'dEmi');ceData_(data.slice(0,10));
   const simulado=ceXmlSimulacao_(root,inf,ide,emit,prot,chave,cnpj,numero,serie,data);
-  // tpAmb=2 corresponde ao ambiente de homologacao fiscal da SEFAZ.
-  // Nao registrar em producao assistida uma NF que tenha sido autorizada somente em homologacao.
-  if(CE_CONFIG.PERFIL_INSTALACAO==='PRODUCAO_ASSISTIDA')
-    ceAssert_(!simulado&&ceXmlTexto_(ide,'tpAmb')==='1',
-      'Documento fiscal em ambiente de homologacao/simulacao; somente NF-e de producao (tpAmb=1).');
+  ceValidarAmbienteFiscal_(ide,simulado);
   if(!simulado)ceAssert_(['100','150'].includes(ceXmlTexto_(prot,'cStat'))&&
     ceXmlTexto_(prot,'chNFe')===chave&&ceXmlTexto_(prot,'nProt'),'Protocolo de autorização ausente ou divergente.');
   const total=ceXmlFilho_(ceXmlFilho_(inf,'total'),'ICMSTot');ceAssert_(total,'Totais fiscais ausentes.');
