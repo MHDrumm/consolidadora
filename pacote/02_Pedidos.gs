@@ -26,6 +26,14 @@ function ceNumeroHistorico_(book,aba) {
   const values=n>0?sh.getRange(CE_CONFIG.LAYOUT.indiceInicio,1,n,1).getDisplayValues():[];
   ceAssert_(values.filter(r=>ceTxt_(r[0])===numero).length===1,'Número da loja ausente ou duplicado no Índice.');return numero;
 }
+/** Contrato de fechamento entre salvarPedido() na montagem e a importacao V3. */
+function ceHistoricoLiberado_(estado,nome) {
+  if(estado==='CEV3|HISTORICO|PREPARADO')return false;
+  if(CE_CONFIG.PERFIL_INSTALACAO==='PRODUCAO_ASSISTIDA')
+    ceAssert_(estado==='CEV3|HISTORICO|CONCLUIDO',
+      'Historico nao foi concluido pelo script de montagem: '+nome+'. Nao importar.');
+  return true;
+}
 function ceSincronizar_(c,gravar) {
   const novosI=[],novosL=[],vinculos=[],vistos=new Map(),esperado=['COD','COD FORN','PRODUTO','COR','QUANTIDADE','UNIDADE','UN POR PACOTE','NOME COR','$ UN','$'];
   let fontes=0,existentes=0,historicosEmPreparacao=0;
@@ -38,12 +46,7 @@ function ceSincronizar_(c,gravar) {
     for(const sh of book.getSheets().filter(s=>s.getName().startsWith(prefixo))) {
       const nome=sh.getName(),match=nome.match(regex);ceAssert_(match,'Nome de histórico incompatível: '+nome);ceData_(match[1]);
       const estado=sh.getRange('U1').getDisplayValue();
-      if(estado==='CEV3|HISTORICO|PREPARADO'){historicosEmPreparacao++;continue;}
-      // Contrato com salvarPedido(): apenas a aba CONCLUIDA e indexada
-      // pode entrar no livro de pedidos da producao assistida.
-      if(CE_CONFIG.PERFIL_INSTALACAO==='PRODUCAO_ASSISTIDA')
-        ceAssert_(estado==='CEV3|HISTORICO|CONCLUIDO',
-          'Historico nao foi concluido pelo script de montagem: '+nome+'. Nao importar.');
+      if(!ceHistoricoLiberado_(estado,nome)){historicosEmPreparacao++;continue;}
       ceAssert_(sh.getLastRow()<=CE_CONFIG.MAX_LINHAS,'Histórico excede limite.');if(sh.getLastRow()<2)continue;
       const raw=sh.getRange(1,1,sh.getLastRow(),10).getValues(),display=sh.getRange(1,1,sh.getLastRow(),10).getDisplayValues();
       ceAssert_(esperado.every((h,i)=>ceNorm_(display[0][i])===h),'Layout do histórico incompatível em '+nome);
