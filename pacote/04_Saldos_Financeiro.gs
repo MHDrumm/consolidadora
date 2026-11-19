@@ -35,7 +35,7 @@ function ceConferirFaturamento_(c,n) {
   const fat=n.reg.faturamento;ceAssert_(fat&&fat.estado==='CONCLUIDO','Faturamento ainda não concluído.');
   for(const l of fat.plano.linhas) {
     const m=c.movimentos.idx.get(ceMovId_('FAT','FAT|'+n.nf.chave,l.item,l.pedido));ceAssert_(m,'FAT ausente apesar do estado concluído.');ceVerificarMovimento_(c,m);
-    const conf=c.conferencia.idx.get(l.item+'|'+l.pedido);ceAssert_(conf&&conf.qtdVinculada===l.qtd&&conf.status==='CONFERIDO TESTE · CEV3','Conferência ausente/alterada após faturamento.');
+    const conf=c.conferencia.idx.get(l.item+'|'+l.pedido);ceAssert_(conf&&conf.qtdVinculada===l.qtd&&conf.status===ceEtiqueta_('CONFERIDO TESTE · CEV3','CONFERIDO · CEV3'),'Conferência ausente/alterada após faturamento.');
   }
 }
 function ceFinanceiroElegivel_(c,chave) {
@@ -71,10 +71,10 @@ function ceConciliarFinanceiro_(c,chave) {
   const registro={versao:3,ambiente:CE_CONFIG.AMBIENTE,hashXml:e.n.nf.hash,faturamento:e.n.reg.faturamento.hash,recebimentos:recs.map(r=>ceRecRegistro_(r).hash)};
   const row={id,chave,numero:e.n.nf.numero,cnpj:e.n.nf.cnpj,dataCompleto:last.data,itens:e.n.itens.length,
     qtd:unidades.size===1?ceSomar_(e.n.itens,i=>i.qtd):'',produtos:e.n.nf.produtos,total:e.n.nf.total,parcelas:e.parcelas.length,
-    vencimentos:e.parcelas.map(p=>p.parcela+' '+p.vencimento+' R$ '+p.valor.toFixed(2)).join(' | '),status:'SIMULAÇÃO - NÃO ENVIAR · CEV3',destino:'NENHUM (TESTE)',recebimento:last.id,obs:ceJson_(registro),data:agora};
+    vencimentos:e.parcelas.map(p=>p.parcela+' '+p.vencimento+' R$ '+p.valor.toFixed(2)).join(' | '),status:ceEtiqueta_('SIMULAÇÃO - NÃO ENVIAR · CEV3','RETIDA - NÃO ENVIAR · CEV3'),destino:ceEtiqueta_('NENHUM (TESTE)','NENHUM (BLOQUEADO)'),recebimento:last.id,obs:ceJson_(registro),data:agora};
   cePut_(c.fila,row,['status']);if(old&&old.status!==row.status)ceCell_(c.fila,old,'status',row.status);
-  recs.forEach(r=>{ceCell_(c.recebimentos,r,'fila','PREPARADO EM TESTE · CEV3');ceCell_(c.recebimentos,r,'completo','SIM');});
-  return {status:'FILA_PREPARADA_EM_TESTE',id,parcelas:e.parcelas.length,enviado:false};
+  recs.forEach(r=>{ceCell_(c.recebimentos,r,'fila',ceEtiqueta_('PREPARADO EM TESTE · CEV3','PREPARADO INTERNAMENTE · CEV3'));ceCell_(c.recebimentos,r,'completo','SIM');});
+  return {status:ceEtiqueta_('FILA_PREPARADA_EM_TESTE','FILA_INTERNA_RETIDA'),id,parcelas:e.parcelas.length,enviado:false};
 }
 function cePreviaSaldos_(c) {
   const grupos=new Map();
@@ -86,13 +86,14 @@ function cePreviaSaldos_(c) {
     if(s.fabrica>0)g.pedidosAbertos.push({id:p.id,data:ceTxt_(p.data).slice(0,10),qtd:s.fabrica});
     grupos.set(key,g);
   }
-  return {ambiente:CE_CONFIG.AMBIENTE,publicacaoPermitida:false,motivo:'Pedidos desta versão são de teste; nenhuma montagem é alterada.',saldos:[...grupos.values()]};
+  return {ambiente:CE_CONFIG.AMBIENTE,publicacaoPermitida:false,motivo:ceEtiqueta_('Pedidos desta versão são de teste; nenhuma montagem é alterada.',
+  'Saldos calculados internamente. Envio F/G às montagens permanece desativado durante a implantação assistida.'),saldos:[...grupos.values()]};
 }
 function publicarSaldosConsolidadoraV3() {
-  throw new Error('PUBLICAÇÃO BLOQUEADA: versão em TESTE. A homologação da produção e do destino externo é uma etapa separada.');
+  throw new Error('PUBLICAÇÃO BLOQUEADA: envio para montagens não habilitado nesta instalação. Use a conferência manual.');
 }
 function enviarFinanceiroConsolidadoraV3() {
-  throw new Error('ENVIO BLOQUEADO: a integração desta versão termina na fila interna de teste. Nenhuma planilha financeira externa é alterada.');
+  throw new Error('ENVIO BLOQUEADO: fila financeira interna apenas. Nenhuma planilha financeira externa é alterada.');
 }
 
 
@@ -327,7 +328,7 @@ function cePublicarSaldosComerciaisV3() {
  * homologados na V3, validados pelo calculo existente (ceSaldoPedido_).
  */
 const CE_SALDOS_LAB = Object.freeze({
-  ativo: true,
+  ativo: CE_CONFIG.PERFIL_INSTALACAO==='LAB',
   consolidadora: CE_CONFIG.PLANILHA_ID,
   abaDestinos: 'Destinos - Saldos LAB',
   maxDestinos: 30
