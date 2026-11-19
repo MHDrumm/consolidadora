@@ -44,12 +44,25 @@ A inspeção do conteúdo e das configurações confirmou:
 - Histórico **Círculo**: `Índice` com 6 registros fictícios, 6 abas `Pedido_...`, além de `Controle - Numeração` com reservas de teste.
 - O LAB principal permanece com registros reais usados como **fixtures** e simulados, e há evidência anterior de um gatilho `f135SincronizacaoAgendada` de 15 minutos. Não é possível confirmar ou desligar os gatilhos instalados diretamente com as ferramentas aqui conectadas. **Não apagar o histórico original enquanto houver uma integração que possa repovoá-lo ou tentar reimportá-lo.**
 
-## Próximas ações obrigatórias antes de limpar as quatro planilhas de ID fixo
+## Atualização da Fase 14.2 — limpeza dos dois históricos de pedidos em 19/11/2026
 
-1. **Inventariar e desativar os acionadores** no projeto Apps Script original da Consolidadora (`f135SincronizacaoAgendada`) e nas montagens (inclusive `onEdit` instalável e eventuais gatilhos auxiliares), conferindo por conta proprietária. O menu simples `onOpen` e os demais acionadores também exigem inspeção. Nenhum gatilho foi alterado nesta fase.
+O responsável informou ter **excluído o gatilho de 15 minutos da Consolidadora** e confirmado que os arquivos de pedidos possuem apenas gatilho interno por edição. A exclusão foi **informada pelo responsável, não validada diretamente no painel Apps Script** (sem acesso a acionadores por esta integração).
+
+Após verificar os dois backups previamente realizados em `LAB V3 — Congelamento 2026-11-19` e confirmar a correspondência de conteúdo com os arquivos originais, executou-se em cada histórico original uma operação única de Sheets `batchUpdate`: limpar somente `userEnteredValue` do `Índice` a partir da linha 4 e do `Controle - Numeração` a partir da linha 2, e **excluir as abas `Pedido_...` fictícias**. Nenhuma aba de pedidos das montagens, nenhum script, gatilho, planilha LAB ou de pré-produção foi modificado.
+
+| Histórico original (ID mantido) | Abas fictícias removidas | Abas mantidas | Backup com pedidos preservados |
+| --- | ---: | --- | --- |
+| EuroRoma `1NgD6YhE3F3IADNzN3Ruv5O9DPajw8CELMDsfFYbXFAY` | **3** | `Índice`, `Controle - Numeração` | `1BGC1ym0B3NaloeNiZJ-KvdACRw785J57Ya6mLVnWbxk` |
+| Círculo `1f1L_n5didFvVQNQV3XLTZan0gP8HE8blagIjl7JFi4w` | **6** | `Índice`, `Controle - Numeração` | `1IhhxBndNEyc9ZZfHoELfv8MEbXg8m82F5LdLthOTias` |
+
+**Verificação posterior:** ambos os históricos ficaram com duas abas; os cabeçalhos de `Índice` (linhas 1–3) e de `Controle - Numeração` (linha 1), incluindo 6 e 12 colunas respectivamente, foram preservados, bem como a validação de status examinada no histórico EuroRoma. As linhas de dados conferidas ficaram vazias; os backups mantiveram 3 e 6 abas `Pedido_...`, respectivamente. A numeração está sem reservas, mas é necessário revisar sua política antes de emissão **real** para evitar reutilizar indevidamente números de documentos comerciais.
+
+## Próximas ações obrigatórias para as montagens e a implantação
+
+1. **Conferir os acionadores** no Apps Script: o proprietário informou que removeu `f135SincronizacaoAgendada` e que os arquivos de montagem só têm edição interna; verificar a ausência de outros acionadores e exportar sua configuração antes de preparar a virada. O assistente não alterou os acionadores.
 2. Exportar o código **efetivamente instalado** e o manifesto de cada projeto, comparar com o GitHub e guardar o snapshot; copiar uma planilha não comprova o backup da instalação Apps Script.
-3. Revalidar os seis backups; então limpar os pedidos fictícios dos dois índices, excluir **somente as abas `Pedido_...` de testes**, limpar as reservas em `Controle - Numeração`, preservando cabeçalhos, formatações, validações, fórmulas e cadastros. Revisar a numeração para que não reutilize inadvertidamente números oficiais.
+3. **Concluído:** revalidados os backups; ambos os históricos originais foram limpos, com 9 abas `Pedido_...` removidas e reservas zeradas, mantendo cabeçalhos e validações. **Pendente:** política de numeração para a primeira emissão real.
 4. Limpar nas duas montagens apenas contagens, quantidades de pedidos, referências/saldos TESTE e campos operacionais, mantendo a íntegra do cadastro, fórmulas, `Resumo`, `Pedido PDF`, famílias e `Configurações`. Reconfigurar `B17`, `B21`, históricos e demais destinos somente após decidir a instalação definitiva.
 5. Estabelecer cadastros, pedidos abertos, NFs em trânsito e estoques físicos **reais** mediante conciliação. Executar a versão de pré-produção em isolamento antes da autorização formal para produção.
 
-**Estado:** cópias do LAB verificadas, estrutura da nova Consolidadora limpa, quatro arquivos originais preservados. Scripts, gatilhos, limpeza dos quatro IDs fixos e operação PROD ainda **PENDENTES**. Nenhuma integração externa foi ativada.
+**Estado atualizado:** seis backups preservados, nova Consolidadora pré-produção estrutural limpa e bloqueada, **dois históricos originais limpos e com IDs preservados**. **Duas montagens originais ainda não foram limpas**. O usuário relata remoção do gatilho principal; confirmação independente dos acionadores, código instalado e operação PROD continuam pendentes. Nenhuma integração externa foi ativada.
