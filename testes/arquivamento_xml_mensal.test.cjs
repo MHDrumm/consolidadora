@@ -15,7 +15,7 @@ const source = fs.readFileSync(
 function fixture(opts={}) {
   const {anoDuplicado=false, importado=true, ativo=false, jaNoDestino=false,
     competenciaAtual='2026-11'}=opts;
-  const events={movidos:0,pastasCriadas:0};
+  const events={movidos:0,pastasCriadas:0,logs:[]};
   const iter=x=>{let i=0;return {hasNext:()=>i<x.length,next:()=>x[i++]};};
   const parent=id=>({getId:()=>id});
   const file={getId:()=> 'FILE1',getName:()=> 'EXEMPLO.xml',
@@ -55,7 +55,7 @@ function fixture(opts={}) {
     ceMeta_:()=>({registro:{tipo:'NF',ambiente:'TESTE',xml:{estado:'CONCLUIDO',hash:'DOC'}}}),
     ceHash_:x=>JSON.stringify(x),
     ceAssert_:(ok,msg)=>{if(!ok)throw Error(msg);},
-    Logger:{log:()=>{}},
+    Logger:{log:msg=>events.logs.push(String(msg))},
     ScriptApp:{getProjectTriggers:()=>[]}
   };
   vm.runInNewContext(code+
@@ -102,4 +102,23 @@ test('XML apto move uma unica vez com confirmacao explicita',()=>{
   const done=x.api.confirmarArquivamentoXmlMensalV3({confirmado:true,token:p.token});
   assert.equal(done.quantidade,1);
   assert.equal(x.events.movidos,1);
+});
+
+test('previa escreve resumo e detalhe por arquivo no registro sem alterar Drive',()=>{
+  const x=fixture();
+  const plano=x.api.previaArquivamentoXmlMensalV3();
+  assert.equal(x.events.logs.length,2);
+  const resumo=JSON.parse(x.events.logs[0]);
+  const arquivo=JSON.parse(x.events.logs[1]);
+  assert.equal(resumo.etapa,'PREVIA_ARQUIVAMENTO_XML_MENSAL_V3');
+  assert.equal(resumo.porSituacao.APTO,1);
+  assert.equal(resumo.planejados,1);
+  assert.equal(resumo.arquivosMovidos,0);
+  assert.equal(resumo.dadosAlterados,0);
+  assert.equal(resumo.token,plano.token);
+  assert.equal(arquivo.arquivo,'EXEMPLO.xml');
+  assert.equal(arquivo.situacao,'APTO');
+  assert.equal(arquivo.destino,'2026/10 - Outubro');
+  assert.equal(x.events.movidos,0);
+  assert.equal(x.events.pastasCriadas,0);
 });
