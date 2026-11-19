@@ -92,6 +92,7 @@ test('Gatilho automatico bloqueado em PRE_PRODUCAO, inclusive se chamado diretam
   assert.throws(()=>sim.f135SincronizacaoAgendada(),/bloqueada fora do LAB/);
   assert.throws(()=>sim.instalarSincronizacaoAutomaticaF13_5(),/bloqueada fora do LAB/);
   assert.deepEqual(eventos,[],'O bloqueio precisa ocorrer antes de abrir lock/servicos');
+  assert.throws(()=>sim.ceSincronizarHistoricosManualV3(),/Confirme a sincronizacao manual/);
   sim.ceContexto_=()=>({fontes:{lista:[]}});
   sim.ceSincronizar_=(_,gravar)=>{assert.equal(gravar,true);eventos.push('historicos');return{lotesNovos:0,itensNovos:0};};
   const r=sim.ceManutencao({acao:'SINCRONIZAR',confirmado:true});
