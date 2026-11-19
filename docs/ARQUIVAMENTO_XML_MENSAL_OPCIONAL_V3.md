@@ -9,12 +9,12 @@
 - Raiz correta: **XML Recebidos** — ID `19bTKlyYiWpedZvyq4ufA4Ou1-BZpNPck`.
 - Subpasta usada pelo importador atual: **Entrada** — ID `1EC43U2jyUUBV9aM2a-TzuV5exoqsNKIF`.
 - A renomeação para **Entrada** preservou o ID configurado em `CE_CONFIG.PASTA_XML_ID`.
-- Na raiz existem **duas pastas `2026`**, com meses já distribuídos em árvores distintas. **Não escolher uma automaticamente, não apagar nem mesclar pastas sem conciliação**.
+- Na verificação inicial havia **duas pastas `2026`**; o usuário excluiu uma e uma nova listagem confirmou **uma única `2026`** na raiz. O módulo continua verificando duplicidade de ano/mês antes de mover.
 - A função bloqueia destino de ano ou mês ambíguo. Para ano sem pasta, quando ativada, criará `ANO/MM - Mês` na mesma raiz, por exemplo `2027/01 - Janeiro`.
 
 ## Funcionamento desejado
 
-1. **Prévia somente leitura:** `previaArquivamentoXmlMensalV3()`.
+1. **Prévia somente leitura:** `previaArquivamentoXmlMensalV3()`. A versão corrigida imprime no **Registro de execução** um resumo (`PREVIA_ARQUIVAMENTO_XML_MENSAL_V3`) com totais por situação, quantidade de aptos, lote planejado, token e confirmação explícita de **0 movimentações**, seguido de uma linha por XML (`arquivo`, `situacao`, `destino` e `motivo`). O Apps Script não exibe automaticamente o `return` de uma função executada no editor.
 2. Inspeciona **somente arquivos soltos diretamente em Entrada**. Não percorre pastas antigas e não altera a sincronização de 15 minutos.
 3. Analisa o XML pelo mesmo parser `ceLerXml_` da V3 e identifica competência pela **data de emissão da NF**, não por upload nem vencimento.
 4. Confere na tabela de NFs se **a mesma chave, arquivo, hash do documento e hash fiscal** já estão importados como `CONCLUIDO` em TESTE.
@@ -22,6 +22,10 @@
 6. Cria pastas de ano e mês **somente na execução habilitada**; nunca durante prévia.
 7. Reconfere origem, data de modificação e hashes antes de `moveTo()`. Registra bloqueios individualmente e confere o novo pai.
 8. Limites iniciais: examina no máximo **120** arquivos por execução; move no máximo **30**. Quando houver excedente, há sinalização de restantes e inspeção incompleta; não há garantia de esvaziar Entrada em um único fechamento.
+
+## Atualização do relatório no Apps Script instalado manualmente
+
+Se a prévia apresenta apenas **Execução iniciada / concluída**, o módulo 07 instalado está com a versão anterior, que retornava um objeto sem chamar `Logger.log()`. O arquivo do GitHub **não atualiza sozinho** o Apps Script: substituir somente a função `previaArquivamentoXmlMensalV3()` pelo código mais recente do módulo 07 e executar novamente. Agora o relatório aparece como linhas `Informação` no **Registro de execução**. A prévia continua sem criar pastas ou mover arquivos, mesmo com `HABILITADO: false`.
 
 ## Segurança e instalação posterior
 
