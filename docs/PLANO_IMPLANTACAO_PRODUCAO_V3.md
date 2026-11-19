@@ -18,7 +18,7 @@ O registro técnico FAT pode continuar existindo como parte do vínculo da NF; *
 - [x] Rodar `diagnosticarConsolidadoraV3()` após os últimos recebimentos. **Aprovado em 18/11/2026 às 16h53 (BRT)**: V3.0.5, `INTEGRIDADE_OK`, 0 erros, 0 avisos, 0 operações incompletas, único gatilho `f135SincronizacaoAgendada`, externas desligadas, 0 dados alterados. Registro e totais em [Auditoria final](AUDITORIA_FINAL_V3_2026-11-18.md#fechamento-do-gate-g5--18112026-16h53-brt).
 - [ ] Registrar versão GitHub, versões dos seis módulos da Consolidadora e dos cinco módulos comuns das montagens; guardar exportação do projeto Apps Script + manifesto.
 - [ ] Inventariar, por conta proprietária, gatilhos, responsáveis, permissões e destinos de escrita; revisar ocorrência de falha `onOpen`.
-- [ ] **Bloqueio atual de migração:** o gatilho de 15 minutos do LAB estava instalado na última auditoria, e `Configurações!B17/B21` nas duas montagens ainda apontam/autorizam o LAB. **Não limpar os quatro IDs definitivos até desativar e auditar os acionadores no Apps Script**. Esse controle não está acessível no conector Drive. [Evidências F14.1](F14_1_INVENTARIO_E_PREPARACAO_SEGREGADA_2026-11-19.md).
+- [ ] **Acionadores e montagens pendentes:** o responsável informou ter excluído `f135SincronizacaoAgendada` e que as montagens somente usam gatilhos de edição interna. Os **dois históricos já foram limpos** em 19/11/2026, após backup. `Configurações!B17/B21` das montagens ainda apontam/autorizam saldos do LAB; confirmar os acionadores no Apps Script e preparar isolamento antes de limpar ou reconfigurar as duas montagens. [Evidências F14.1](F14_1_INVENTARIO_E_PREPARACAO_SEGREGADA_2026-11-19.md).
 - [x] Criadas e verificadas **seis cópias LAB** em `HistoricoDesenvolvimentoConsolidadora/LAB V3 — Congelamento 2026-11-19`, incluindo os dois pedidos, os dois históricos, o histórico EuroRoma alternativo e a Consolidadora V3. **Ainda pendentes:** inventário de outros recursos auxiliares, exportação dos códigos efetivamente instalados/manifestos, acionadores por conta e preservação formal da pasta XML. [Inventário F14.1](F14_1_INVENTARIO_E_PREPARACAO_SEGREGADA_2026-11-19.md).
 - [x] G1 validado no LAB; G2 e G3 encerrados por aceite expresso do responsável em 19/11/2026, com riscos residuais documentados (sem ensaios práticos adicionais).
 - [x] **G4 encerrado na homologação funcional por aceite do responsável em 19/11/2026:** 17 testes simulados, cinco cópias movidas diretamente no Drive, e prévia atualizada do Apps Script às 11h03 com 10 XMLs classificados `MES_ABERTO`, 0 movimentações ou alterações. **Não é validação da execução do gatilho mensal**, que permanece para a implantação. [Evidência](G4_MOVIMENTACAO_DUPLICADOS_2026-11-19.md).
@@ -31,9 +31,9 @@ Os IDs **ainda não foram definidos**. Os campos abaixo são placeholders; não 
 | --- | --- | --- |
 | Consolidadora V3 | PENDENTE | Arquivo novo; tabelas vazias de movimentos de teste |
 | Montagem EuroRoma | PENDENTE | Cadastro e layout conferidos; sem pedidos fictícios |
-| Histórico EuroRoma | PENDENTE | Reservas e numeração isoladas; nenhuma aba histórica fictícia |
+| Histórico EuroRoma | **HISTÓRICO LIMPO** | 3 abas fictícias removidas; índice e reservas limpos; ID e cabeçalhos preservados; validar numeração futura |
 | Montagem Círculo | PENDENTE | Cadastro e layout conferidos; sem pedidos fictícios |
-| Histórico Círculo | PENDENTE | Mesmo critério de segregação |
+| Histórico Círculo | **HISTÓRICO LIMPO** | 6 abas fictícias removidas; índice e reservas limpos; ID e cabeçalhos preservados; validar numeração futura |
 | Pasta XML de entrada | PENDENTE | Somente XMLs destinados à operação real |
 | Destino de XMLs processados/arquivo | PENDENTE | Política para não ultrapassar 200 arquivos ativos |
 | Destino de erro/quarentena | PENDENTE | Evitar reprocessamento infinito sem diagnóstico |
