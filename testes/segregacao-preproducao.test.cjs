@@ -22,7 +22,7 @@ const XML_PRE = '1PREPRODUCAO_XML_NOVO_ISOLADO_FAKE_123456';
 const ctx = vm.createContext({});
 vm.runInContext(core, ctx);
 const assistida = vm.runInContext('({...CE_CONFIG})', ctx);
-const XML_PRODUCAO = '1ytOZyuA2pvT70YbL0RThT1CE3sthU9XK';
+const XML_PRODUCAO = XML_LAB; // A mesma Entrada preexistente, agora sem XMLs de teste na raiz.
 const lab = Object.assign({}, assistida, {
   AMBIENTE:'TESTE', PERFIL_INSTALACAO:'LAB', PLANILHA_ID:LAB,
   PASTA_XML_ID:XML_LAB, GRAVAR_SALDOS_LAB:true,
@@ -114,16 +114,22 @@ test('Fornecedores explicitamente inativos e sem IDs sao aceitos somente na PRE_
   assert.equal(preCtx.ceFontesDoCadastro_({lista:[fonte]}).lista.length,0);
   assert.throws(()=>preCtx.ceFontesDoCadastro_({lista:[{...fonte,ativo:'SIM'}]}),
     /Fonte de pedidos incompleta/);
-  assert.throws(()=>ctx.ceFontesDoCadastro_({lista:[fonte]}),
+  const labCtx=vm.createContext({});
+  const labCode=core
+    .replace("AMBIENTE: 'PRODUCAO'", "AMBIENTE: 'TESTE'")
+    .replace("PERFIL_INSTALACAO: 'PRODUCAO_ASSISTIDA'", "PERFIL_INSTALACAO: 'LAB'");
+  vm.runInContext(labCode,labCtx);
+  assert.throws(()=>labCtx.ceFontesDoCadastro_({lista:[fonte]}),
     /Fonte de pedidos incompleta/,'LAB continua recusando fonte parcial');
 });
 
 
-test('PRODUCAO_ASSISTIDA usa somente planilha e pasta XML isoladas e tem automacoes desligadas',()=>{
+test('PRODUCAO_ASSISTIDA usa planilha propria, Entrada XML original e automacoes desligadas',()=>{
   assert.equal(valido(assistida,PRE).perfil,'PRODUCAO_ASSISTIDA');
   assert.equal(assistida.AMBIENTE,'PRODUCAO');
   assert.throws(()=>valido({...assistida,PLANILHA_ID:LAB},LAB),/IDs exatos/);
-  assert.throws(()=>valido({...assistida,PASTA_XML_ID:XML_LAB},PRE),/IDs exatos/);
+  assert.equal(assistida.PASTA_XML_ID,XML_LAB);
+  assert.throws(()=>valido({...assistida,PASTA_XML_ID:'1ytOZyuA2pvT70YbL0RThT1CE3sthU9XK'},PRE),/IDs exatos/);
   assert.throws(()=>valido({...assistida,AMBIENTE:'TESTE'},PRE),/incompativeis/);
   for(const flag of ['GRAVAR_SALDOS_LAB','SINCRONIZAR_SALDOS_LAB_AUTOMATICO',
     'IMPORTAR_XMLS_AUTOMATICO','AUTORIZAR_GATILHO','PUBLICAR_SALDOS','ENVIAR_FINANCEIRO']){
