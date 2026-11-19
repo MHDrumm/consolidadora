@@ -8,11 +8,43 @@
 | --- | --- |
 | Consolidadora V3 — PRODUÇÃO ASSISTIDA | `1igcHzQU4DYGAerIFFSBfGwk-BJffP5scvLpuO2DFxRA` |
 | Pasta da instalação | `1qiAIJdZmX6Eaa8kB7cTT9doO0NXAUraB` |
-| Entrada exclusiva de XMLs da produção | `1ytOZyuA2pvT70YbL0RThT1CE3sthU9XK` |
+| Entrada de XMLs original (subpasta de XML Recebidos) | `1EC43U2jyUUBV9aM2a-TzuV5exoqsNKIF` |
 | Backup de antes da conversão | `1b81y5-oL6LTnxrGJsi6VR8nzgNyzJZPmetVaBlxdzPw` |
 | LAB original (preservar como teste) | `15E_t21P8x_EBHQD3Qjm7D0aQvElaowhszVTjoee13m0` |
 
-A planilha conserva **15 abas operacionais**. A aba adicional `Abertura - Saldos Pendentes` foi excluída (estava vazia). Em `Fornecedores`, EuroRoma e Círculo têm os pares reais de montagem/histórico, mas permanecem `Ativo=Não` e `Fonte Pedidos Ativa=NÃO` até configurar e conferir a instalação central.
+A planilha conserva **14 abas operacionais necessárias** ao fluxo V3, após a exclusão da aba vazia `Destinos - Saldos LAB` (usada apenas no laboratório). A aba adicional `Abertura - Saldos Pendentes` foi excluída (estava vazia). Em `Fornecedores`, EuroRoma e Círculo têm os pares reais de montagem/histórico, mas permanecem `Ativo=Não` e `Fonte Pedidos Ativa=NÃO` até configurar e conferir a instalação central.
+
+## Revisão das 15 abas anteriores — decisão sobre cada uma
+
+O código central carrega **13 tabelas obrigatórias** ao montar o contexto por `ceContexto_()`. Além delas, a projeção `NF - Em Trânsito` é atualizada e consultada pelo painel. **Uma aba era exclusiva da rotina de saldos LAB e não é necessária em produção.**
+
+| Aba | Uso no fluxo | Decisão |
+| --- | --- | --- |
+| `Fornecedores` | Cadastro e autorização das fontes | **Manter** |
+| `Pedidos Fonte - Lotes` | Lotes do histórico importado | **Manter** |
+| `Pedidos Fonte - Itens` | Itens brutos e conferência do histórico | **Manter** |
+| `Homologação - Pedidos` | Revisão e aprovação antes de gerar pedidos gerenciados | **Manter** |
+| `Pedidos` | Itens de pedidos homologados | **Manter** |
+| `NF - Financeiro XML` | Identidade, totais e metadados fiscais das NFs | **Manter** |
+| `Itens NF` | Produtos e quantidades de cada XML | **Manter** |
+| `NF - Parcelas XML` | Vencimentos e valores da NF | **Manter** |
+| `Conferência` | Vínculo de cada item NF com item de pedido | **Manter** |
+| `Movimentações` | Movimentos de faturamento e recebimento (FAT/REC) | **Manter** |
+| `Recebimentos NF - Lotes` | Confirmações físicas de recebimento, inclusive parciais | **Manter** |
+| `Saldo Fábrica` | Projeção do saldo por item de pedido | **Manter** |
+| `NF - Em Trânsito` | Projeção dos itens faturados ainda não recebidos | **Manter** |
+| `Financeiro - Fila` | Registro de conciliação interna, **sem envio externo** | **Manter** |
+| `Destinos - Saldos LAB` | Autorizar gravação de F/G nas montagens do laboratório | **Removida**, vazia, sem uso na produção |
+
+Os controles de sincronização LAB foram ocultados no painel quando `AMBIENTE='PRODUCAO'`. A rotina LAB segue com trava no servidor, de modo que excluir a aba de destinos não ativa nem permite gravação externa. Manter as outras 14 evita redesenhar o fluxo e perder trilha de auditoria só para reduzir o número de abas.
+
+## Pasta de entrada de XML e testes já existentes
+
+A pasta original `XML Recebidos` tem ID `19bTKlyYiWpedZvyq4ufA4Ou1-BZpNPck`, com a subpasta **Entrada** `1EC43U2jyUUBV9aM2a-TzuV5exoqsNKIF`. O importador V3 lê **somente arquivos .xml diretamente dentro da Entrada**, não suas subpastas. A branch de produção assistida voltou a usar exatamente esse ID.
+
+Foram preservados **10 XMLs de simulação**: estavam diretamente em `Entrada` e foram **movidos** (sem exclusão e sem troca de IDs) para a subpasta já existente `SIMULACOES_XML_CEV3_AGUARDANDO_IMPORTADOR`, ID `1rRcySfM2kWbhDSroSNTxClKheXDMGKm9`. A raiz direta `Entrada` ficou sem .xml e pronta para documentos autorizados futuros. A pasta nova `1ytOZyuA2pvT70YbL0RThT1CE3sthU9XK` está vazia e **não é mais usada pelo código**.
+
+**Importante:** a pasta Entrada original também estava configurada no LAB. O perfil de produção rejeita XMLs de simulação, mas, por compartilhar a mesma pasta, não se deve voltar a colocar XMLs fictícios diretamente nela durante a operação real. O módulo opcional de arquivamento mensal permanece **desabilitado** e não instalamos nenhum gatilho.
 
 ## Regra única de entrada de saldos pendentes
 
@@ -20,7 +52,7 @@ A planilha conserva **15 abas operacionais**. A aba adicional `Abertura - Saldos
 2. Guardar no documento/observação do pedido uma identificação clara de que representa **saldo pendente preexistente informado pelo fornecedor**, para não confundir com solicitação adicional de mercadoria. A numeração é a numeração normal de pedidos, sem identificação fictícia; não se cria segundo processo.
 3. Usar a rotina habitual de **salvar pedido no histórico**; a Consolidadora importa **a partir do histórico**, nunca diretamente da montagem.
 4. Sincronizar **manualmente** o histórico na Consolidadora, conferir SKU, unidade, fornecedor e quantidades, e homologar o pedido.
-5. Quando chegar uma NF real, colocá-la na pasta exclusiva de XMLs, importar manualmente, conferir sua situação fiscal e vincular ao pedido; registrar recebimentos parciais ou integrais conforme a entrega física.
+5. Quando chegar uma NF real, colocá-la na pasta de entrada original de XMLs, importar manualmente, conferir sua situação fiscal e vincular ao pedido; registrar recebimentos parciais ou integrais conforme a entrega física.
 6. O saldo será apurado por pedido e movimentações, sem uma segunda fonte de saldo inicial. Se surgir divergência, corrigir/conferir o pedido e seus vínculos; não duplicar o mesmo saldo.
 
 **Sem outros pedidos ou previsões de faturamento:** o pedido novo de saldo conhecido será o primeiro ciclo real de validação, e as NFs serão verificadas quando chegarem. Não há prazo externo para concluir esse ciclo.
@@ -39,10 +71,11 @@ O comando de sincronização manual importa **somente os históricos** sob lock;
 - Numeração/reserva F13.2 e gravação de pedidos no histórico; exemplo Círculo `CI-20261112-001`, PDF encontrado/reutilizado e histórico salvo.
 - Pedido Círculo `CI-20261116-001`: numeração, PDF, histórico, limpeza da montagem, importação pela V3, homologação, faturamento/recebimento e atualização dos saldos em teste.
 - Pedidos EuroRoma/Círculo homologados na V3 em 17/11/2026: `ER-20261117-001` e `CI-20261117-002`.
-- Gatilhos e diagnósticos do LAB foram observados em execuções anteriores. Os gatilhos e código **atualmente instalados** nas montagens e no novo projeto central não estão auditados nesta implantação.
+- **Importação de XMLs já exercitada com múltiplos arquivos** no laboratório, inclusive com integração de notas e itens; não será refeita a homologação genérica desse importador.
+- O responsável confirmou que, hoje, os **únicos gatilhos ativos são os `onEdit` das planilhas de montagem**. É a configuração informada pelo responsável, não uma leitura independente dos acionadores via conector.
 
 **Verificações ainda específicas da nova instalação — sem refazer tudo:**
-- Comparar o Apps Script instalado em EuroRoma/Círculo com o pacote revisado no GitHub, incluindo o único gatilho interno de reserva/edição e os menus.
+- Confrontar apenas as versões realmente instaladas com o pacote revisado no GitHub, preservando os gatilhos `onEdit` existentes nas montagens e os menus. Não recriar gatilhos de sincronização.
 - Confirmar se a versão efetivamente instalada habilita a geração PDF; no pacote comum ainda versionado no GitHub a exportação é bloqueada por flag.
 - A geração **XLSX nova** tem implementação no repositório, mas não há teste funcional real de exportação registrado; realizar **somente se for usar XLSX já no início**.
 - Executar o diagnóstico da nova Consolidadora (sem escrita); conferir 0 gatilhos de sincronização automatizada inicialmente, nenhuma fonte ativa sem liberação.
@@ -50,6 +83,6 @@ O comando de sincronização manual importa **somente os históricos** sob lock;
 
 ## Verificações desta revisão
 
-A planilha foi editada preservando as demais 15 abas; a aba extra de abertura foi removida e as observações da aba `Fornecedores` atualizadas. O painel do código foi alterado para documentar o **pedido novo como único caminho**. As verificações em memória anteriores de sintaxe e segurança não substituem execução dos scripts instalados.
+A planilha foi editada preservando as 14 abas operacionais em uso; foram removidas a aba vazia de abertura e a aba vazia `Destinos - Saldos LAB`. As observações da aba `Fornecedores` foram atualizadas. O painel do código foi alterado para documentar o **pedido novo como único caminho**. As verificações em memória anteriores de sintaxe e segurança não substituem execução dos scripts instalados.
 
 **Estado:** estrutura de produção preparada e branch em revisão; **nenhum pedido real, NF, saldo ou gatilho foi criado/ativado pelo assistente**. Manter fornecedores inativos até instalar a versão correta e conferir rapidamente os gatilhos.
