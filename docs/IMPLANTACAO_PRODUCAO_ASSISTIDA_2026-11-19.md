@@ -86,3 +86,19 @@ O comando de sincronização manual importa **somente os históricos** sob lock;
 A planilha foi editada preservando as 14 abas operacionais em uso; foram removidas a aba vazia de abertura e a aba vazia `Destinos - Saldos LAB`. As observações da aba `Fornecedores` foram atualizadas. O painel do código foi alterado para documentar o **pedido novo como único caminho**. As verificações em memória anteriores de sintaxe e segurança não substituem execução dos scripts instalados.
 
 **Estado:** estrutura de produção preparada e branch em revisão; **nenhum pedido real, NF, saldo ou gatilho foi criado/ativado pelo assistente**. Manter fornecedores inativos até instalar a versão correta e conferir rapidamente os gatilhos.
+
+## Adequação dos scripts de pedidos — EuroRoma e Círculo
+
+Em 19/11/2026 os **cinco arquivos** de `pedidos/comum/` foram preparados para o perfil `PRODUCAO_ASSISTIDA` na branch `implantacao/producao-assistida-v3`.
+
+- PDF e XLSX comerciais **habilitados no código versionado**. A emissão preserva a reserva F13.2 e a assinatura SHA-256; `salvarPedido()` **exige PDF já emitido e validado** em produção.
+- A configuração do pacote valida fornecedor, CNPJ, montagem, histórico oficial, pasta comercial e o ID desta Consolidadora, bloqueando o LAB e pares cruzados.
+- Os menus/diagnósticos agora refletem `PRODUCAO`. Inatividade deliberada de fornecedores durante implantação é pendência, não erro crítico. **Gatilho `f132AoEditarPedido` mantido**, sem alteração de rotina nem instalação de outro acionador.
+- `Configurações!B17` das duas montagens aponta para a Consolidadora de produção; `B14` aponta para pastas de saída exclusivas (criadas vazias). `B16` continua `DESATIVADA`, `B20=NÃO`, `B21=DESATIVADA`; as configurações não disparam qualquer importação ou publicação.
+- Pastas comerciais: EuroRoma `1M5y3UQKO8eGF9IfO-7qwrTzOsMch9Dr9`; Círculo `1Ah36Uhgsxl4BK_hDLkSVEy4nIfrJ1qEz`. PDFs e XLSX antigos de **teste** continuam no diretório anterior.
+- A referência de **histórico V3 alternativo LAB** em `Configurações!B22` da EuroRoma foi limpa; os históricos oficiais em `B7` foram preservados.
+- Antes da produção, foram encontrados arquivos PDF e XLSX dos dois fornecedores (testes de novembro) na pasta anterior. Novos testes gerais de exportação não são necessários somente para repetir o que já foi comprovado.
+- O pacote de pedidos passou em **14/14 verificações isoladas com dublês JS** e os cinco arquivos passaram em verificação sintática. O teste integral Node ainda não foi executado em runner Node nesta rodada.
+
+**Limite da execução:** apenas GitHub + configurações das planilhas foram alterados. Os projetos Apps Script **instalados nas montagens não foram editados por conector** e precisam receber os cinco arquivos, conforme `pedidos/comum/README.md`, antes de usar as novas funções de exportação/salvamento.
+
