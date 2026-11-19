@@ -128,7 +128,7 @@ function pedPDFConferido_(pasta, numero, hash) {
 
 /** Gera no máximo um PDF por número; alterações posteriores não passam em silêncio. */
 function gerarPDF(semAlerta) {
-  pedExigirExportacao_();
+  pedExigirExportacao_('PDF');
   var lock=LockService.getScriptLock();
   if(!lock.tryLock(30000))throw new Error('Outro pedido está sendo emitido. Tente novamente.');
   var saida;
@@ -232,7 +232,10 @@ function salvarPedido() {
     const {ss,pedido}=pedPedido_();
     const numero=pedNumero_(pedido);
     pedValidarReservaF13_4_(pedido,pedAba_(ss,CONFIG.ABA_PDF));
-    if(PED_EXPORTACAO_HABILITADA){
+    // Em produção não existe a exceção de TESTE que salvava sem PDF.
+    if(PED_PERFIL_INSTALACAO==='PRODUCAO_ASSISTIDA' && !PED_EXPORTACAO_PDF_HABILITADA)
+      throw new Error('PDF desabilitado: salvamento de pedido real bloqueado.');
+    if(PED_PERFIL_INSTALACAO==='PRODUCAO_ASSISTIDA' || PED_EXPORTACAO_PDF_HABILITADA){
       const prova=pedAssinaturaPedidoF13_4_(pedido,numero);
       pedPDFConferido_(pedPastaPDF_(ss),numero,prova.hash);
     }
