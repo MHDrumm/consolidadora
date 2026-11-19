@@ -72,13 +72,16 @@ function testarRegrasConsolidadoraV3() {
   teste('Prévia alterada bloqueia',()=>bloqueia(()=>ceConfirmar_({confirmado:true,token:'outro'},{tipo:'TESTE'})));
   teste('Confirmação explícita obrigatória',()=>bloqueia(()=>ceConfirmar_({token:ceToken_({tipo:'TESTE'})},{tipo:'TESTE'})));
   teste('Fonte derivada do cadastro único',()=>{
+    const prod=CE_CONFIG.PERFIL_INSTALACAO==='PRODUCAO_ASSISTIDA',
+      montagem=prod?CE_ISOLAMENTO.FONTES_PRODUCAO.EUROROMA.montagem:'MONTAGEM',
+      historico=prod?CE_ISOLAMENTO.FONTES_PRODUCAO.EUROROMA.historico:'HISTORICO';
     const fonte=ceFontesDoCadastro_({lista:[{
       id:'07182774000120',nome:'EuroRoma',cnpj:'07182774000120',ativo:'Sim',
-      idFonte:'EUROROMA',montagem:'MONTAGEM',historico:'HISTORICO',
+      idFonte:'EUROROMA',montagem,historico,
       aba:'Pedido',prefixo:'Pedido_',modo:'SOMENTE PREPARAÇÃO',fonteAtiva:'SIM',obs:'teste'
     }]});
     ceAssert_(fonte.lista.length===1 && fonte.idx.get('EUROROMA').cnpj==='07182774000120' &&
-      fonte.idx.get('EUROROMA').historico==='HISTORICO','Projeção da fonte incorreta.');
+      fonte.idx.get('EUROROMA').historico===historico,'Projeção da fonte incorreta.');
   });
   teste('Fornecedor sem fonte de pedidos é permitido',()=>ceAssert_(
     ceFontesDoCadastro_({lista:[{id:'12345678901234',nome:'Sem pedidos',cnpj:'12345678901234',ativo:'SIM'}]}).lista.length===0,
