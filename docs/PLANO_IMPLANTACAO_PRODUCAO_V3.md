@@ -18,22 +18,22 @@ O registro técnico FAT pode continuar existindo como parte do vínculo da NF; *
 - [x] Rodar `diagnosticarConsolidadoraV3()` após os últimos recebimentos. **Aprovado em 18/11/2026 às 16h53 (BRT)**: V3.0.5, `INTEGRIDADE_OK`, 0 erros, 0 avisos, 0 operações incompletas, único gatilho `f135SincronizacaoAgendada`, externas desligadas, 0 dados alterados. Registro e totais em [Auditoria final](AUDITORIA_FINAL_V3_2026-11-18.md#fechamento-do-gate-g5--18112026-16h53-brt).
 - [ ] Registrar versão GitHub, versões dos seis módulos da Consolidadora e dos cinco módulos comuns das montagens; guardar exportação do projeto Apps Script + manifesto.
 - [ ] Inventariar, por conta proprietária, gatilhos, responsáveis, permissões e destinos de escrita; revisar ocorrência de falha `onOpen`.
-- [ ] **Acionadores e montagens pendentes:** o responsável informou ter excluído `f135SincronizacaoAgendada` e que as montagens somente usam gatilhos de edição interna. Os **dois históricos já foram limpos** em 19/11/2026, após backup. `Configurações!B17/B21` das montagens ainda apontam/autorizam saldos do LAB; confirmar os acionadores no Apps Script e preparar isolamento antes de limpar ou reconfigurar as duas montagens. [Evidências F14.1](F14_1_INVENTARIO_E_PREPARACAO_SEGREGADA_2026-11-19.md).
+- [ ] **Acionadores e montagens pendentes:** o responsável informou ter excluído `f135SincronizacaoAgendada` e que as montagens somente usam gatilhos de edição interna. Os **dois históricos já foram limpos** em 19/11/2026, após backup. A montagem salva no histórico; a V3 lê o histórico. `Configurações!B17` é referência diagnóstica para o pacote comum e `B21` é um indicador de TESTE, não habilitação de escrita; o retorno de saldos F/G foi feito pela **V3 LAB** mediante configuração e autorizações próprias. Conferir o código efetivamente instalado e preparar a higienização restrita das montagens. [Evidências F14.1](F14_1_INVENTARIO_E_PREPARACAO_SEGREGADA_2026-11-19.md).
 - [x] Criadas e verificadas **seis cópias LAB** em `HistoricoDesenvolvimentoConsolidadora/LAB V3 — Congelamento 2026-11-19`, incluindo os dois pedidos, os dois históricos, o histórico EuroRoma alternativo e a Consolidadora V3. **Ainda pendentes:** inventário de outros recursos auxiliares, exportação dos códigos efetivamente instalados/manifestos, acionadores por conta e preservação formal da pasta XML. [Inventário F14.1](F14_1_INVENTARIO_E_PREPARACAO_SEGREGADA_2026-11-19.md).
 - [x] G1 validado no LAB; G2 e G3 encerrados por aceite expresso do responsável em 19/11/2026, com riscos residuais documentados (sem ensaios práticos adicionais).
 - [x] **G4 encerrado na homologação funcional por aceite do responsável em 19/11/2026:** 17 testes simulados, cinco cópias movidas diretamente no Drive, e prévia atualizada do Apps Script às 11h03 com 10 XMLs classificados `MES_ABERTO`, 0 movimentações ou alterações. **Não é validação da execução do gatilho mensal**, que permanece para a implantação. [Evidência](G4_MOVIMENTACAO_DUPLICADOS_2026-11-19.md).
 
 ## Fase B — preparar objetos exclusivos de produção (sem ativação)
 
-Os IDs **ainda não foram definidos**. Os campos abaixo são placeholders; não usar IDs existentes de laboratório:
+**Revisão da decisão de implantação:** o responsável optou por **reaproveitar os IDs atuais das duas montagens e dos dois históricos** depois da segregação e limpeza; **somente a nova Consolidadora, XMLs e integrações terão IDs exclusivos**. Os históricos já foram limpos; as montagens aguardam higienização restrita. A presença da referência V3 LAB em `Configurações!B17` não significa envio direto de pedidos: o pedido é salvo no histórico e a Consolidadora é que o lê. A sincronização de saldos no sentido inverso foi uma função **separada e exclusiva de LAB**.
 
 | Objeto | ID de PRODUÇÃO | Regra |
 | --- | --- | --- |
-| Consolidadora V3 | PENDENTE | Arquivo novo; tabelas vazias de movimentos de teste |
-| Montagem EuroRoma | PENDENTE | Cadastro e layout conferidos; sem pedidos fictícios |
-| Histórico EuroRoma | **HISTÓRICO LIMPO** | 3 abas fictícias removidas; índice e reservas limpos; ID e cabeçalhos preservados; validar numeração futura |
-| Montagem Círculo | PENDENTE | Cadastro e layout conferidos; sem pedidos fictícios |
-| Histórico Círculo | **HISTÓRICO LIMPO** | 6 abas fictícias removidas; índice e reservas limpos; ID e cabeçalhos preservados; validar numeração futura |
+| Consolidadora V3 | `1igcHzQU4DYGAerIFFSBfGwk-BJffP5scvLpuO2DFxRA` (PRÉ-PRODUÇÃO) | Cópia estrutural limpa e bloqueada; instalação funcional separada ainda pendente |
+| Montagem EuroRoma | `1IHgGRuZN3Q9afTybkw6Dd0MhtqpClVsGwtxxAVcdVGU` (reaproveitar) | Quantidades de pedido vazias; limpar resíduos F/G e indicadores LAB; preservar fórmulas e cadastro |
+| Histórico EuroRoma | `1NgD6YhE3F3IADNzN3Ruv5O9DPajw8CELMDsfFYbXFAY` (reaproveitar) | **Histórico limpo:** 3 abas fictícias removidas; índice e reservas limpos; cabeçalhos preservados; validar numeração futura |
+| Montagem Círculo | `17ZNpWUT5izJCFNVZ04KXy64Rai59wnK6U5A2PKiZ-I0` (reaproveitar) | Quantidades de pedido vazias; limpar resíduos F/G e indicadores LAB; preservar fórmulas e cadastro |
+| Histórico Círculo | `1f1L_n5didFvVQNQV3XLTZan0gP8HE8blagIjl7JFi4w` (reaproveitar) | **Histórico limpo:** 6 abas fictícias removidas; índice e reservas limpos; cabeçalhos preservados; validar numeração futura |
 | Pasta XML de entrada | PENDENTE | Somente XMLs destinados à operação real |
 | Destino de XMLs processados/arquivo | PENDENTE | Política para não ultrapassar 200 arquivos ativos |
 | Destino de erro/quarentena | PENDENTE | Evitar reprocessamento infinito sem diagnóstico |
@@ -43,7 +43,8 @@ Os IDs **ainda não foram definidos**. Os campos abaixo são placeholders; não 
 - [ ] Implantar **ambiente PROD realmente separado**, com proprietário, permissões e IDs próprios e verificação explícita da ausência de gatilhos LAB.
 - [ ] Definir como os cadastros serão transportados **sem movimentos fictícios**; validar fornecedor, CNPJ, SKU, código, unidade e equivalências.
 - [ ] Estabelecer posição inicial: pedidos reais ainda abertos na fábrica, NFs reais em trânsito, mercadorias já recebidas e saldos físicos. Uma V3 nova **não deve assumir zero** sem reconciliação e assinatura do responsável.
-- [ ] Definir a numeração e a forma de separar pedido de TESTE e pedido REAL no histórico e na impressão PDF/XLSX.
+- [ ] Definir a numeração e a forma de separar pedido de TESTE e pedido REAL no histórico e na impressão PDF/XLSX; revisar `Pedido!H2` e `D5` nas duas montagens antes de novas reservas.
+- [ ] Limpar **seis pares residuais F/G** de saldos LAB em Pedido (EuroRoma linhas 11/45/203; Círculo 1395/1397/1405), além de notas/indicadores LAB, após revalidação e sem tocar nas fórmulas, contagens por família ou no código. `Pedido!I` já não tem quantidades a limpar. [Diagnóstico F14](F14_1_INVENTARIO_E_PREPARACAO_SEGREGADA_2026-11-19.md).
 - [ ] Definir a retenção e auditoria de XMLs por **ID de arquivo/chave/hash** e verificar limite atual de 200 itens; o algoritmo atual de nome/mtime precisa de decisão de robustez antes do uso contínuo.
 - [ ] Definir ativação do módulo 07 e gatilho mensal independente (com diagnóstico de gatilhos ajustado), e validar o primeiro fechamento automático em ambiente separado. **Não fazem parte do aceite funcional já concedido ao G4.**
 
