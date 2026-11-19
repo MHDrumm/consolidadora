@@ -1,11 +1,11 @@
-/** Controle de estoques e recebimentos — V3.0.5 — 18/11/2026.
+/** Controle de estoques e recebimentos — V3.1.0 — 19/11/2026.
  * Seis módulos, uma interface. Produção assistida usa operações manuais, sem integrações externas.
  * Não há efeitos colaterais ao carregar o código. Os dados antigos são preservados.
  */
 const CE_CONFIG = Object.freeze({
   VERSAO: '3.1.0', AMBIENTE: 'PRODUCAO',
-  // Perfil da instalacao controla IDs, perfil de dados e operacoes permitidas.
-  // Nao copiar este arquivo para LAB nem mudar IDs sem validar perfil e pasta XML.
+  // Perfil controla os IDs e as operacoes permitidas.
+  // Nunca copiar esta configuracao para LAB nem trocar os IDs sem atualizar as validacoes.
   PERFIL_INSTALACAO: 'PRODUCAO_ASSISTIDA',
   AUTORIZAR_GATILHO: false, // Permissao para INSTALAR, nao cria gatilho ao carregar.
   PLANILHA_ID: '1igcHzQU4DYGAerIFFSBfGwk-BJffP5scvLpuO2DFxRA',
@@ -27,11 +27,11 @@ const CE_CONFIG = Object.freeze({
 });
 
 /**
- * Referencias fixas para BLOQUEAR mistura de fornecedores, arquivos e ambientes.
- * Os quatro arquivos originais de pedidos/historicos devem ser reaproveitados
- * na implantacao futura, mas NUNCA como fontes de ensaio da PRE_PRODUCAO.
- * Este arquivo continua configurado para o LAB; a PRE_PRODUCAO requer
- * uma copia revisada em branch e uma pasta XML propria ainda nao criada.
+ * Referencias fixas para BLOQUEAR mistura entre as instalacoes.
+ * PRODUCAO_ASSISTIDA: Consolidadora propria, pedidos e historicos reais
+ * dos dois fornecedores e a pasta Entrada XML original acordada.
+ * LAB: planilha separada. PRE_PRODUCAO: perfil legado de testes.
+ * Nenhum gatilho automatico ou atualizacao de F/G e habilitado.
  */
 const CE_ISOLAMENTO = Object.freeze({
   LAB_PLANILHA: '15E_t21P8x_EBHQD3Qjm7D0aQvElaowhszVTjoee13m0',
