@@ -38,7 +38,7 @@ O gatilho **importa XMLs**, mas **não homologa faturamentos, não confirma vín
 
 ## Arquivamento opcional de XMLs — ainda não instalar
 
-O arquivo [`pacote/07_Arquivamento_XML_Mensal_OPCIONAL.gs`](pacote/07_Arquivamento_XML_Mensal_OPCIONAL.gs) prepara o fechamento mensal por ano/mês, com pasta `Entrada` e raiz `XML Recebidos`. **Não está instalado nem habilitado.** Existem duas pastas `2026` na raiz, por isso o módulo as bloqueia até a conciliação. Consulte [as instruções e evidências do G1](docs/ARQUIVAMENTO_XML_MENSAL_OPCIONAL_V3.md).
+O arquivo [`pacote/07_Arquivamento_XML_Mensal_OPCIONAL.gs`](pacote/07_Arquivamento_XML_Mensal_OPCIONAL.gs) prepara o fechamento mensal por ano/mês, com pasta `Entrada` e raiz `XML Recebidos`. O usuário copiou uma versão anterior para executar a prévia no Apps Script, mas **o arquivamento permanece desativado e sem gatilho mensal**. A pasta `2026` duplicada já foi resolvida. A versão atual do GitHub compara colisões de nome por SHA-256 e emite relatório de fechamento com pendências, sem apagar arquivos. Consulte [as instruções e evidências do G1](docs/ARQUIVAMENTO_XML_MENSAL_OPCIONAL_V3.md).
 
 ## Testes locais
 
