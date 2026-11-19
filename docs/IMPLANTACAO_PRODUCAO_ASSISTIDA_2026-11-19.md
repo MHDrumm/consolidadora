@@ -1,49 +1,55 @@
 # Consolidadora V3 — implantação gradual em PRODUÇÃO ASSISTIDA
 
-**Decisão:** 19/11/2026. O usuário optou por abandonar a pré-produção formal e iniciar a operação real gradualmente, sem prazo dependente de novos pedidos/NFs. **Nenhum dos registros históricos do laboratório deve ser migrado como registro real.**
+**Decisão atualizada:** 19/11/2026. Implantação gradual diretamente em produção, sem fase formal de pré-produção. O saldo pendente já conhecido **será lançado como pedido novo na montagem do fornecedor**, para percorrer o mesmo fluxo de todos os demais pedidos. **Não haverá cadastro, aba, processamento ou script de abertura de saldos separado.** Nenhum dado de teste anterior será migrado como registro real.
 
-## Arquivos e segregação
+## Arquivos
 
 | Papel | Identificador |
 | --- | --- |
 | Consolidadora V3 — PRODUÇÃO ASSISTIDA | `1igcHzQU4DYGAerIFFSBfGwk-BJffP5scvLpuO2DFxRA` |
 | Pasta da instalação | `1qiAIJdZmX6Eaa8kB7cTT9doO0NXAUraB` |
-| Nova pasta de entrada XML, inicialmente vazia | `1ytOZyuA2pvT70YbL0RThT1CE3sthU9XK` |
-| Backup imediatamente anterior à conversão | `1b81y5-oL6LTnxrGJsi6VR8nzgNyzJZPmetVaBlxdzPw` |
-| LAB original (NÃO alterar nem importar) | `15E_t21P8x_EBHQD3Qjm7D0aQvElaowhszVTjoee13m0` |
+| Entrada exclusiva de XMLs da produção | `1ytOZyuA2pvT70YbL0RThT1CE3sthU9XK` |
+| Backup de antes da conversão | `1b81y5-oL6LTnxrGJsi6VR8nzgNyzJZPmetVaBlxdzPw` |
+| LAB original (preservar como teste) | `15E_t21P8x_EBHQD3Qjm7D0aQvElaowhszVTjoee13m0` |
 
-A planilha de produção foi renomeada **sem trocar seu ID** e conserva as 15 abas operacionais limpas. A aba adicional `Abertura - Saldos Pendentes` é apenas um **registro manual de informações iniciais a conciliar**. **NÃO** alimenta `Pedidos`, `Saldo Fábrica`, `Movimentações`, NFs ou histórico automaticamente. Não inserir números/datas de pedidos inexistentes nem tratar o saldo inicial como novo pedido comercial emitido.
+A planilha conserva **15 abas operacionais**. A aba adicional `Abertura - Saldos Pendentes` foi excluída (estava vazia). Em `Fornecedores`, EuroRoma e Círculo têm os pares reais de montagem/histórico, mas permanecem `Ativo=Não` e `Fonte Pedidos Ativa=NÃO` até configurar e conferir a instalação central.
 
-Em `Fornecedores`, Círculo e EuroRoma estão com os **pares reais de montagem e histórico** previamente usados, mas continuam `Ativo=Não`, `Fonte Pedidos Ativa=NÃO`, `Modo Integração=SOMENTE PREPARAÇÃO`. Nenhuma fonte está liberada para processamento.
+## Regra única de entrada de saldos pendentes
 
-## Configuração de código nesta branch
+1. Preparar **um pedido novo** na planilha de montagem do fornecedor, utilizando as quantidades conhecidas de saldo pendente.
+2. Guardar no documento/observação do pedido uma identificação clara de que representa **saldo pendente preexistente informado pelo fornecedor**, para não confundir com solicitação adicional de mercadoria. A numeração é a numeração normal de pedidos, sem identificação fictícia; não se cria segundo processo.
+3. Usar a rotina habitual de **salvar pedido no histórico**; a Consolidadora importa **a partir do histórico**, nunca diretamente da montagem.
+4. Sincronizar **manualmente** o histórico na Consolidadora, conferir SKU, unidade, fornecedor e quantidades, e homologar o pedido.
+5. Quando chegar uma NF real, colocá-la na pasta exclusiva de XMLs, importar manualmente, conferir sua situação fiscal e vincular ao pedido; registrar recebimentos parciais ou integrais conforme a entrega física.
+6. O saldo será apurado por pedido e movimentações, sem uma segunda fonte de saldo inicial. Se surgir divergência, corrigir/conferir o pedido e seus vínculos; não duplicar o mesmo saldo.
 
-A branch `implantacao/producao-assistida-v3`, criada a partir de `revisao/f14-segregacao-preproducao-v3`, prepara a instalação central para:
-- `PERFIL_INSTALACAO=PRODUCAO_ASSISTIDA`, `AMBIENTE=PRODUCAO`, `VERSAO=3.1.0`; IDs fixos da Consolidadora e da nova entrada XML;
-- `AUTORIZAR_GATILHO=false`, `IMPORTAR_XMLS_AUTOMATICO=false`, `GRAVAR_SALDOS_LAB=false`, `SINCRONIZAR_SALDOS_LAB_AUTOMATICO=false`, `PUBLICAR_SALDOS=false`, `ENVIAR_FINANCEIRO=false`;
-- importação **manual somente de históricos**, sob lock, sem XMLs ou F/G na mesma operação;
-- apenas os pares autorizados de montagem/histórico de EuroRoma e Círculo; bloqueio de mistura de arquivos;
-- registros com rótulos distintos para produção e TESTE; XMLs internos de simulação **não são aceitos em produção**;
-- fila financeira exclusivamente interna e **sem envio**; gatilhos inesperados considerados erro de integridade no perfil de produção;
-- painel com `Operações` manuais em produção em vez de simulações LAB; campos de evidência/responsável não são preenchidos com textos fictícios.
+**Sem outros pedidos ou previsões de faturamento:** o pedido novo de saldo conhecido será o primeiro ciclo real de validação, e as NFs serão verificadas quando chegarem. Não há prazo externo para concluir esse ciclo.
 
-**Atenção:** as rotinas comerciais de expedição PDF/XLSX pertencem aos **Apps Scripts instalados nas montagens**, não à Consolidadora. O pacote de pedidos disponível no repositório ainda requer comparação com o código realmente instalado; neste trabalho **nenhum script instalado foi substituído**.
+## Configuração e restrições do código
 
-## Como começar sem novos faturamentos
+A branch `implantacao/producao-assistida-v3` prepara a instalação central para `PERFIL_INSTALACAO=PRODUCAO_ASSISTIDA`, `AMBIENTE=PRODUCAO`, `VERSAO=3.1.0`, com IDs exatos da planilha e pasta XML.
 
-1. Preencher `Abertura - Saldos Pendentes` com fornecedor, SKU, quantidade, unidade, data-base, referência (quando conhecida) e fonte da informação. Marcar `PENDENTE CONFERÊNCIA` enquanto faltar comprovação. **O registro não integra os cálculos operacionais**.
-2. Conciliar essas posições com histórico, pedidos já enviados, confirmações de fornecedor, itens efetivamente faturados e documentos de origem. Separar quantidade pendente em fábrica da já faturada/em trânsito e da recebida.
-3. Quando houver **pedido/posição de origem comprovada**, definir o tratamento de abertura no histórico do fornecedor. Não inventar um novo pedido comercial para representar um saldo antigo. Se a origem não existir, primeiro projetar/documentar uma rotina explícita de **saldo de abertura**, com justificativa, e testar a conciliação antes de contabilizar.
-4. Auditar os gatilhos, o código Apps Script instalado e a numeração dos dois arquivos de montagem; conferir PDF/XLSX. Configurar `Configurações!B17` das montagens para a nova Consolidadora somente quando o código instalado estiver pronto; essa célula é referência **diagnóstica** e não envia o pedido.
-5. Instalar a versão central revisada **apenas** na Consolidadora de produção; executar diagnóstico sem escrita, confirmar 0 gatilhos e 0 fontes ativas inicialmente. Não instalar `f135`.
-6. Ativar manualmente um fornecedor quando existir pedido/posição conciliada; importação de pedido ocorre **montagem → histórico → Consolidadora**. Homologar com documentação real.
-7. Quando houver NF autorizada, copiar o XML para a nova pasta e executar importação **manual**; verificar situação fiscal externa, código/unidade, vínculo com o pedido e, separadamente, o recebimento físico. Registrar recebimento parcial quando aplicável.
-8. Liberar automações e sincronização para montagens somente por **revisão futura específica**, com logs e idempotência conferidos.
+Permanecem desligados: `AUTORIZAR_GATILHO`, `IMPORTAR_XMLS_AUTOMATICO`, `GRAVAR_SALDOS_LAB`, `SINCRONIZAR_SALDOS_LAB_AUTOMATICO`, `PUBLICAR_SALDOS` e `ENVIAR_FINANCEIRO`.
 
-## Verificações executadas nesta rodada
+O comando de sincronização manual importa **somente os históricos** sob lock; a importação de XML é acionada separadamente. Na produção não se aceitam XMLs de simulação CEV3; PDF/XLSX pertencem ao projeto Apps Script das montagens.
 
-- Planilha: alterações de conteúdo na cópia de produção, sem registros de pedidos/NFs e sem modificar as montagens e históricos originais.
-- Código: os **seis módulos** passaram por verificação sintática com o parser JavaScript; contrato de perfil validado no ambiente JavaScript e casos de bloqueio de pasta LAB, gatilhos, fonte cruzada, XML simulado, F/G, publicação/financeiro e sincronização manual foram executados com **dublês em memória**.
-- A suíte Node `node --test` **não foi executada** em runner Node; nem os gatilhos de outros proprietários, nem a revisão do Apps Script **efetivamente instalado** foram verificados.
+## Não repetir a homologação já executada
 
-**Status:** planilha **preparada para cadastro de abertura**, configuração do código versionada **em revisão**, **operação real ainda NÃO ativada**. Manter fornecedores inativos até comparar instalação e executar ensaio manual controlado.
+**Fluxos já demonstrados em TESTE no LAB:**
+- Numeração/reserva F13.2 e gravação de pedidos no histórico; exemplo Círculo `CI-20261112-001`, PDF encontrado/reutilizado e histórico salvo.
+- Pedido Círculo `CI-20261116-001`: numeração, PDF, histórico, limpeza da montagem, importação pela V3, homologação, faturamento/recebimento e atualização dos saldos em teste.
+- Pedidos EuroRoma/Círculo homologados na V3 em 17/11/2026: `ER-20261117-001` e `CI-20261117-002`.
+- Gatilhos e diagnósticos do LAB foram observados em execuções anteriores. Os gatilhos e código **atualmente instalados** nas montagens e no novo projeto central não estão auditados nesta implantação.
+
+**Verificações ainda específicas da nova instalação — sem refazer tudo:**
+- Comparar o Apps Script instalado em EuroRoma/Círculo com o pacote revisado no GitHub, incluindo o único gatilho interno de reserva/edição e os menus.
+- Confirmar se a versão efetivamente instalada habilita a geração PDF; no pacote comum ainda versionado no GitHub a exportação é bloqueada por flag.
+- A geração **XLSX nova** tem implementação no repositório, mas não há teste funcional real de exportação registrado; realizar **somente se for usar XLSX já no início**.
+- Executar o diagnóstico da nova Consolidadora (sem escrita); conferir 0 gatilhos de sincronização automatizada inicialmente, nenhuma fonte ativa sem liberação.
+- O primeiro pedido de saldo pendente servirá como validação prática **da instalação de produção** e da importação manual. Não é necessário criar novos pedidos fictícios de homologação.
+
+## Verificações desta revisão
+
+A planilha foi editada preservando as demais 15 abas; a aba extra de abertura foi removida e as observações da aba `Fornecedores` atualizadas. O painel do código foi alterado para documentar o **pedido novo como único caminho**. As verificações em memória anteriores de sintaxe e segurança não substituem execução dos scripts instalados.
+
+**Estado:** estrutura de produção preparada e branch em revisão; **nenhum pedido real, NF, saldo ou gatilho foi criado/ativado pelo assistente**. Manter fornecedores inativos até instalar a versão correta e conferir rapidamente os gatilhos.
