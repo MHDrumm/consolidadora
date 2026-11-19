@@ -4,6 +4,10 @@
  */
 const CE_CONFIG = Object.freeze({
   VERSAO: '3.0.5', AMBIENTE: 'TESTE',
+  // Perfil da INSTALACAO, independente do ambiente fiscal/operacional TESTE.
+  // Nao trocar somente PLANILHA_ID: a validacao abaixo exige segregacao completa.
+  PERFIL_INSTALACAO: 'LAB',
+  AUTORIZAR_GATILHO: true, // Permissao para INSTALAR, nao cria gatilho ao carregar.
   PLANILHA_ID: '15E_t21P8x_EBHQD3Qjm7D0aQvElaowhszVTjoee13m0',
   PASTA_XML_ID: '1EC43U2jyUUBV9aM2a-TzuV5exoqsNKIF',
   INTERVALO_MINUTOS: 15, MAX_LINHAS: 10000, MAX_ITENS_OPERACAO: 300,
@@ -20,6 +24,27 @@ const CE_CONFIG = Object.freeze({
   GRAVAR_SALDOS_LAB: true, SINCRONIZAR_SALDOS_LAB_AUTOMATICO: true,
   IMPORTAR_XMLS_AUTOMATICO: true,
   PUBLICAR_SALDOS: false, ENVIAR_FINANCEIRO: false
+});
+
+/**
+ * Referencias usadas exclusivamente para BLOQUEAR misturas de instalacoes.
+ * Os quatro arquivos originais de pedidos/historicos devem ser reaproveitados
+ * na implantacao futura, mas NUNCA como fontes de ensaio da PRE_PRODUCAO.
+ * Este arquivo continua configurado para o LAB; a PRE_PRODUCAO requer
+ * uma copia revisada em branch e uma pasta XML propria ainda nao criada.
+ */
+const CE_ISOLAMENTO = Object.freeze({
+  LAB_PLANILHA: '15E_t21P8x_EBHQD3Qjm7D0aQvElaowhszVTjoee13m0',
+  LAB_XML_ENTRADA: '1EC43U2jyUUBV9aM2a-TzuV5exoqsNKIF',
+  LAB_XML_RAIZ: '19bTKlyYiWpedZvyq4ufA4Ou1-BZpNPck',
+  PRE_PRODUCAO_PLANILHA: '1igcHzQU4DYGAerIFFSBfGwk-BJffP5scvLpuO2DFxRA',
+  FONTES_NAO_USAR_EM_PRE_PRODUCAO: Object.freeze([
+    '1IHgGRuZN3Q9afTybkw6Dd0MhtqpClVsGwtxxAVcdVGU', // pedido EuroRoma
+    '17ZNpWUT5izJCFNVZ04KXy64Rai59wnK6U5A2PKiZ-I0', // pedido Circulo
+    '1NgD6YhE3F3IADNzN3Ruv5O9DPajw8CELMDsfFYbXFAY', // historico EuroRoma
+    '1f1L_n5didFvVQNQV3XLTZan0gP8HE8blagIjl7JFi4w', // historico Circulo
+    '1XaoaRV8_UvGi9lG20onLyF5i1yxu_DNie0vSR54A35o'  // historico LAB alternativo
+  ])
 });
 
 const CE_TABELAS = Object.freeze({
@@ -562,16 +587,70 @@ function ceMeta_(texto) {
 }
 function ceComMeta_(anterior,registro) { const obs=ceMeta_(anterior).anterior; return ceJsonTexto_((obs?obs+'\n':'')+'[CEV3]'+ceJson_(registro)); }
 function ceJsonTexto_(s) {ceAssert_(s.length<=CE_CONFIG.MAX_CELULA_JSON,'Registro técnico excede limite de célula.');return s;}
+/**
+ * Contrato fail-closed do LAB e da futura PRE_PRODUCAO (ambos em TESTE).
+ * Nao reconfigura planilhas/pastas, nao abre Drive e nao cria gatilhos.
+ * A mera troca de ID, perfil, flags ou ambiente isoladamente nao desbloqueia
+ * o novo alvo. O perfil PRE_PRODUCAO requer pasta XML segregada e todas
+ * as automatizacoes/gravacoes de saldos desativadas.
+ */
+function ceValidarInstalacao_(cfg,planilhaVinculada) {
+  const c=cfg||CE_CONFIG,perfil=ceTxt_(c.PERFIL_INSTALACAO),
+    planilha=ceId_(c.PLANILHA_ID),xml=ceId_(c.PASTA_XML_ID);
+  ceAssert_(c.AMBIENTE==='TESTE',
+    'Esta revisao opera exclusivamente em TESTE; PRODUCAO nao esta homologada.');
+  ceAssert_(c.PUBLICAR_SALDOS===false&&c.ENVIAR_FINANCEIRO===false,
+    'Integracoes externas devem permanecer bloqueadas.');
+  if(perfil==='LAB'){
+    ceAssert_(planilha===CE_ISOLAMENTO.LAB_PLANILHA&&
+      xml===CE_ISOLAMENTO.LAB_XML_ENTRADA,
+      'Perfil LAB: planilha e pasta XML devem ser as originais do laboratorio.');
+  }else if(perfil==='PRE_PRODUCAO'){
+    ceAssert_(planilha===CE_ISOLAMENTO.PRE_PRODUCAO_PLANILHA,
+      'Perfil PRE_PRODUCAO: ID de planilha diferente da copia segregada.');
+    ceAssert_(/^[A-Za-z0-9_-]{20,}$/.test(xml)&&
+      xml!==CE_ISOLAMENTO.LAB_XML_ENTRADA&&
+      xml!==CE_ISOLAMENTO.LAB_XML_RAIZ,
+      'Perfil PRE_PRODUCAO exige uma pasta XML propria, ainda nao configurada.');
+    ceAssert_(c.GRAVAR_SALDOS_LAB===false&&
+      c.SINCRONIZAR_SALDOS_LAB_AUTOMATICO===false&&
+      c.IMPORTAR_XMLS_AUTOMATICO===false&&
+      c.AUTORIZAR_GATILHO===false,
+      'Perfil PRE_PRODUCAO: automatizacoes, gatilhos e escrita F/G devem estar desativados.');
+  }else{
+    ceAssert_(false,'Perfil de instalacao desconhecido: '+perfil);
+  }
+  if(planilhaVinculada!==undefined){
+    ceAssert_(ceId_(planilhaVinculada)===planilha,
+      'Projeto Apps Script vinculado a outra planilha; nenhuma operacao permitida.');
+  }
+  return {perfil,planilha,pastaXml:xml,gatilhoAutorizado:c.AUTORIZAR_GATILHO===true};
+}
+function ceFontePreProducaoSegura_(cfg,montagem,historico) {
+  if(cfg.PERFIL_INSTALACAO!=='PRE_PRODUCAO')return true;
+  const m=ceId_(montagem),h=ceId_(historico),
+    proibidos=CE_ISOLAMENTO.FONTES_NAO_USAR_EM_PRE_PRODUCAO;
+  ceAssert_(m&&h&&m!==h&&m!==ceId_(cfg.PLANILHA_ID)&&
+    !proibidos.includes(m)&&!proibidos.includes(h),
+    'PRE_PRODUCAO: fonte referencia montagem/historico original ou LAB. Use copias isoladas.');
+  return true;
+}
+function ceGatilhoPermitido_(cfg) {
+  ceValidarInstalacao_(cfg);
+  ceAssert_(cfg.PERFIL_INSTALACAO==='LAB'&&cfg.AUTORIZAR_GATILHO===true,
+    'Instalacao de gatilho bloqueada fora do LAB nesta revisao.');
+  return true;
+}
 function ceAmbiente_() {
-  // Produção exige homologação de implantação e migração próprias. Alterar a flag não libera produção.
-  ceAssert_(CE_CONFIG.AMBIENTE==='TESTE','Esta versão opera exclusivamente em TESTE.');
-  ceAssert_(CE_CONFIG.PUBLICAR_SALDOS===false&&CE_CONFIG.ENVIAR_FINANCEIRO===false,
-    'Integrações externas devem permanecer bloqueadas.');
+  // O perfil de instalacao e o ambiente sao controles independentes.
+  ceValidarInstalacao_(CE_CONFIG);
 }
 function ceSS_() {
   ceAmbiente_();
   const ss=SpreadsheetApp.getActiveSpreadsheet();
-  ceAssert_(ss && ss.getId()===CE_CONFIG.PLANILHA_ID,'Execute no projeto vinculado à Consolidadora V3 (laboratório).'); return ss;
+  ceAssert_(ss,'Execute no Apps Script vinculado a planilha correta.');
+  ceValidarInstalacao_(CE_CONFIG,ss.getId());
+  return ss;
 }
 function ceLock_(fn) {
   ceAmbiente_(); const lock=LockService.getScriptLock(); ceAssert_(lock.tryLock(30000),'Outra operação está em andamento.');
@@ -607,6 +686,7 @@ function ceFontesDoCadastro_(cadastro) {
     if(campos.every(v=>!ceTxt_(v)))return;
     ceAssert_(campos.every(v=>!!ceTxt_(v)),'Fonte de pedidos incompleta para '+ceTxt_(r.nome)+'.');
     const id=ceTxt_(r.idFonte),ativo=ceNorm_(r.fonteAtiva);
+    ceFontePreProducaoSegura_(CE_CONFIG,r.montagem,r.historico);
     ceAssert_(/^[A-Za-z0-9_-]+$/.test(id),'ID da fonte deve usar letras, números, hífen ou sublinhado.');
     ceAssert_(['SIM','NAO'].includes(ativo),'Fonte Pedidos Ativa deve ser SIM ou NÃO para '+id+'.');
     ceAssert_(!idx.has(id),'ID Fonte Pedidos duplicado: '+id);
