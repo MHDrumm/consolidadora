@@ -684,6 +684,11 @@ function ceFontesDoCadastro_(cadastro) {
   cadastro.lista.forEach(r=>{
     const campos=[r.idFonte,r.montagem,r.historico,r.aba,r.prefixo,r.modo,r.fonteAtiva];
     if(campos.every(v=>!ceTxt_(v)))return;
+    // A copia de PRE_PRODUCAO nasce com fornecedores inteiramente
+    // desativados e sem IDs externos. Esse placeholder nao e uma fonte.
+    if(CE_CONFIG.PERFIL_INSTALACAO==='PRE_PRODUCAO'&&
+      ceNorm_(r.ativo)==='NAO'&&ceNorm_(r.fonteAtiva)==='NAO'&&
+      !ceTxt_(r.montagem)&&!ceTxt_(r.historico))return;
     ceAssert_(campos.every(v=>!!ceTxt_(v)),'Fonte de pedidos incompleta para '+ceTxt_(r.nome)+'.');
     const id=ceTxt_(r.idFonte),ativo=ceNorm_(r.fonteAtiva);
     ceFontePreProducaoSegura_(CE_CONFIG,r.montagem,r.historico);
