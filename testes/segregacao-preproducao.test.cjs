@@ -99,6 +99,21 @@ test('Gatilho automatico bloqueado em PRE_PRODUCAO, inclusive se chamado diretam
   assert.deepEqual(eventos,['historicos','flush','unlock']);
 });
 
+test('Fornecedores explicitamente inativos e sem IDs sao aceitos somente na PRE_PRODUCAO',()=>{
+  const profileCode=core.replace("PERFIL_INSTALACAO: 'LAB'",
+    "PERFIL_INSTALACAO: 'PRE_PRODUCAO'");
+  const preCtx=vm.createContext({});
+  vm.runInContext(profileCode,preCtx);
+  const fonte={id:'CIRCULO',nome:'Circulo',cnpj:'84043009000170',ativo:'NAO',
+    idFonte:'CIRCULO',montagem:'',historico:'',aba:'Pedido',
+    prefixo:'Pedido_',modo:'SOMENTE PREPARACAO',fonteAtiva:'NAO'};
+  assert.equal(preCtx.ceFontesDoCadastro_({lista:[fonte]}).lista.length,0);
+  assert.throws(()=>preCtx.ceFontesDoCadastro_({lista:[{...fonte,ativo:'SIM'}]}),
+    /Fonte de pedidos incompleta/);
+  assert.throws(()=>ctx.ceFontesDoCadastro_({lista:[fonte]}),
+    /Fonte de pedidos incompleta/,'LAB continua recusando fonte parcial');
+});
+
 test('Modulos editados mantem sintaxe JavaScript valida', () => {
   for(const nome of ['pacote/01_Configuracoes_Nucleo.gs','pacote/02_Pedidos.gs',
     'pacote/05_Painel_Central.gs','pacote/06_Diagnosticos.gs'])
