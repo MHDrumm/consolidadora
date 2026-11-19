@@ -51,9 +51,9 @@ O original da NF 509068 permanece em `2026/10 - Outubro` com nome `2026-10-28_EC
 
 ## Etapas restantes
 
-1. Atualizar **todo o módulo 07** no Apps Script de TESTE, mantendo `HABILITADO: false`.
-2. Executar a prévia novamente; espera-se o registro dos **10 XMLs de novembro** como `MES_ABERTO`, caso o Drive e o livro fiscal permaneçam inalterados.
+1. **Módulo 07 atualizado manualmente e prévia validada** no Apps Script de TESTE com `HABILITADO: false`. A confirmação de movimentação do próprio módulo ainda não foi executada.
+2. **Prévia já executada em 19/11/2026 às 11h03:** 10 XMLs de novembro inspecionados, todos `MES_ABERTO`; 0 aptos, 0 candidatos, 0 conflitos, 0 dados alterados e 0 movimentações.
 3. Antes de ativar o gatilho mensal, ajustar o diagnóstico de gatilhos permitidos; habilitar apenas depois de autorização explícita e verificar uma execução mensal controlada.
 4. Definir a política de rastreabilidade/escala de importação antes da separação definitiva de produção.
 
-**Status G4:** limpeza controlada no Drive concluída; testes simulados do módulo concluídos; automatização mensal ainda **não habilitada** e gate G4 permanece em preparação.
+**Status G4 em 19/11/2026:** encerrado para a **homologação funcional** por aceite do responsável, após 17 ensaios simulados, organização controlada no Drive e prévia real atualizada. **A automatização mensal ainda não foi habilitada nem testada** e será validada durante a implantação. Nenhum dado de produção foi utilizado.
