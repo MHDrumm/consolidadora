@@ -188,6 +188,7 @@ function ceHtmlPainel_() {
         .withFailureHandler(e=>{target.textContent='';fail(e);})
         .cePainelPreviaPublicacaoSaldos();
     },true);
+    if(data&&data.ambiente!=='PRODUCAO'){
     button(actions,'Prévia de saldos — fornecedores autorizados (TESTE)',()=>{
       ultimoTokenSaldos='';
       const target=$('publicacaoPrevia');target.textContent='Conferindo todos os destinos de sincronização autorizados em TESTE...';
@@ -211,6 +212,7 @@ function ceHtmlPainel_() {
       }).withFailureHandler(fail).cePainelSincronizarSaldosTeste({confirmado:true,token});
     });
     sincronizar.id='sincronizarSaldosLab';sincronizar.disabled=!ultimoTokenSaldos;
+    } // Controles exclusivos do LAB; nao exibidos na producao.
     button(actions,'Copiar último JSON da prévia',()=>{
       if(!ultimoResultadoSaldos){msg('Nenhuma prévia foi executada neste painel ainda.',true);return;}
       const temp=add(document.body,el('textarea'));temp.value=ultimoResultadoSaldos;
@@ -231,7 +233,7 @@ function ceHtmlPainel_() {
   function diagnosis(root){const c=add(root,el('div',undefined,'card'));add(c,el('p','O diagnóstico lê as tabelas e confere rastreabilidade. Os testes internos usam dados em memória.','muted'));
     button(c,'Verificar integridade',()=>{setBusy(true);google.script.run.withSuccessHandler(r=>{setBusy(false);$('diag').textContent=JSON.stringify(r,null,2);}).withFailureHandler(fail).diagnosticarConsolidadoraV3();});
     button(c,'Executar testes internos',()=>{setBusy(true);google.script.run.withSuccessHandler(r=>{setBusy(false);$('diag').textContent=JSON.stringify(r,null,2);}).withFailureHandler(fail).testarRegrasConsolidadoraV3();},true);add(c,el('pre')).id='diag';
-    const row=add(root,el('div',undefined,'actions'));button(row,'Atualizar triagem F12',()=>maintenance('TRIAGEM','Atualizar a triagem F12'),true);button(row,'Atualizar visão de trânsito NF',()=>maintenance('TRANSITO','Atualizar trânsito das notas já importadas'),true);button(row,'Recalcular saldos locais',()=>maintenance('SALDOS','Recalcular saldos de teste'),true);button(row,'Retomar operações',()=>maintenance('RETOMAR','Retomar operações e conciliar fila'),true);
+    const row=add(root,el('div',undefined,'actions'));button(row,'Atualizar triagem F12',()=>maintenance('TRIAGEM','Atualizar a triagem F12'),true);button(row,'Atualizar visão de trânsito NF',()=>maintenance('TRANSITO','Atualizar trânsito das notas já importadas'),true);button(row,'Recalcular saldos locais',()=>maintenance('SALDOS','Recalcular saldos internos'),true);button(row,'Retomar operações',()=>maintenance('RETOMAR','Retomar operações e conciliar fila'),true);
   }
 
   /** Operações de homologação, faturamento, recebimento e saldos em TESTE. */
