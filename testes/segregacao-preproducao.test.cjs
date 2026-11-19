@@ -1,0 +1,106 @@
+'use strict';
+/**
+ * F14 — testes de contrato de instalacao e isolamento, sem acesso ao Drive.
+ * Executar: node --test testes/segregacao-preproducao.test.cjs
+ * Estes ensaios nao atestam gatilhos nem permissoes reais do Apps Script.
+ */
+const assert = require('node:assert/strict');
+const test = require('node:test');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+
+const repo = path.join(__dirname, '..');
+const src = nome => fs.readFileSync(path.join(repo, nome), 'utf8');
+const core = src('pacote/01_Configuracoes_Nucleo.gs');
+const pedido = src('pacote/02_Pedidos.gs');
+const painel = src('pacote/05_Painel_Central.gs');
+const LAB = '15E_t21P8x_EBHQD3Qjm7D0aQvElaowhszVTjoee13m0';
+const PRE = '1igcHzQU4DYGAerIFFSBfGwk-BJffP5scvLpuO2DFxRA';
+const XML_LAB = '1EC43U2jyUUBV9aM2a-TzuV5exoqsNKIF';
+const XML_PRE = '1PREPRODUCAO_XML_NOVO_ISOLADO_FAKE_123456';
+const ctx = vm.createContext({});
+vm.runInContext(core, ctx);
+const lab = vm.runInContext('({...CE_CONFIG})', ctx);
+const pre = Object.assign({}, lab, {
+  PERFIL_INSTALACAO: 'PRE_PRODUCAO', PLANILHA_ID: PRE, PASTA_XML_ID: XML_PRE,
+  GRAVAR_SALDOS_LAB: false, SINCRONIZAR_SALDOS_LAB_AUTOMATICO: false,
+  IMPORTAR_XMLS_AUTOMATICO: false, AUTORIZAR_GATILHO: false
+});
+function valido(cfg, book){return ctx.ceValidarInstalacao_(cfg, book);}
+
+test('LAB permanece preso a planilha e pasta XML originais', () => {
+  assert.equal(valido(lab, LAB).perfil, 'LAB');
+  assert.throws(()=>valido({...lab, PLANILHA_ID: PRE}, PRE), /Perfil LAB/);
+  assert.throws(()=>valido({...lab, PASTA_XML_ID: XML_PRE}, LAB), /Perfil LAB/);
+  assert.throws(()=>valido(lab, PRE), /vinculado a outra planilha/);
+});
+
+test('PRE_PRODUCAO so aceita planilha propria e pasta XML segregada', () => {
+  assert.equal(valido(pre, PRE).perfil, 'PRE_PRODUCAO');
+  assert.throws(()=>valido({...pre, PLANILHA_ID: LAB}, LAB), /Perfil PRE_PRODUCAO/);
+  assert.throws(()=>valido({...pre, PASTA_XML_ID: XML_LAB}, PRE), /pasta XML propria/);
+  assert.throws(()=>valido({...pre, PASTA_XML_ID: '19bTKlyYiWpedZvyq4ufA4Ou1-BZpNPck'}, PRE), /pasta XML propria/);
+  assert.throws(()=>valido({...pre, PASTA_XML_ID: ''}, PRE), /pasta XML propria/);
+  assert.throws(()=>valido(pre, LAB), /vinculado a outra planilha/);
+});
+
+test('PRE_PRODUCAO falha fechada para qualquer flag automatica ou externa', () => {
+  for(const flag of ['GRAVAR_SALDOS_LAB','SINCRONIZAR_SALDOS_LAB_AUTOMATICO',
+    'IMPORTAR_XMLS_AUTOMATICO','AUTORIZAR_GATILHO']) {
+    assert.throws(()=>valido({...pre,[flag]:true},PRE), /desativados/,flag);
+  }
+  assert.throws(()=>valido({...pre,ENVIAR_FINANCEIRO:true},PRE), /Integracoes externas/);
+  assert.throws(()=>valido({...pre,PUBLICAR_SALDOS:true},PRE), /Integracoes externas/);
+  assert.throws(()=>valido({...pre,AMBIENTE:'PRODUCAO'},PRE), /exclusivamente em TESTE/);
+  assert.throws(()=>valido({...pre,PERFIL_INSTALACAO:'PRODUCAO'},PRE), /desconhecido/);
+});
+
+test('PRE_PRODUCAO rejeita originais de montagens, historicos e historico alternativo', () => {
+  const originais=['1IHgGRuZN3Q9afTybkw6Dd0MhtqpClVsGwtxxAVcdVGU',
+    '17ZNpWUT5izJCFNVZ04KXy64Rai59wnK6U5A2PKiZ-I0',
+    '1NgD6YhE3F3IADNzN3Ruv5O9DPajw8CELMDsfFYbXFAY',
+    '1f1L_n5didFvVQNQV3XLTZan0gP8HE8blagIjl7JFi4w',
+    '1XaoaRV8_UvGi9lG20onLyF5i1yxu_DNie0vSR54A35o'];
+  for(const id of originais){
+    assert.throws(()=>ctx.ceFontePreProducaoSegura_(pre,id,'1HISTORICO_DE_TESTE_ISOLADO_123'),/Use copias isoladas/);
+    assert.throws(()=>ctx.ceFontePreProducaoSegura_(pre,'1MONTAGEM_DE_TESTE_ISOLADA_123',id),/Use copias isoladas/);
+  }
+  assert.equal(ctx.ceFontePreProducaoSegura_(pre,'1MONTAGEM_DE_TESTE_ISOLADA_123',
+    '1HISTORICO_DE_TESTE_ISOLADO_123'),true);
+  assert.equal(ctx.ceFontePreProducaoSegura_(lab,originais[0],originais[2]),true);
+});
+
+test('Gatilho automatico bloqueado em PRE_PRODUCAO, inclusive se chamado diretamente', () => {
+  assert.equal(ctx.ceGatilhoPermitido_(lab),true);
+  assert.throws(()=>ctx.ceGatilhoPermitido_(pre),/bloqueada fora do LAB/);
+  const code = (core+'\n'+pedido+'\n'+painel)
+    .replace("PERFIL_INSTALACAO: 'LAB'", "PERFIL_INSTALACAO: 'PRE_PRODUCAO'")
+    .replace("AUTORIZAR_GATILHO: true", "AUTORIZAR_GATILHO: false")
+    .replace("PLANILHA_ID: '"+LAB+"'", "PLANILHA_ID: '"+PRE+"'")
+    .replace("PASTA_XML_ID: '"+XML_LAB+"'", "PASTA_XML_ID: '"+XML_PRE+"'")
+    .replace("GRAVAR_SALDOS_LAB: true, SINCRONIZAR_SALDOS_LAB_AUTOMATICO: true",
+      "GRAVAR_SALDOS_LAB: false, SINCRONIZAR_SALDOS_LAB_AUTOMATICO: false")
+    .replace("IMPORTAR_XMLS_AUTOMATICO: true", "IMPORTAR_XMLS_AUTOMATICO: false");
+  const eventos = [];
+  const sim = vm.createContext({
+    LockService:{getScriptLock:()=>({tryLock:()=>true,releaseLock:()=>eventos.push('unlock')})},
+    SpreadsheetApp:{flush:()=>eventos.push('flush')},
+    Logger:{log:()=>{}}
+  });
+  vm.runInContext(code,sim);
+  assert.throws(()=>sim.f135SincronizacaoAgendada(),/bloqueada fora do LAB/);
+  assert.throws(()=>sim.instalarSincronizacaoAutomaticaF13_5(),/bloqueada fora do LAB/);
+  assert.deepEqual(eventos,[],'O bloqueio precisa ocorrer antes de abrir lock/servicos');
+  sim.ceContexto_=()=>({fontes:{lista:[]}});
+  sim.ceSincronizar_=(_,gravar)=>{assert.equal(gravar,true);eventos.push('historicos');return{lotesNovos:0,itensNovos:0};};
+  const r=sim.ceManutencao({acao:'SINCRONIZAR',confirmado:true});
+  assert.equal(r.modo,'MANUAL_PRE_PRODUCAO');
+  assert.deepEqual(eventos,['historicos','flush','unlock']);
+});
+
+test('Modulos editados mantem sintaxe JavaScript valida', () => {
+  for(const nome of ['pacote/01_Configuracoes_Nucleo.gs','pacote/02_Pedidos.gs',
+    'pacote/05_Painel_Central.gs','pacote/06_Diagnosticos.gs'])
+    assert.doesNotThrow(()=>new vm.Script(src(nome),{filename:nome}));
+});
