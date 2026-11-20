@@ -26,8 +26,8 @@ Não se trata apenas de repartir o arquivo anterior: há um único motor para ca
 3. Em **Notas e recebimentos**, importar os XMLs pelo botão do Resumo. O mesmo importador registra itens, totais, fatura e duplicatas. Importação não faz FAT nem REC.
 4. Vincular expressamente cada item da NF aos pedidos aprovados. Uma NF pode ser dividida entre vários pedidos; a soma deve cobrir exatamente cada item, sem exceder os pedidos. Código, CNPJ e unidade devem corresponder. Não há conversão automática de unidades nem associação automática por semelhança de nome. NF anterior ao pedido é bloqueada.
 5. Confirmar o faturamento registra a conferência e os movimentos FAT. A quantidade passa da fábrica para o transporte.
-6. Registrar o recebimento com referência única, evidência, responsável e quantidades. Recebimento parcial gera REC e reduz transporte, mantendo a fila financeira bloqueada.
-7. Recebimento integral, com todos os protocolos concluídos e cobrança do XML íntegra, prepara a fila financeira interna uma única vez. Não inventa parcelas ou vencimentos.
+6. Registrar o recebimento com referência única, evidência, responsável e quantidades. Recebimento parcial gera REC e reduz transporte, sem bloquear a fila financeira criada pelo XML.
+7. A importação do XML já prepara uma entrada por NF na fila financeira interna. Duplicatas ausentes ou divergentes aparecem como PENDENTE DE COBRANÇA para conferência, sem inventar parcelas ou vencimentos. O recebimento integral apenas atualiza a referência física da NF.
 
 A aprovação de um documento, a aprovação de um pedido, o faturamento e o recebimento são decisões distintas. A integração remove motores paralelos; não transforma uma decisão em autorização automática para todas as etapas seguintes.
 
@@ -57,7 +57,7 @@ Se houver outros scripts no projeto que não constam da exportação revisada, e
 3. Gere a prévia da aprovação e confirme. Verifique as linhas operacionais e os saldos locais. Repetir a mesma intenção não deve duplicá-los.
 4. Importe um XML de teste que corresponda ao pedido e seja posterior a ele. Importe novamente e confira que não duplica itens/parcelas.
 5. Vincule a NF aos pedidos aprovados e confirme FAT. Teste um vínculo inválido de código/unidade ou quantidade; deve bloquear antes de gravar movimentos.
-6. Faça um recebimento parcial; a fila deve continuar bloqueada. Complete o recebimento com outra referência; a fila interna deve conter apenas um registro da NF.
+6. Confira que a fila financeira já contém uma linha da NF antes de receber. Faça um recebimento parcial e depois integral, com outra referência; a fila deve manter apenas um registro da NF, sem perder os dados financeiros.
 7. Use **Diagnósticos > Verificar integridade** ao final. O resultado esperado para registros V3 íntegros é `INTEGRIDADE_OK`.
 
 Todos esses passos são de teste. Os testes locais entregues não substituem esta execução com permissões, serviços e dados do Google Apps Script.
@@ -82,7 +82,7 @@ O Google Sheets não oferece transação atômica entre várias abas. A V3 regis
 - Aprovação: registro técnico em `Pedidos Fonte - Lotes!P` preservando a observação anterior, com o plano, evidência, responsável e hash. Confirmações dos itens ficam em S:W e o número oficial do lote em M.
 - NF: registro técnico em `NF - Financeiro XML!O`, preservando o texto anterior. Identifica a importação e a decisão de faturamento.
 - Recebimento: protocolo em `Recebimentos NF - Lotes`, com plano e hash em J.
-- FAT/REC: registros em `Movimentações`, ligados a esses protocolos. Saldos são projeções desses movimentos; a fila financeira contém suas referências.
+- FAT/REC: registros em `Movimentações`, ligados aos protocolos de conferência física. Saldos são projeções desses movimentos; a fila financeira nasce do XML e recebe o identificador de recebimento integral somente quando ele existir.
 
 Registros maiores são compactados automaticamente para caber na célula; não editar manualmente o trecho `[CEV3]` nem os detalhes JSON. Os hashes detectam alterações acidentais; não são assinatura digital ou barreira contra um editor malicioso com acesso ao código/dados.
 
