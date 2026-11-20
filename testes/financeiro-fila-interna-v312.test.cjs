@@ -94,6 +94,12 @@ test('Simulação permanece identificável para quem lê a fila',()=>{
   assert.equal(c.fila.lista[0].destino,'LEITURA NA ORIGEM');
 });
 
+test('Simulação sem duplicatas também fica marcada como NÃO PROCESSAR',()=>{
+  const {ctx,c,chave}=ambiente({simulado:true,duplicatas:[]});
+  ctx.ceConciliarFinanceiro_(c,chave);
+  assert.match(c.fila.lista[0].status,/SIMULAÇÃO.*NÃO PROCESSAR/);
+});
+
 test('Recebimento parcial preserva a fila; integral acrescenta protocolo sem criar outra linha',()=>{
   const {ctx,c,chave,estado}=ambiente();
   ctx.ceConciliarFinanceiro_(c,chave);
