@@ -1,9 +1,9 @@
-/** Controle de estoques e recebimentos — V3.1.1 — 19/11/2026.
+/** Controle de estoques e recebimentos — V3.1.2 — 19/11/2026.
  * Seis módulos, uma interface. Produção assistida usa operações manuais, sem integrações externas.
  * Não há efeitos colaterais ao carregar o código. Os dados antigos são preservados.
  */
 const CE_CONFIG = Object.freeze({
-  VERSAO: '3.1.1', AMBIENTE: 'PRODUCAO',
+  VERSAO: '3.1.2', AMBIENTE: 'PRODUCAO',
   // Perfil controla os IDs e as operacoes permitidas.
   // Nunca copiar esta configuracao para LAB nem trocar os IDs sem atualizar as validacoes.
   PERFIL_INSTALACAO: 'PRODUCAO_ASSISTIDA',
@@ -23,7 +23,7 @@ const CE_CONFIG = Object.freeze({
   ],
   GRAVAR_SALDOS_LAB: false, SINCRONIZAR_SALDOS_LAB_AUTOMATICO: false,
   IMPORTAR_XMLS_AUTOMATICO: false,
-  PUBLICAR_SALDOS: false, ENVIAR_FINANCEIRO: false
+  PUBLICAR_SALDOS: false
 });
 
 /**
@@ -599,7 +599,7 @@ function ceJsonTexto_(s) {ceAssert_(s.length<=CE_CONFIG.MAX_CELULA_JSON,'Registr
 /**
  * Dois ambientes efetivos: LAB (dados de teste) e PRODUCAO_ASSISTIDA (dados reais).
  * O perfil legado PRE_PRODUCAO permanece reconhecido apenas para testes antigos.
- * Nada habilita automaticamente gatilhos, F/G, publicacao ou financeiro externo.
+ * Nada habilita automaticamente gatilhos, F/G ou publicacao de saldos. A fila financeira e somente leitura por outros sistemas.
  */
 function ceValidarInstalacao_(cfg,planilhaVinculada) {
   const c=cfg||CE_CONFIG,perfil=ceTxt_(c.PERFIL_INSTALACAO),
@@ -607,8 +607,8 @@ function ceValidarInstalacao_(cfg,planilhaVinculada) {
     assistida=perfil==='PRODUCAO_ASSISTIDA';
   ceAssert_(c.AMBIENTE===(assistida?'PRODUCAO':'TESTE'),
     'Perfil e ambiente incompativeis: LAB/PRE_PRODUCAO operam exclusivamente em TESTE.');
-  ceAssert_(c.PUBLICAR_SALDOS===false&&c.ENVIAR_FINANCEIRO===false,
-    'Integracoes externas devem permanecer bloqueadas.');
+  ceAssert_(c.PUBLICAR_SALDOS===false,
+    'Publicacao externa de saldos deve permanecer bloqueada.');
   if(perfil==='LAB'){
     ceAssert_(planilha===CE_ISOLAMENTO.LAB_PLANILHA&&
       xml===CE_ISOLAMENTO.LAB_XML_ENTRADA,
@@ -773,8 +773,8 @@ function ceToken_(p) { const clean=Object.assign({},p);delete clean.token;return
 function ceConfirmar_(dados,p) {ceAssert_(dados.confirmado===true,'Marque a confirmação explícita.');ceAssert_(dados.token===ceToken_(p),'Prévia desatualizada ou ausente. Gere a prévia novamente.');}
 function ceEtiqueta_(teste,producao) {return CE_CONFIG.AMBIENTE==='PRODUCAO'?producao:teste;}
 function ceResultado_(p) {return {ok:true,previa:p,token:ceToken_(p),
-  aviso:ceEtiqueta_('TESTE: sem estoque ou financeiro externo.',
-    'PRODUCAO ASSISTIDA: conferir documentos antes da confirmacao. Publicacao e envio financeiro externo bloqueados.')};}
+  aviso:ceEtiqueta_('TESTE: fila financeira interna, sem publicacao comercial.',
+    'PRODUCAO ASSISTIDA: conferir documentos antes da confirmacao. Fila financeira interna para leitura; publicacao de saldos bloqueada.')};}
 function ceStatus_(texto) {return ceNorm_(texto).includes('CEV3');}
 function ceSomar_(lista,fn) {return ceQtd_(lista.reduce((s,x)=>s+fn(x),0));}
 function ceMesmos_(a,b,msg) {ceAssert_(ceStable_(a)===ceStable_(b),msg);}
