@@ -31,7 +31,7 @@ function pedMontagemCatalogoAtivo_(dados) {
   var ativos=[],vistos=Object.create(null),total=0;
   for(var i=1;i<dados.length;i++) {
     var r=dados[i],sku=pedMontagemTxt_(r[0]),ativo=pedMontagemNorm_(r[12]);
-    if(!sku)continue;total++;
+    if(!sku){if(ativo==='SIM')throw new Error('Cadastro ativo sem SKU na linha '+(i+1));continue;}total++;
     if(ativo!=='SIM')continue;
     if(vistos[sku])throw new Error('SKU ativo duplicado no Cadastro: '+sku+'.');
     vistos[sku]=true;
@@ -105,6 +105,7 @@ function pedMontagemPlanejarAtivos_() {
     throw new Error('Ha '+base.ativos.length+' ativos, mas somente '+totalLinhas+
       ' linhas de montagem. Amplie a estrutura antes.');
   var q=pedido.getRange(c.primeiraLinha,17,totalLinhas,1).getDisplayValues();
+  var valoresAntigos=pedido.getRange(c.primeiraLinha,1,totalLinhas,18).getDisplayValues();
   var e=pedido.getRange(c.primeiraLinha,5,totalLinhas,1).getFormulasR1C1();
   var quantidades=pedido.getRange(c.primeiraLinha,9,totalLinhas,1).getValues();
   var fg=pedido.getRange(c.primeiraLinha,6,totalLinhas,2);
@@ -142,7 +143,7 @@ function pedMontagemPlanejarAtivos_() {
     contagem=base.ativos.map(function(a){return [mapa.formulaPorFamilia[a.familia]];});
   }else if(c.idFornecedor==='EUROROMA'){
     var antigos=Object.keys(existentes).map(function(sku){
-      var r=existentes[sku],linha=r+c.primeiraLinha,old=pedido.getRange(linha,1,1,18).getDisplayValues()[0];
+      var r=existentes[sku],old=valoresAntigos[r];
       return {sku:sku,familia:old[17],codigoInterno:old[15],produto:old[1],linha:r};
     });
     var porIndice=e.map(function(z){return z[0];});
@@ -220,9 +221,9 @@ function pedAtualizarMontagemAtivos(){
       p.pedido.getRange(inicio,16,n,1).setValues(internos);
     }
     p.pedido.getRange(inicio,17,n,1).setValues(skus);
-    // Primeiro limpa E no trecho configurado, em seguida escreve as formulas por SKU.
-    p.pedido.getRange(inicio,5,n,1).clearContent();
-    if(a)p.pedido.getRange(inicio,5,a,1).setFormulasR1C1(p.contagem);
+    // Uma unica escrita substitui E pelas formulas de cada SKU e esvazia o excedente.
+    var formulasE=Array.from({length:n},function(_,i){return [i<a?p.contagem[i][0]:''];});
+    p.pedido.getRange(inicio,5,n,1).setFormulasR1C1(formulasE);
     SpreadsheetApp.flush();
     var gravados=p.pedido.getRange(inicio,17,n,1).getDisplayValues();
     if(gravados.some(function(r,i){return r[0]!==skus[i][0];}))
