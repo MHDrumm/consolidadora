@@ -1,4 +1,4 @@
-# Consolidadora V3
+> **Branch de implantação assistida:** o pacote nesta branch é a **V3.1.2**. A fila financeira nasce na importação do XML e só é lida por outro sistema, sem envio pela Consolidadora. Consulte [contrato da fila financeira](docs/CONTRATO_FILA_FINANCEIRA_SOMENTE_LEITURA_V312.md). A descrição histórica V3.0.5 abaixo refere-se ao ambiente LAB e à branch `main`; nenhum Apps Script instalado foi atualizado por esta alteração.\n\n# Consolidadora V3
 
 Projeto Google Apps Script de controle de pedidos, notas fiscais, recebimentos e saldos por fornecedor. A versão **V3.0.5** opera exclusivamente em **TESTE**.
 
