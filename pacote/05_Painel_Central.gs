@@ -110,7 +110,7 @@ function ceHtmlPainel_() {
     ['Resumo','Pedidos','Notas e recebimentos','Operações','Saldos','Financeiro','Diagnósticos']:
     ['Resumo','Pedidos','Notas e recebimentos','Simulações','Saldos','Financeiro','Diagnósticos']).forEach(p=>{const b=button(nav,p,()=>{page=p;selection=null;render();},true);if(page===p)b.classList.add('active');});
     const root=$('main');root.textContent='';add(root,el('h2',page));add(root,el('div',data&&data.ambiente==='PRODUCAO'?
-      'PRODUÇÃO ASSISTIDA: saldos pendentes conhecidos entram como pedidos novos nas montagens dos fornecedores, seguem para os históricos e são importados manualmente. Pedidos, NFs e recebimentos exigem conferência; automações, escrita F/G e envio financeiro externo seguem desativados.':
+      'PRODUÇÃO ASSISTIDA: saldos pendentes conhecidos entram como pedidos novos nas montagens dos fornecedores, seguem para os históricos e são importados manualmente. Pedidos, NFs e recebimentos exigem conferência; automações, escrita F/G e a fila financeira permanece disponível para leitura, sem envios.':
       'Ambiente de teste. Aprovações, movimentações e fila financeira ficam na Consolidadora. A publicação comercial e o envio financeiro externo estão bloqueados; as montagens de fornecedores só recebem saldos pela sincronização manual LAB explicitamente confirmada.','notice'));
     if(!data)return;
     if(page==='Resumo')summary(root);else if(page==='Pedidos')orders(root);else if(page==='Notas e recebimentos')notes(root);else if(page==='Saldos')balances(root);else if(page==='Financeiro')finance(root);else if(page==='Simulações'||page==='Operações')simulacoes(root);else diagnosis(root);
@@ -204,7 +204,7 @@ function ceHtmlPainel_() {
     },true);
     const sincronizar=button(actions,'Sincronizar saldos LAB (F/G) — TESTE',()=>{
       if(!ultimoTokenSaldos){msg('Execute a prévia de saldos LAB antes de confirmar.',true);return;}
-      if(!confirm('Gravar somente os saldos F/G das montagens autorizadas em TESTE? A publicação comercial e o financeiro externo continuarão bloqueados.'))return;
+      if(!confirm('Gravar somente os saldos F/G das montagens autorizadas em TESTE? A publicação comercial continuará bloqueada; a fila financeira não envia dados.'))return;
       const token=ultimoTokenSaldos;ultimoTokenSaldos='';setBusy(true);
       google.script.run.withSuccessHandler(r=>{
         ultimoResultadoSaldos=JSON.stringify(r,null,2);setBusy(false);
@@ -229,7 +229,7 @@ function ceHtmlPainel_() {
     add(area,el('h3','Saldos por pedido homologado'));
     add(area,el('p',r.motivo,'notice'));table(area,['CNPJ','Código','Unidade','Na fábrica','Em transporte'],r.saldos.map(s=>[s.cnpj,s.codigo,s.unidade,s.fabrica,s.transporte]));
   }).withFailureHandler(fail).cePainelSaldos();}
-  function finance(root){const c=add(root,el('div',undefined,'card'));add(c,el('p','A importação do XML já prepara a fila financeira, independentemente do recebimento físico. Cobranças sem parcelas completas ou com divergências ficam pendentes de conferência; o envio externo permanece bloqueado. Valores de unidades diferentes não são somados para estoque.','muted'));table(c,['NF','Total R$','Parcelas','Situação','Vencimentos'],data.fila.map(f=>[f.numero,Number(f.total).toFixed(2),f.parcelas,f.status,f.vencimentos]));}
+  function finance(root){const c=add(root,el('div',undefined,'card'));add(c,el('p','A importação do XML já prepara a fila financeira, independentemente do recebimento físico. Cobranças sem parcelas completas ou com divergências ficam pendentes de conferência; a consulta pela outra planilha acontece diretamente na fila, sem envio desta Consolidadora. Valores de unidades diferentes não são somados para estoque.','muted'));table(c,['NF','Total R$','Parcelas','Situação','Vencimentos'],data.fila.map(f=>[f.numero,Number(f.total).toFixed(2),f.parcelas,f.status,f.vencimentos]));}
   function diagnosis(root){const c=add(root,el('div',undefined,'card'));add(c,el('p','O diagnóstico lê as tabelas e confere rastreabilidade. Os testes internos usam dados em memória.','muted'));
     button(c,'Verificar integridade',()=>{setBusy(true);google.script.run.withSuccessHandler(r=>{setBusy(false);$('diag').textContent=JSON.stringify(r,null,2);}).withFailureHandler(fail).diagnosticarConsolidadoraV3();});
     button(c,'Executar testes internos',()=>{setBusy(true);google.script.run.withSuccessHandler(r=>{setBusy(false);$('diag').textContent=JSON.stringify(r,null,2);}).withFailureHandler(fail).testarRegrasConsolidadoraV3();},true);add(c,el('pre')).id='diag';
@@ -344,7 +344,7 @@ function ceHtmlPainel_() {
   }
   function simulacoes(root){
     const nav=add(root,el('div',undefined,'card'));
-    add(nav,el('p',data&&data.ambiente==='PRODUCAO'?'Todos os pedidos, inclusive os criados para representar o saldo pendente conhecido, são preparados na montagem do fornecedor, salvos no histórico e importados manualmente na Consolidadora. Não existe rotina paralela de abertura de saldos.':'Os pedidos são criados somente nas planilhas dos fornecedores. Notas fiscais entram pela importação de XML. Este painel apenas homologa e processa registros em TESTE; não envia dados ao financeiro externo.','notice'));
+    add(nav,el('p',data&&data.ambiente==='PRODUCAO'?'Todos os pedidos, inclusive os criados para representar o saldo pendente conhecido, são preparados na montagem do fornecedor, salvos no histórico e importados manualmente na Consolidadora. Não existe rotina paralela de abertura de saldos.':'Os pedidos são criados somente nas planilhas dos fornecedores. Notas fiscais entram pela importação de XML. Este painel apenas homologa e processa registros em TESTE; disponibiliza a fila financeira internamente para consulta.','notice'));
     const choices=[['HOMOLOGAR','Homologar pedido do histórico'],['FAT','Faturar sem receber'],['REC','Receber NF importada / complementar'],['SALDOS','Conferir saldos']];
     button(nav,'Sincronizar pedidos do histórico',()=>maintenance('SINCRONIZAR','Importar novos pedidos do histórico'),true);
     const choice=select(choices.map(([value,text])=>({value,text})),simModo);add(nav,choice);
@@ -368,8 +368,8 @@ function ceHtmlPainel_() {
 /** SIMULAÇÕES CEV3 — INTEGRADAS AO PAINEL. Sem acionadores ou arquivos temporários. */
 function ceSimProtecao_() {
   ceAmbiente_();
-  ceAssert_(CE_CONFIG.PUBLICAR_SALDOS === false && CE_CONFIG.ENVIAR_FINANCEIRO === false,
-    'Simulações exigem publicação comercial e envio financeiro externo desativados.');
+  ceAssert_(CE_CONFIG.PUBLICAR_SALDOS === false,
+    'Simulações exigem publicação comercial desativada.');
 }
 function ceSimulacaoDados() {
   const c=ceContexto_();ceSimProtecao_();
