@@ -62,7 +62,7 @@ node testes/importacao_v312.test.cjs
 node testes/operacoes.test.cjs
 ```
 
-**Resultado esperado**: 17 testes do importador e **20 testes do módulo de operações** aprovados. Além disso, 10 cenários integrados de transferência foram conferidos com dados simulados e serviços Apps Script substituídos por mocks. Testes locais não substituem a execução real no Google Sheets. Os testes são mocks locais e **não** representam execução do Apps Script, autorização de gatilhos, concorrência real ou movimentação de planilhas do Google.
+**Resultado esperado**: 17 testes do importador e **21 testes do módulo de operações** aprovados. Além disso, 10 cenários integrados de transferência foram conferidos com dados simulados e serviços Apps Script substituídos por mocks. Testes locais não substituem a execução real no Google Sheets. Os testes são mocks locais e **não** representam execução do Apps Script, autorização de gatilhos, concorrência real ou movimentação de planilhas do Google.
 
 ## Atualização v1.1 — transferências diretas (20/11/2026)
 
