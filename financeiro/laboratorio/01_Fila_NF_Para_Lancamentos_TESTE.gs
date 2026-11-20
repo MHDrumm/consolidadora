@@ -68,6 +68,10 @@ function financeiroAoEditarFilaNfTeste(e) {
     try { financeiroSincronizarProvisaoAoEditarTeste(e); }
     catch (err) { Logger.log('TESTE: sincronizacao de provisao falhou: '+String(err && err.stack || err)); }
   }
+  if (typeof financeiroAtualizarCadastroProvisoesAoEditarTeste === 'function') {
+    try { financeiroAtualizarCadastroProvisoesAoEditarTeste(e); }
+    catch (err) { Logger.log('TESTE: atualizacao de cadastro de provisões falhou: '+String(err && err.stack || err)); }
+  }
   if (!e || !e.range || !e.source || e.source.getId() !== FIN_NF_TESTE_CONFIG.spreadsheetId) return;
   const r = e.range;
   if (r.getSheet().getName() !== FIN_NF_TESTE_CONFIG.fila ||
