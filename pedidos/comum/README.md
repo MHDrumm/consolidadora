@@ -1,6 +1,6 @@
 # Pedidos Unificados V1 — EuroRoma e Círculo
 
-**Perfil preparado no GitHub:** `PRODUCAO_ASSISTIDA` em 19/11/2026. Código pronto para instalação, **ainda não implantado nos projetos Apps Script vinculados às montagens**. Apenas arquivos do repositório e os campos de configuração das planilhas foram editados. Nenhum pedido real, reserva, PDF, gatilho ou movimento foi criado.
+**Perfil do GitHub:** `PRODUCAO_ASSISTIDA` preparado em 19/11/2026. Em 20/11/2026 a exportação XLSX da EuroRoma foi executada no Apps Script vinculado à montagem, com a imagem preservada (1 imagem na origem e na cópia, pedido ER-20261120-001, 20 itens, 426 unidades). Isso não comprova por si só a implantação completa dos demais módulos ou do fornecedor Círculo; conferir individualmente.
 
 ## Arquivos do pacote a instalar em cada montagem
 
@@ -43,7 +43,14 @@ Não instalar junto do `Codigo.gs`, F13.2, F13.3, F13.4 ou F13.8 antigos que dup
 5. Confirmar menu `📦 Pedidos EUROROMA/CIRCULO`, opções PDF/XLSX e salvamento. Não criar pedido fictício para testar em produção; o primeiro pedido de saldos pendentes conhecido percorrerá o fluxo real.
 6. Depois da instalação central, importar o pedido pela Consolidadora a partir do **histórico** do fornecedor. Sem gatilho `f135` ativo e sem envio financeiro externo.
 
-A numeração dos pedidos, históricos e XMLs foi homologada em LAB. Arquivos PDF e XLSX de teste de ambos os fornecedores já existem na pasta anterior, mas a implementação unificada revisada **precisa ser instalada** para mudar o comportamento atual dos Apps Scripts de origem. Em caso de incompatibilidade entre o projeto instalado e esta versão, parar e revisar antes de emitir o primeiro pedido comercial.
+A numeração dos pedidos, históricos e XMLs foi homologada em LAB. A exportação XLSX da EuroRoma foi exercitada com sucesso em 20/11/2026; conferir separadamente o restante do pacote instalado e a montagem Círculo. Em caso de incompatibilidade entre o projeto instalado e esta versão, parar e revisar antes de emitir o primeiro pedido comercial.
+
+## Cabeçalho com logotipo no XLSX
+
+- Inserir a imagem **sobre as células**, não como desenho nem dentro da célula, na aba `Pedido PDF` de cada fornecedor. Assim, `getImages()` identifica o logotipo.
+- O exportador copia **a planilha inteira para um temporário**, preservando a imagem e o layout; em seguida fixa os valores linha a linha, restaura mesclagens, remove abas internas e limita o Excel a `A:F` e às linhas comerciais.
+- Se a cópia perder imagens sobre as células, o XLSX falha com diagnóstico em vez de gerar silenciosamente sem elas. Log `Imagens no original: N | Imagens na cópia: N`.
+- Arquivos XLSX já existentes são reutilizados conforme número e assinatura comercial: alterações apenas visuais no cabeçalho não os substituem automaticamente. Conferir ou renomear manualmente o arquivo antigo antes de reexportar, evitando duplicações.
 
 ## Testes e verificação
 

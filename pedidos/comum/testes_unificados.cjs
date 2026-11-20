@@ -160,13 +160,61 @@ test('PDF silencioso é compatível com emissão combinada e preserva histórico
  assert.match(source,/const excel=gerarXLSX\(true\)/);
  assert.match(source,/pedPDFConferido_\(pedPastaPDF_/);
 });
-test('Excel é gerado sem outras abas, sem fórmulas e com limpeza de temporário',()=>{
- assert.match(source,/origem\.copyTo\(temporaria\)/);
- assert.match(source,/destino\.setValues\(valores\)/);
+test('Excel preserva imagens e isola somente a área comercial, sem fórmulas',()=>{
+ assert.match(source,/\.makeCopy\('TEMP_XLSX_'/);
+ assert.match(source,/SpreadsheetApp\.openById\(arquivoTemporario\.getId\(\)\)/);
+ assert.match(source,/temporaria\.getSheetByName\(origem\.getName\(\)\)/);
+ assert.match(source,/imagensCopiadas < imagensOriginais/);
+ assert.match(source,/destino\.clearContent\(\)/);
+ assert.match(source,/\.setValues\(\[dadosLinha\]\)/);
  assert.match(source,/temporaria\.deleteSheet\(s\)/);
  assert.match(source,/\.setTrashed\(true\)/);
  assert.match(source,/const linhas=11\+situa\.itens/);
- assert.match(source,/getRange\(1,1,linhas,6\)/);
+ assert.match(source,/getRange\(1, 1, linhas, 6\)/);
+ assert.doesNotMatch(source,/origem\.copyTo\(temporaria\)/);
+});
+test('XLSX materializa valores linha a linha sem alterar a aba de origem',()=>{
+ const {ctx}=fixture(eur);
+ const linhas=13, gravadas=[];
+ const dados=Array.from({length:linhas},()=>Array(6).fill(''));
+ dados[0][0]='PEDIDO';
+ dados[10][0]='=literal';
+ dados[10][1]=4;
+ const origem={
+  getName:()=> 'Pedido PDF',
+  getMaxRows:()=>310,getMaxColumns:()=>6,
+  getImages:()=>[{}],
+  getRange:()=>({
+   getValues:()=>dados,
+   getDisplayValues:()=>dados.map(r=>r.map(v=>String(v))),
+   getMergedRanges:()=>[]
+  })
+ };
+ const copia={
+  getImages:()=>[{}],
+  setName:()=>{},
+  getSheetId:()=>7,
+  getMaxRows:()=>linhas,
+  getMaxColumns:()=>6,
+  getRange:(r,c,rl,cl)=>({
+   breakApart:()=>{},clearContent:()=>{},
+   setValues:(v)=>gravadas.push({linha:r,valores:v[0]})
+  })
+ };
+ const extra={getSheetId:()=>8}, apagadas=[];
+ const temporaria={
+  getSheetByName:n=>n==='Pedido PDF'?copia:null,
+  getSheets:()=>[copia,extra],
+  deleteSheet:s=>apagadas.push(s.getSheetId())
+ };
+ ctx.SpreadsheetApp.flush=()=>{};
+ assert.equal(ctx.pedMontarAbaXLSX_(origem,temporaria,linhas),copia);
+ assert.deepEqual(gravadas.map(v=>v.linha),[1,11]);
+ assert.equal(gravadas[1].valores[0],"'=literal");
+ assert.deepEqual(apagadas,[8]);
+ assert.equal(dados[10][0],'=literal');
+ copia.getImages=()=>[];
+ assert.throws(()=>ctx.pedMontarAbaXLSX_(origem,temporaria,linhas),/logotipo não foi preservado/);
 });
 test('XLSX tem assinatura, recusa divergência e não altera a condição do histórico',()=>{
  assert.match(source,/PEDIDO_XLSX_V1/);
