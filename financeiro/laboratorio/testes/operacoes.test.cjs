@@ -1,6 +1,7 @@
 'use strict';
 const fs=require('fs'),vm=require('vm'),crypto=require('crypto'),assert=require('assert');
-const src=fs.readFileSync(require('path').join(__dirname,'..','03_Menu_Arquivamento_Transferencias_TESTE.gs'),'utf8');
+const dir=require('path').join(__dirname,'..');
+const src=fs.readFileSync(require('path').join(dir,'03_Menu_Arquivamento_Transferencias_TESTE.gs'),'utf8')+'\n'+fs.readFileSync(require('path').join(dir,'01_Fila_NF_Para_Lancamentos_TESTE.gs'),'utf8');
 const ID='1e1Yj7KmtGwI4x6fgOlupJ-4N99C4gToYghqQcbUcMMI';
 const H=['Data da operação','Grupo','Descrição','Conta','Entrada / Saída','Valor','Situação da operação'];
 function colNum(s){return s.split('').reduce((n,c)=>n*26+c.charCodeAt(0)-64,0)}
@@ -12,13 +13,14 @@ class Sheet{
  getMaxRows(){return this.rows.length}
  getMaxColumns(){return this.cols}
  getRange(a,b,c,d){const [r,col,h,w]=typeof a==='string'?a1(a):[a,b,c||1,d||1];assert(r>0&&col>0&&r+h-1<=this.rows.length&&col+w-1<=this.cols,`invalid range ${this.name} ${r}:${h}/${col}:${w}`);let self=this;
- return {getSheet:()=>self,getRow:()=>r,getColumn:()=>col,
+ return {getSheet:()=>self,getRow:()=>r,getColumn:()=>col,getNumRows:()=>h,getNumColumns:()=>w,
  getValues:()=>Array.from({length:h},(_,i)=>self.rows[r-1+i].slice(col-1,col-1+w).map(v=>v instanceof Date?new Date(v.getTime()):v)),
  getFormulas:()=>Array.from({length:h},()=>Array(w).fill('')),
  setValues:values=>{assert.equal(values.length,h);for(let i=0;i<h;i++){assert.equal(values[i].length,w);for(let j=0;j<w;j++)self.rows[r-1+i][col-1+j]=values[i][j];}if(self.failNextWriteAt===r){self.failNextWriteAt=null;throw Error('SIMULATED CRASH AFTER WRITE')}},
  clearContent:()=>{for(let i=0;i<h;i++)for(let j=0;j<w;j++)self.rows[r-1+i][col-1+j]='';return this},
  setValue:val=>{assert(h===1&&w===1);self.rows[r-1][col-1]=val;},
- getValue:()=>{assert(h===1&&w===1);return self.rows[r-1][col-1];}
+ getValue:()=>{assert(h===1&&w===1);return self.rows[r-1][col-1];},
+ setNote:()=>{}
  }}
  set(row,values){values.forEach((v,i)=>this.rows[row-1][i]=v)}
 }
@@ -52,6 +54,45 @@ test('gera par da transferencia e nao duplica',()=>{const e=newEnv();e.tra.set(7
 test('recupera transferencia parcial ao reenviar',()=>{const e=newEnv();const dt=new Date('2026-11-21T13:00:00Z');e.tra.set(7,['TRF-002',dt,'Banri','Bling',88,'Programado']);e.lan.set(10,[dt,'Transferencia','Transferencia Banri → Bling [TRF-002]','Banri','Saida',88,'Programado']);e.ss.selected=e.tra.getRange(7,1);const r=e.env.financeiroGerarTransferenciaSelecionadaTeste();assert.equal(r.novos,1);assert.equal(r.jaExistentes,1);assert.equal(e.lan.rows[10][4],'Entrada');});
 test('bloqueia transferencia com lado divergente',()=>{const e=newEnv();const dt=new Date('2026-11-21T13:00:00Z');e.tra.set(7,['TRF-003',dt,'Banri','Bling',88,'Programado']);e.lan.set(10,[dt,'Transferencia','Transferencia Banri → Bling [TRF-003]','Banri','Saida',89,'Programado']);e.ss.selected=e.tra.getRange(7,1);assert.throws(()=>e.env.financeiroGerarTransferenciaSelecionadaTeste(),/diverge/);});
 test('bloqueia ID duplicado em transferencias',()=>{const e=newEnv();const dt=new Date('2026-11-21T13:00:00Z');e.tra.set(7,['TRF-004',dt,'Banri','Bling',88,'Programado']);e.tra.set(8,['TRF-004',dt,'Banri','Bling',88,'Programado']);e.ss.selected=e.tra.getRange(7,1);assert.throws(()=>e.env.financeiroGerarTransferenciaSelecionadaTeste(),/repetido/);});
-test('bloqueia efetuacao automatica pela situacao Efetivado',()=>{const e=newEnv();e.tra.set(7,['TRF-005',new Date('2026-11-21T13:00:00Z'),'Banri','Bling',88,'Efetivado']);e.ss.selected=e.tra.getRange(7,1);assert.throws(()=>e.env.financeiroGerarTransferenciaSelecionadaTeste(),/Programado/);});
+test('permite criacao direta de par Efetivado e idempotencia',()=>{const e=newEnv();e.tra.set(7,['TRF-005',new Date('2026-11-21T13:00:00Z'),'Banri','Bling',88,'Efetivado']);e.ss.selected=e.tra.getRange(7,1);const r=e.env.financeiroGerarTransferenciaSelecionadaTeste();assert.equal(r.novos,2);assert.equal(e.lan.rows[9][6],'Efetivado');assert.equal(e.lan.rows[10][6],'Efetivado');assert.equal(e.env.financeiroGerarTransferenciaSelecionadaTeste().status,'PAR_JA_EXISTENTE');});
 test('menu e diagnostico sem instalar gatilhos',()=>{const e=newEnv();e.env.onOpen();assert(e.menuCalls[0].items.some(x=>x[0].includes('Arquivar')));assert.equal(e.env.financeiroDiagnosticoGeralTeste().importadorPresente,false);});
+test('gatilho existente sincroniza somente apos os dois lados Efetivado',()=>{
+ const e=newEnv(),dt=new Date('2026-11-21T13:00:00Z');e.tra.set(7,['TRF-SYNC-01',dt,'Banri','Bling',13,'Programado']);
+ e.ss.selected=e.tra.getRange(7,1);e.env.financeiroGerarTransferenciaSelecionadaTeste();
+ e.lan.rows[9][6]='Efetivado';
+ e.env.financeiroAoEditarFilaNfTeste({source:e.ss,range:e.lan.getRange(10,7),value:'Efetivado'});
+ assert.equal(e.tra.rows[6][5],'Programado');
+ e.lan.rows[10][6]='Efetivado';
+ e.env.financeiroAoEditarFilaNfTeste({source:e.ss,range:e.lan.getRange(11,7),value:'Efetivado'});
+ assert.equal(e.tra.rows[6][5],'Efetivado');
+});
+test('sincronizacao manual encontra movimentos historicos',()=>{
+ const e=newEnv(),dt=new Date('2026-11-21T13:00:00Z');e.tra.set(7,['TRF-HIST-01',dt,'Banri','Bling',17,'Programado']);
+ e.lan.set(100,[dt,'Transferencia','Transferencia Banri → Bling [TRF-HIST-01]','Banri','Saida',17,'Efetivado']);
+ e.lan.set(101,[dt,'Transferencia','Transferencia Banri → Bling [TRF-HIST-01]','Bling','Entrada',17,'Efetivado']);
+ assert.equal(e.env.financeiroSincronizarTransferenciasTeste().atualizadas,1);
+ assert.equal(e.tra.rows[6][5],'Efetivado');
+});
+test('arquivamento sincroniza transferencia antiga quando os dois lados ja foram efetivados',()=>{
+ const e=newEnv(),dt=new Date('2026-11-21T13:00:00Z');e.tra.set(7,['TRF-ARCH-01',dt,'Banri','Bling',17,'Programado']);
+ e.lan.set(10,[dt,'Transferencia','Transferencia Banri → Bling [TRF-ARCH-01]','Banri','Saida',17,'Efetivado']);
+ e.lan.set(11,[dt,'Transferencia','Transferencia Banri → Bling [TRF-ARCH-01]','Bling','Entrada',17,'Efetivado']);
+ const r=e.env.financeiroArquivarEfetivadosTeste();assert.equal(r.arquivados,2);
+ assert.equal(e.tra.rows[6][5],'Efetivado');
+ assert.equal(e.lan.rows[99][6],'Efetivado');assert.equal(e.lan.rows[100][6],'Efetivado');
+});
+test('nao efetiva movimentos ja existentes apenas porque F foi editada',()=>{
+ const e=newEnv(),dt=new Date('2026-11-21T13:00:00Z');e.tra.set(7,['TRF-NOCONV-01',dt,'Banri','Bling',22,'Programado']);
+ e.ss.selected=e.tra.getRange(7,1);e.env.financeiroGerarTransferenciaSelecionadaTeste();
+ e.tra.rows[6][5]='Efetivado';
+ assert.throws(()=>e.env.financeiroGerarTransferenciaSelecionadaTeste(),/diverge/);
+ assert.equal(e.lan.rows[9][6],'Programado');assert.equal(e.lan.rows[10][6],'Programado');
+});
+test('cancelada e a programar nao criam lançamentos',()=>{
+ for(const estado of ['Cancelado','A programar']){
+  const e=newEnv();e.tra.set(7,['TRF-SEM-01',new Date('2026-11-21T13:00:00Z'),'Banri','Bling',7,estado]);
+  e.ss.selected=e.tra.getRange(7,1);
+  const r=e.env.financeiroGerarTransferenciaSelecionadaTeste();assert.equal(r.novos,0);assert.equal(e.lan.getLastRow(),9);
+ }
+});
 const failed=tests.filter(t=>t.result==='FAIL');console.log(JSON.stringify({total:tests.length,passed:tests.length-failed.length,failures:failed},null,2));if(failed.length)process.exitCode=1;
