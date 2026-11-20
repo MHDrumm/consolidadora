@@ -16,7 +16,7 @@ Pacote independente destinado **exclusivamente** à cópia de laboratório da pl
 | `01_Fila_NF_Para_Lancamentos_TESTE.gs` | Gatilho instalável `onEdit` (opcional) ao marcar **Programado** em `Fila de NFs!H`. Valida conta e data, procura o mesmo ID em `Lançamentos`, cria **um** movimento `Programado` em A:G e marca a parcela **Transferido**. |
 | `02_Importacao_Diaria_Consolidadora_V312_TESTE.gs` | Lê `Financeiro - Fila`, `NF - Parcelas XML` e `NF - Financeiro XML`; cria parcelas novas em `Fila de NFs!A:H`. Confere status, total, cobrança, hashes, CNPJ e autorização; ignora simulações internas e duplicatas. Instalação diária **opcional** por volta das 6h (Brasília). |
 | `03_Menu_Arquivamento_Transferencias_TESTE.gs` | Menu **Financeiro TESTE**, diagnóstico, geração manual de par **Programado ou Efetivado**, sincronização do estado real dos dois lados e arquivamento seguro **A:G somente Efetivado**. Usa um jornal para detectar e recuperar arquivamento interrompido. |
-| `testes/*.test.cjs` | 32 testes simulados de lógica, sem acesso a planilhas reais (17 importação + 15 operações). |
+| `testes/*.test.cjs` | Testes simulados de lógica, sem acesso a planilhas reais (17 importação + 21 operações). |
 
 As abas **Resumo Anual, Fluxo Diário, Linha Tempo 2.0, Saldos por Conta, Conciliação Bancária, Provisões, Painel de Conferência e Auditoria do Arquivo** utilizam fórmulas. Não precisam de gatilhos próprios. A conciliação com extrato, a confirmação `Efetivado` e a programação de provisões continuam manuais.
 
@@ -71,3 +71,12 @@ node testes/operacoes.test.cjs
 Primeiro execute `financeiroSincronizarTransferenciasTeste()` para reconciliar pares antigos, como `TRF-TESTE-001`, se ainda estiverem `Programado` no cadastro e já `Efetivado` nos dois lados. Verifique que as fórmulas G:K mostrem `PARES OK`. Depois crie um **novo** ID de teste (não reutilize outro). `Efetivado` em F gera ambos os movimentos já efetivados; `Programado` gera ambos programados. A edição de somente um lado não é suficiente para promover o cadastro a `Efetivado`.
 
 Por segurança, uma transferência Programada existente não pode ser efetivada simplesmente trocando a célula F e executando novamente o gerador. Confirme a situação dos dois movimentos em Lançamentos. O script atualiza F quando ambos estão consistentes. Não há automação bancária e nenhum gatilho é instalado durante a atualização do código.
+
+## Histórico ampliado no laboratório (20/11/2026)
+
+- `Lançamentos!A10:G89` permanece como área ativa (80 linhas por ciclo); `Lançamentos!A100:G5000` é o histórico na **mesma aba**. As linhas 90:99 são reservadas.
+- Fórmulas com limites antigos `999` referentes a Lançamentos foram estendidas até `5000`, assim como as buscas de IDs dos módulos 01 e 03.
+- Quando a linha 5000 estiver ocupada, o arquivamento deve bloquear por capacidade, sem substituir registros. Antes de esgotar essa faixa, revisar o desempenho e ampliar novamente os limites.
+- NFs com estado `Transferido` permanecem na Fila para evitar reimportação; use filtros para ocultá-las, não exclua registros.
+- Atualizar os módulos **01 e 03** no Apps Script da planilha financeira LAB. Não instalar um segundo gatilho; o módulo 02 e os gatilhos já instalados continuam iguais.
+- Todos os dados são de TESTE; mudanças manuais de situação no histórico não são, por si, evidência de falha do script. Uma futura política de retificação e proteção só será necessária antes do uso definitivo.
