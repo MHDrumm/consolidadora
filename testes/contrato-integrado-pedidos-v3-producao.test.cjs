@@ -78,13 +78,14 @@ test('Todos os 11 modulos carregam sem erros sintaticos',()=>{
 test('Consolidadora tem os IDs, flags e 13 tabelas do perfil assistido',()=>{
  const c=v3(),cfg=vm.runInContext('CE_CONFIG',c),isol=vm.runInContext('CE_ISOLAMENTO',c);
  assert.equal(cfg.PERFIL_INSTALACAO,'PRODUCAO_ASSISTIDA');
+ assert.equal(Object.prototype.hasOwnProperty.call(cfg,'ENVIAR_FINANCEIRO'),false);
  assert.equal(cfg.AMBIENTE,'PRODUCAO');
  assert.equal(cfg.PLANILHA_ID,CENTRAL_ID);
  assert.equal(cfg.PASTA_XML_ID,XML_ENTRADA);
  assert.equal(cfg.PASTA_XML_ID,isol.PRODUCAO_ASSISTIDA_XML);
  assert.equal(Object.keys(vm.runInContext('CE_TABELAS',c)).length,13);
  for(const k of ['AUTORIZAR_GATILHO','IMPORTAR_XMLS_AUTOMATICO',
-  'PUBLICAR_SALDOS','ENVIAR_FINANCEIRO','GRAVAR_SALDOS_LAB',
+  'PUBLICAR_SALDOS','GRAVAR_SALDOS_LAB',
   'SINCRONIZAR_SALDOS_LAB_AUTOMATICO'])
   assert.equal(cfg[k],false,k);
 });
