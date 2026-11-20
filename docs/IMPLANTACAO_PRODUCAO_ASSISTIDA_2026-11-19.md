@@ -59,9 +59,9 @@ Foram preservados **10 XMLs de simulação**: estavam diretamente em `Entrada` e
 
 ## Configuração e restrições do código
 
-A branch `implantacao/producao-assistida-v3` prepara a instalação central para `PERFIL_INSTALACAO=PRODUCAO_ASSISTIDA`, `AMBIENTE=PRODUCAO`, `VERSAO=3.1.0`, com IDs exatos da planilha e pasta XML.
+A branch `implantacao/producao-assistida-v3` prepara a instalação central para `PERFIL_INSTALACAO=PRODUCAO_ASSISTIDA`, `AMBIENTE=PRODUCAO`, `VERSAO=3.1.2`, com IDs exatos da planilha e pasta XML.
 
-Permanecem desligados: `AUTORIZAR_GATILHO`, `IMPORTAR_XMLS_AUTOMATICO`, `GRAVAR_SALDOS_LAB`, `SINCRONIZAR_SALDOS_LAB_AUTOMATICO`, `PUBLICAR_SALDOS` .
+Permanecem desligados: `AUTORIZAR_GATILHO`, `IMPORTAR_XMLS_AUTOMATICO`, `GRAVAR_SALDOS_LAB`, `SINCRONIZAR_SALDOS_LAB_AUTOMATICO`, `PUBLICAR_SALDOS`.
 
 O comando de sincronização manual importa **somente os históricos** sob lock; a importação de XML é acionada separadamente. Na produção não se aceitam XMLs de simulação CEV3; PDF/XLSX pertencem ao projeto Apps Script das montagens.
 
@@ -104,7 +104,7 @@ Em 19/11/2026 os **cinco arquivos** de `pedidos/comum/` foram preparados para o 
 
 
 
-## Atualização V3.1.1 — fila financeira na entrada do XML
+## Histórico V3.1.1 — fila financeira na entrada do XML
 
 A V3.1.1 introduziu a fila na importação; a V3.1.2 retirou o mecanismo de envio. O [contrato atual de leitura da fila](CONTRATO_FILA_FINANCEIRA_SOMENTE_LEITURA_V312.md) substitui o desenho de conexão externa. Nenhuma das mudanças foi aplicada aos Apps Scripts instalados nesta revisão.
 
