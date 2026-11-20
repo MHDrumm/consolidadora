@@ -63,6 +63,11 @@ function financeiroAoEditarFilaNfTeste(e) {
     try { financeiroSincronizarStatusTransferenciaAoEditarTeste(e); }
     catch (err) { Logger.log('TESTE: sincronizacao de transferencia falhou: '+String(err && err.stack || err)); }
   }
+  // A agenda usa o MESMO onEdit, sem instalar outro acionador.
+  if (typeof financeiroSincronizarProvisaoAoEditarTeste === 'function') {
+    try { financeiroSincronizarProvisaoAoEditarTeste(e); }
+    catch (err) { Logger.log('TESTE: sincronizacao de provisao falhou: '+String(err && err.stack || err)); }
+  }
   if (!e || !e.range || !e.source || e.source.getId() !== FIN_NF_TESTE_CONFIG.spreadsheetId) return;
   const r = e.range;
   if (r.getSheet().getName() !== FIN_NF_TESTE_CONFIG.fila ||
