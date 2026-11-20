@@ -187,7 +187,7 @@ function finProvSincronizarInterna_(ss,filtrarIds) {
     }
     const v=encontrados[0].v;
     if(v[1]!==r[5]||v[3]!==r[6]||v[4]!=='Saida'||
-       !finProvData_(v[0])||!finProvData_(r[4])||finProvDia_(v[0])!==finProvDia_(r[4])){
+       !finProvData_(v[0])||!finProvData_(r[4])){
       res.divergentes.push({id,motivo:'DADOS_DO_LANCAMENTO_DIVERGEM'});continue;
     }
     const state=v[6]==='Efetivado'?'Pago':v[6]==='Programado'?'Programado':
@@ -280,7 +280,7 @@ function financeiroProgramarProvisaoSelecionadaTeste(){
 function financeiroSincronizarProvisaoAoEditarTeste(e){
   if(!e||!e.source||e.source.getId()!==FIN_PROV_TESTE.ID||!e.range)return;
   const range=e.range;
-  if(range.getSheet().getName()!=='Lançamentos'||range.getColumn()!==7||
+  if(range.getSheet().getName()!=='Lançamentos'||range.getColumn()>7||
      range.getNumColumns()!==1||range.getNumRows()!==1||range.getRow()<10||range.getRow()>5000)return;
   const v=range.getSheet().getRange(range.getRow(),1,1,7).getValues()[0];
   const m=String(v[2]||'').match(/\[(PRV-[0-9]{4,6}-[0-9]{6})\]/);
