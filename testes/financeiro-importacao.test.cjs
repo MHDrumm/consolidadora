@@ -116,7 +116,7 @@ test('Recebimento parcial preserva a fila; integral acrescenta protocolo sem cri
 
 test('Dados financeiros adulterados impedem a gravação na fila',()=>{
   const {ctx,c,chave,estado}=ambiente();
-  estado.n.nf.hash='HASH INVALIDO';
+  estado.n.nf.total=121; // Modificação fiscal sem alterar o hash registrado no XML.
   assert.throws(()=>ctx.ceConciliarFinanceiro_(c,chave),/alterados depois do XML/);
   assert.equal(c.fila.lista.length,0);
 });
