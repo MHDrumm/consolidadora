@@ -130,6 +130,18 @@ function financeiroExecutarImportacaoDiariaTeste() {
       motivos:plano.bloqueados.slice(0,20),
       totalNaFilaAntes:plano.totalNaFila
     };
+    // Reutiliza o gatilho diário instalado para gerar previsões, SEM programar pagamentos.
+    // Falha da agenda não invalida a importação fiscal já concluída.
+    if (typeof finProvGerarAgendaInterna_ === 'function') {
+      try {
+        resultado.agendaProvisoes=finProvGerarAgendaInterna_(ss,false);
+        if (typeof finProvSincronizarInterna_ === 'function')
+          resultado.sincronizacaoProvisoes=finProvSincronizarInterna_(ss);
+      } catch (err) {
+        resultado.avisoAgendaProvisoes=String(err&&err.message||err);
+        Logger.log('Aviso agenda provisões (NF preservada): '+resultado.avisoAgendaProvisoes);
+      }
+    }
     finImportRegistrarLog_(ss, resultado);
     Logger.log(JSON.stringify(resultado,null,2));
     return resultado;
