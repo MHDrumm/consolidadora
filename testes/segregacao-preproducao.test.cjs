@@ -134,7 +134,7 @@ test('PRODUCAO_ASSISTIDA usa planilha propria, Entrada XML original e automacoes
   assert.throws(()=>valido({...assistida,AMBIENTE:'TESTE'},PRE),/incompativeis/);
   for(const flag of ['GRAVAR_SALDOS_LAB','SINCRONIZAR_SALDOS_LAB_AUTOMATICO',
     'IMPORTAR_XMLS_AUTOMATICO','AUTORIZAR_GATILHO','PUBLICAR_SALDOS']){
-    assert.throws(()=>valido({...assistida,[flag]:true},PRE),/bloqueadas|desativados/,flag);
+    assert.throws(()=>valido({...assistida,[flag]:true},PRE),/Publicacao externa de saldos|desativados|bloqueadas/,flag);
   }
   assert.throws(()=>ctx.ceGatilhoPermitido_(assistida),/bloqueada fora do LAB/);
 });
