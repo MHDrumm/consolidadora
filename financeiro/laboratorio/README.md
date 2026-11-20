@@ -68,7 +68,7 @@ node testes/provisoes.test.cjs
 
 ## Atualização v1.1 — transferências diretas (20/11/2026)
 
-**Substitua no Apps Script da planilha de TESTE os arquivos 01 e 03 por suas versões atualizadas deste branch.** O importador 02 não mudou. O gatilho `financeiroAoEditarFilaNfTeste` já instalado continua sendo usado: não instale um segundo `onEdit`. Para conferir se ele está instalado, execute `financeiroDiagnosticoGatilhoNfTeste()`.
+**Na atualização de transferências v1.1, os arquivos 01 e 03 mudaram; a implementação posterior de provisões também atualizou o 02 e acrescentou o 04. Instale agora a versão dos quatro módulos deste branch no Apps Script de TESTE.** O gatilho `financeiroAoEditarFilaNfTeste` já instalado continua sendo usado: não instale um segundo `onEdit`. Para conferir se ele está instalado, execute `financeiroDiagnosticoGatilhoNfTeste()`.
 
 Primeiro execute `financeiroSincronizarTransferenciasTeste()` para reconciliar pares antigos, como `TRF-TESTE-001`, se ainda estiverem `Programado` no cadastro e já `Efetivado` nos dois lados. Verifique que as fórmulas G:K mostrem `PARES OK`. Depois crie um **novo** ID de teste (não reutilize outro). `Efetivado` em F gera ambos os movimentos já efetivados; `Programado` gera ambos programados. A edição de somente um lado não é suficiente para promover o cadastro a `Efetivado`.
 
@@ -80,7 +80,7 @@ Por segurança, uma transferência Programada existente não pode ser efetivada 
 - Fórmulas com limites antigos `999` referentes a Lançamentos foram estendidas até `5000`, assim como as buscas de IDs dos módulos 01 e 03.
 - Quando a linha 5000 estiver ocupada, o arquivamento deve bloquear por capacidade, sem substituir registros. Antes de esgotar essa faixa, revisar o desempenho e ampliar novamente os limites.
 - NFs com estado `Transferido` permanecem na Fila para evitar reimportação; use filtros para ocultá-las, não exclua registros.
-- Atualizar os módulos **01 e 03** no Apps Script da planilha financeira LAB. Não instalar um segundo gatilho; o módulo 02 e os gatilhos já instalados continuam iguais.
+- Para o histórico ampliado e as provisões, atualizar **01, 02 e 03** e adicionar o módulo **04** no Apps Script financeiro LAB. Não instalar um segundo gatilho; os **dois gatilhos existentes** continuam iguais.
 - Todos os dados são de TESTE; mudanças manuais de situação no histórico não são, por si, evidência de falha do script. Uma futura política de retificação e proteção só será necessária antes do uso definitivo.
 
 ## Agenda de provisões (20/11/2026) — exclusivamente LAB
