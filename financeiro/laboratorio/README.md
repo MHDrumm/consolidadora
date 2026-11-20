@@ -15,7 +15,7 @@ Pacote independente destinado **exclusivamente** à cópia de laboratório da pl
 |---|---|
 | `01_Fila_NF_Para_Lancamentos_TESTE.gs` | Gatilho instalável `onEdit` (opcional) ao marcar **Programado** em `Fila de NFs!H`. Valida conta e data, procura o mesmo ID em `Lançamentos`, cria **um** movimento `Programado` em A:G e marca a parcela **Transferido**. |
 | `02_Importacao_Diaria_Consolidadora_V312_TESTE.gs` | Lê `Financeiro - Fila`, `NF - Parcelas XML` e `NF - Financeiro XML`; cria parcelas novas em `Fila de NFs!A:H`. Confere status, total, cobrança, hashes, CNPJ e autorização; ignora simulações internas e duplicatas. Instalação diária **opcional** por volta das 6h (Brasília). |
-| `03_Menu_Arquivamento_Transferencias_TESTE.gs` | Menu **Financeiro TESTE**, diagnóstico, geração manual de par de transferência e arquivamento seguro **A:G somente Efetivado**. Usa um jornal para detectar e recuperar arquivamento interrompido. |
+| `03_Menu_Arquivamento_Transferencias_TESTE.gs` | Menu **Financeiro TESTE**, diagnóstico, geração manual de par **Programado ou Efetivado**, sincronização do estado real dos dois lados e arquivamento seguro **A:G somente Efetivado**. Usa um jornal para detectar e recuperar arquivamento interrompido. |
 | `testes/*.test.cjs` | 32 testes simulados de lógica, sem acesso a planilhas reais (17 importação + 15 operações). |
 
 As abas **Resumo Anual, Fluxo Diário, Linha Tempo 2.0, Saldos por Conta, Conciliação Bancária, Provisões, Painel de Conferência e Auditoria do Arquivo** utilizam fórmulas. Não precisam de gatilhos próprios. A conciliação com extrato, a confirmação `Efetivado` e a programação de provisões continuam manuais.
@@ -30,8 +30,9 @@ As abas **Resumo Anual, Fluxo Diário, Linha Tempo 2.0, Saldos por Conta, Concil
 6. Se a prévia estiver coerente, execute manualmente `financeiroExecutarImportacaoDiariaTeste()`. A Fila contém parcelas de TESTE pré-existentes e a importação precisa preservar esses registros.
 7. Para habilitar **a importação diária**, execute **explicitamente** `financeiroInstalarImportacaoDiariaTeste()`. O agendamento diário do Apps Script é aproximado, não um horário fixo de minuto.
 8. Para habilitar **Fila → Lançamentos**, execute **explicitamente** `financeiroInstalarGatilhoNfTeste()` (autorize o gatilho de edição). A instalação muda `Configurações!B17` para `ATIVA_TESTE`; até lá, o campo permanece `INATIVA` e alterar `Fila!H` não transfere nada.
-9. Para uma transferência entre contas, preencha `Transferências!A:F`, com situação `Programado`, selecione uma célula na linha preenchida e escolha **Financeiro TESTE → Gerar par da transferência selecionada**. São criadas uma `Saida` e uma `Entrada` com o mesmo ID, ambas ainda `Programado`; a efetivação bancária permanece manual.
-10. Para arquivar, execute `financeiroPreviaArquivamentoTeste()` e confira. Depois, no menu, **Arquivar somente efetivados**. A rotina arquiva **A:G** dos movimentos Efetivados; Programados e Cancelados ficam em A10:G89. O histórico começa na linha 100.
+9. Para uma transferência entre contas, preencha `Transferências!A:F`, escolhendo `Programado` **ou** `Efetivado`, selecione uma célula da linha e use **Financeiro TESTE → Gerar par da transferência selecionada**. São gerados os dois lados, `Saida` e `Entrada`, com o mesmo ID e a mesma situação. `Efetivado` significa **confirmação manual já conferida** no contexto de TESTE; o script nunca consulta bancos. `A programar` e `Cancelado` não geram lançamentos novos. Alterar apenas `Transferências!F` numa operação já criada **não** modifica os movimentos de Lançamentos.
+10. Depois que os **dois movimentos** forem alterados manualmente para `Efetivado` em `Lançamentos!G` (e houver o gatilho de edição do módulo 01 instalado), `Transferências!F` é sincronizada para `Efetivado` automaticamente. Isso também funciona para movimentos arquivados. Para regularizar pares anteriores, use **Financeiro TESTE → Sincronizar situação das transferências** ou `financeiroSincronizarTransferenciasTeste()`; a rotina não efetiva nenhum lançamento.
+11. Para arquivar, execute `financeiroPreviaArquivamentoTeste()` e confira. Depois, no menu, **Arquivar somente efetivados**. A rotina arquiva **A:G** dos movimentos Efetivados; Programados e Cancelados ficam em A10:G89. O histórico começa na linha 100. O arquivamento também tenta sincronizar os pares já efetivados, inclusive no histórico.
 
 **Desativar**: `financeiroDesativarImportacaoDiariaTeste()` remove só o gatilho diário do módulo. `financeiroDesativarGatilhoNfTeste()` remove só o gatilho da Fila e coloca `B17 = INATIVA`. O menu não é um gatilho e não altera o banco.
 
@@ -61,4 +62,12 @@ node testes/importacao_v312.test.cjs
 node testes/operacoes.test.cjs
 ```
 
-**Resultado esperado**: 17/17 e 15/15 aprovados, respectivamente. Os testes são mocks locais e **não** representam execução do Apps Script, autorização de gatilhos, concorrência real ou movimentação de planilhas do Google.
+**Resultado esperado**: 17 testes do importador e **20 testes do módulo de operações** aprovados. Além disso, 10 cenários integrados de transferência foram conferidos com dados simulados e serviços Apps Script substituídos por mocks. Testes locais não substituem a execução real no Google Sheets. Os testes são mocks locais e **não** representam execução do Apps Script, autorização de gatilhos, concorrência real ou movimentação de planilhas do Google.
+
+## Atualização v1.1 — transferências diretas (20/11/2026)
+
+**Substitua no Apps Script da planilha de TESTE os arquivos 01 e 03 por suas versões atualizadas deste branch.** O importador 02 não mudou. O gatilho `financeiroAoEditarFilaNfTeste` já instalado continua sendo usado: não instale um segundo `onEdit`. Para conferir se ele está instalado, execute `financeiroDiagnosticoGatilhoNfTeste()`.
+
+Primeiro execute `financeiroSincronizarTransferenciasTeste()` para reconciliar pares antigos, como `TRF-TESTE-001`, se ainda estiverem `Programado` no cadastro e já `Efetivado` nos dois lados. Verifique que as fórmulas G:K mostrem `PARES OK`. Depois crie um **novo** ID de teste (não reutilize outro). `Efetivado` em F gera ambos os movimentos já efetivados; `Programado` gera ambos programados. A edição de somente um lado não é suficiente para promover o cadastro a `Efetivado`.
+
+Por segurança, uma transferência Programada existente não pode ser efetivada simplesmente trocando a célula F e executando novamente o gerador. Confirme a situação dos dois movimentos em Lançamentos. O script atualiza F quando ambos estão consistentes. Não há automação bancária e nenhum gatilho é instalado durante a atualização do código.
