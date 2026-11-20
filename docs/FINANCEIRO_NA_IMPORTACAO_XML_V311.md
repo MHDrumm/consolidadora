@@ -1,5 +1,7 @@
 # V3.1.1 — Fila financeira na importação do XML
 
+> **Registro histórico da V3.1.1.** A V3.1.2 removeu inteiramente a ponte de envio financeiro. Consulte o [contrato atual da fila somente leitura](CONTRATO_FILA_FINANCEIRA_SOMENTE_LEITURA_V312.md).
+
 ## Decisão funcional
 
 A importação manual ou automática de um XML concluído cria/atualiza imediatamente **uma linha por chave de NF** na aba interna `Financeiro - Fila`, sem depender de vínculo FAT ou recebimento REC. Os dados financeiros são extraídos exclusivamente do XML (`NF - Financeiro XML` e `NF - Parcelas XML`). Nenhum vencimento ou valor é inventado.

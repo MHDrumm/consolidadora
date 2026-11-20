@@ -1,5 +1,5 @@
 'use strict';
-/** Regressão da fila financeira na V3.1.1 — somente dados em memória. */
+/** Regressão V3.1.2: fila financeira como fonte interna de leitura (sem ponte de envio). */
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const vm=require('node:vm');
@@ -50,10 +50,10 @@ function ambiente({duplicatas=[{parcela:'001',vencimento:'2026-12-15',valor:100}
 test('XML completo cria fila financeira antes de FAT e REC',()=>{
   const {ctx,c,chave}=ambiente();
   const out=ctx.ceConciliarFinanceiro_(c,chave);
-  assert.equal(out.status,'FILA_INTERNA_RETIDA');
+  assert.equal(out.status,'FILA_DISPONIVEL_PARA_LEITURA');
   assert.equal(out.recebimentoCompleto,false);
   assert.equal(c.fila.lista.length,1);
-  assert.match(c.fila.lista[0].status,/DISPONÍVEL.*BLOQUEADO/);
+  assert.match(c.fila.lista[0].status,/DISPONÍVEL PARA CONFERÊNCIA/);
   assert.equal(c.fila.lista[0].parcelas,1);
   assert.match(c.fila.lista[0].vencimentos,/2026-12-15/);
   assert.equal(c.fila.lista[0].recebimento,'');
@@ -87,11 +87,17 @@ test('Duplicatas divergentes não são consideradas aptas para conferência fina
   assert.equal(c.fila.lista.length,1);
 });
 
-test('Simulação nunca pode ser confundida com cobrança a enviar',()=>{
+test('Simulação permanece identificável para quem lê a fila',()=>{
   const {ctx,c,chave}=ambiente({simulado:true});
   ctx.ceConciliarFinanceiro_(c,chave);
-  assert.match(c.fila.lista[0].status,/SIMULAÇÃO.*NÃO ENVIAR/);
-  assert.equal(c.fila.lista[0].destino,'NENHUM (BLOQUEADO)');
+  assert.match(c.fila.lista[0].status,/SIMULAÇÃO.*NÃO PROCESSAR/);
+  assert.equal(c.fila.lista[0].destino,'LEITURA NA ORIGEM');
+});
+
+test('Simulação sem duplicatas também fica marcada como NÃO PROCESSAR',()=>{
+  const {ctx,c,chave}=ambiente({simulado:true,duplicatas:[]});
+  ctx.ceConciliarFinanceiro_(c,chave);
+  assert.match(c.fila.lista[0].status,/SIMULAÇÃO.*NÃO PROCESSAR/);
 });
 
 test('Recebimento parcial preserva a fila; integral acrescenta protocolo sem criar outra linha',()=>{
@@ -167,7 +173,25 @@ test('Importação manual registra NF e parcelas na fila sem qualquer FAT/REC',(
   assert.equal(estado.escritas,writes);
 });
 
-test('Envio externo permanece terminantemente bloqueado',()=>{
-  const {ctx}=ambiente();
-  assert.throws(()=>ctx.enviarFinanceiroConsolidadoraV3(),/ENVIO BLOQUEADO/);
+test('Registros anteriores convergem para o modelo de leitura sem duplicar NFs',()=>{
+  const {ctx,c,chave,estado}=ambiente();
+  ctx.ceConciliarFinanceiro_(c,chave);
+  const row=c.fila.lista[0];
+  row.destino='NENHUM (BLOQUEADO)';
+  row.status='DISPONÍVEL PARA CONFERÊNCIA · ENVIO EXTERNO BLOQUEADO';
+  const antes=estado.escritas;
+  ctx.ceConciliarFinanceiro_(c,chave);
+  assert.equal(c.fila.lista.length,1);
+  assert.equal(row.destino,'LEITURA NA ORIGEM');
+  assert.equal(row.status,'DISPONÍVEL PARA CONFERÊNCIA');
+  assert.equal(estado.escritas,antes+2);
+});
+
+test('Nao existe rotina, flag ou destino configuravel de envio financeiro',()=>{
+  const {ctx,c,chave}=ambiente();
+  assert.equal(typeof ctx.enviarFinanceiroConsolidadoraV3,'undefined');
+  const config=vm.runInContext('CE_CONFIG',ctx);
+  assert.equal(Object.prototype.hasOwnProperty.call(config,'ENVIAR_FINANCEIRO'),false);
+  ctx.ceConciliarFinanceiro_(c,chave);
+  assert.equal(c.fila.lista[0].destino,'LEITURA NA ORIGEM');
 });

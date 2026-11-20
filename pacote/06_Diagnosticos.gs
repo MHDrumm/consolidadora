@@ -31,7 +31,7 @@ function diagnosticarConsolidadoraV3() {
     const e=ceFinanceiroElegivel_(c,f.chave);
     const meta=JSON.parse(f.obs);
     ceAssert_(meta.hashXml===e.n.nf.hash,'Fila financeira com referência XML divergente.');
-    ceAssert_(f.destino===ceEtiqueta_('NENHUM (TESTE)','NENHUM (BLOQUEADO)')&&
+    ceAssert_(f.destino==='LEITURA NA ORIGEM'&&
       f.status===ceStatusFilaFinanceira_(e),'Estado financeiro indevido.');
     ceAssert_(f.total===e.n.nf.total&&f.produtos===e.n.nf.produtos&&f.parcelas===e.parcelas.length,'Valores da fila alterados.');
     ceAssert_(f.vencimentos===e.parcelas.map(p=>p.parcela+' '+p.vencimento+' R$ '+p.valor.toFixed(2)).join(' | '),
@@ -50,7 +50,7 @@ function diagnosticarConsolidadoraV3() {
     (instalacaoReal?erros:avisos).push('Gatilho fora do fluxo V3: '+n));
   const r={versao:CE_CONFIG.VERSAO,ambiente:CE_CONFIG.AMBIENTE,perfilInstalacao:CE_CONFIG.PERFIL_INSTALACAO,gatilhosEsperados:esperados,status:erros.length?'INTEGRIDADE_COM_ERROS':incompletas.length?'RETOMADA_NECESSARIA':'INTEGRIDADE_OK',
     tabelas:Object.fromEntries(Object.keys(CE_TABELAS).map(k=>[k,c[k].lista.length])),totalErros:erros.length,erros:erros.slice(0,25),operacoesIncompletas:incompletas.slice(0,25),
-    totalAvisos:avisos.length,avisos:avisos.slice(0,25),gatilhos:ts,publicacaoExterna:false,envioFinanceiroExterno:false,dadosAlterados:0};
+    totalAvisos:avisos.length,avisos:avisos.slice(0,25),gatilhos:ts,publicacaoExterna:false,dadosAlterados:0};
   Logger.log(JSON.stringify(r,null,2));return r;
 }
 function diagnosticarSincronizacaoAutomaticaF13_5() {
@@ -113,7 +113,10 @@ function testarRegrasConsolidadoraV3() {
   });
   teste('Fonte incompleta bloqueada',()=>bloqueia(()=>ceFontesDoCadastro_({lista:[
     {id:'07182774000120',nome:'EuroRoma',idFonte:'EUROROMA',montagem:'MONTAGEM'}]})));
-  teste('Publicação e financeiro externos bloqueados no perfil atual',()=>ceAssert_(!CE_CONFIG.PUBLICAR_SALDOS&&!CE_CONFIG.ENVIAR_FINANCEIRO,'Modo indevido'));
+  teste('Fila financeira sem mecanismo de envio e publicacao de saldos bloqueada',()=>ceAssert_(
+    !Object.prototype.hasOwnProperty.call(CE_CONFIG,'ENVIAR_FINANCEIRO')&&
+    typeof enviarFinanceiroConsolidadoraV3==='undefined'&&CE_CONFIG.PUBLICAR_SALDOS===false,
+    'Rotina de envio financeiro legada ainda esta presente.'));
   const simLab={
     destinos:[{fornecedor:'CIRCULO',cnpj:'84043009000170',montagem:'MONTAGEM_CI',
       historicoV3:'HIST_CI',historicoMontagem:'HIST_CI'}],
@@ -174,7 +177,7 @@ function testarRegrasConsolidadoraV3() {
     if(CE_CONFIG.PERFIL_INSTALACAO==='LAB'){
       ceSaldosLabValidarAutomatico_(simLab);
       ceAssert_(CE_CONFIG.SINCRONIZAR_SALDOS_LAB_AUTOMATICO===true&&
-        CE_CONFIG.PUBLICAR_SALDOS===false&&CE_CONFIG.ENVIAR_FINANCEIRO===false,
+        CE_CONFIG.PUBLICAR_SALDOS===false,
         'Flags de sincronizacao LAB inseguras.');
     }else{
       bloqueia(()=>ceSaldosLabValidarAutomatico_(simLab));
@@ -238,10 +241,10 @@ function testarRegrasConsolidadoraV3() {
       arquivoXmlTeste('CI.xml','2026-11-18T02:10:00Z')],[]);
     ceAssert_(s.candidatos[0].getName()==='CI.xml','Ordem do lote XML incorreta.');
   });
-  teste('XML automatico respeita perfil e bloqueia integracoes externas',()=>ceAssert_(
+  teste('XML automatico respeita perfil e publicacao externa de saldos bloqueada',()=>ceAssert_(
     CE_CONFIG.IMPORTAR_XMLS_AUTOMATICO===(CE_CONFIG.PERFIL_INSTALACAO==='LAB')&&
     CE_CONFIG.MAX_XMLS_AUTO_POR_EXECUCAO===20&&
-    CE_CONFIG.PUBLICAR_SALDOS===false&&CE_CONFIG.ENVIAR_FINANCEIRO===false,
+    CE_CONFIG.PUBLICAR_SALDOS===false,
     'Configuracao XML automatica indevida.'));
 
   const r={modo:'TESTES_EM_MEMORIA',total:testes.length,aprovados:testes.filter(t=>t.ok).length,falhas:testes.filter(t=>!t.ok),dadosAlterados:0};

@@ -33,7 +33,7 @@ O código central carrega **13 tabelas obrigatórias** ao montar o contexto por 
 | `Recebimentos NF - Lotes` | Confirmações físicas de recebimento, inclusive parciais | **Manter** |
 | `Saldo Fábrica` | Projeção do saldo por item de pedido | **Manter** |
 | `NF - Em Trânsito` | Projeção dos itens faturados ainda não recebidos | **Manter** |
-| `Financeiro - Fila` | Registro de conciliação interna, **sem envio externo** | **Manter** |
+| `Financeiro - Fila` | Registro de conciliação interno disponível para leitura por outro sistema; a Consolidadora não envia | **Manter** |
 | `Destinos - Saldos LAB` | Autorizar gravação de F/G nas montagens do laboratório | **Removida**, vazia, sem uso na produção |
 
 Os controles de sincronização LAB foram ocultados no painel quando `AMBIENTE='PRODUCAO'`. A rotina LAB segue com trava no servidor, de modo que excluir a aba de destinos não ativa nem permite gravação externa. Manter as outras 14 evita redesenhar o fluxo e perder trilha de auditoria só para reduzir o número de abas.
@@ -59,9 +59,9 @@ Foram preservados **10 XMLs de simulação**: estavam diretamente em `Entrada` e
 
 ## Configuração e restrições do código
 
-A branch `implantacao/producao-assistida-v3` prepara a instalação central para `PERFIL_INSTALACAO=PRODUCAO_ASSISTIDA`, `AMBIENTE=PRODUCAO`, `VERSAO=3.1.0`, com IDs exatos da planilha e pasta XML.
+A branch `implantacao/producao-assistida-v3` prepara a instalação central para `PERFIL_INSTALACAO=PRODUCAO_ASSISTIDA`, `AMBIENTE=PRODUCAO`, `VERSAO=3.1.2`, com IDs exatos da planilha e pasta XML.
 
-Permanecem desligados: `AUTORIZAR_GATILHO`, `IMPORTAR_XMLS_AUTOMATICO`, `GRAVAR_SALDOS_LAB`, `SINCRONIZAR_SALDOS_LAB_AUTOMATICO`, `PUBLICAR_SALDOS` e `ENVIAR_FINANCEIRO`.
+Permanecem desligados: `AUTORIZAR_GATILHO`, `IMPORTAR_XMLS_AUTOMATICO`, `GRAVAR_SALDOS_LAB`, `SINCRONIZAR_SALDOS_LAB_AUTOMATICO`, `PUBLICAR_SALDOS`.
 
 O comando de sincronização manual importa **somente os históricos** sob lock; a importação de XML é acionada separadamente. Na produção não se aceitam XMLs de simulação CEV3; PDF/XLSX pertencem ao projeto Apps Script das montagens.
 
@@ -104,6 +104,11 @@ Em 19/11/2026 os **cinco arquivos** de `pedidos/comum/` foram preparados para o 
 
 
 
-## Atualização V3.1.1 — fila financeira na entrada do XML
+## Histórico V3.1.1 — fila financeira na entrada do XML
 
-A decisão funcional e a bateria de testes estão em [FINANCEIRO_NA_IMPORTACAO_XML_V311.md](FINANCEIRO_NA_IMPORTACAO_XML_V311.md). Essa alteração está em branch de revisão específica; não foi aplicada aos Apps Scripts instalados nem habilitou qualquer envio externo.
+A V3.1.1 introduziu a fila na importação; a V3.1.2 retirou o mecanismo de envio. O [contrato atual de leitura da fila](CONTRATO_FILA_FINANCEIRA_SOMENTE_LEITURA_V312.md) substitui o desenho de conexão externa. Nenhuma das mudanças foi aplicada aos Apps Scripts instalados nesta revisão.
+
+
+## Atualização V3.1.2 — consumidor lê a própria fila
+
+Nenhuma configuração ou função de envio financeiro permanece no pacote. A aba `Financeiro - Fila` é a origem consultada pelo outro sistema, com apoio das parcelas estruturadas em `NF - Parcelas XML`. Os cabeçalhos históricos `ID Envio`, `Status Envio`, `Destino` e `ID Lote Gatilho` são preservados exclusivamente por compatibilidade com a aba já criada; não configuram integração ou gatilho. Consulte o [contrato de leitura V3.1.2](CONTRATO_FILA_FINANCEIRA_SOMENTE_LEITURA_V312.md).
