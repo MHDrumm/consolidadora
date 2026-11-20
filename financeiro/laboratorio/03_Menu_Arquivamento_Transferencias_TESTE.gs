@@ -39,6 +39,12 @@ function financeiroCriarMenuTeste() {
     .addItem('Gerar par da transferência selecionada', 'financeiroGerarTransferenciaSelecionadaTeste')
     .addItem('Sincronizar situação das transferências', 'financeiroSincronizarTransferenciasTeste')
     .addSeparator()
+    .addItem('Prévia: agenda de provisões (12 meses)', 'financeiroPreviaAgendaProvisoesTeste')
+    .addItem('Gerar/atualizar agenda de provisões', 'financeiroAtualizarAgendaProvisoesTeste')
+    .addItem('Programar provisão selecionada', 'financeiroProgramarProvisaoSelecionadaTeste')
+    .addItem('Sincronizar provisões com lançamentos', 'financeiroSincronizarProvisoesTeste')
+    .addItem('Diagnóstico de provisões', 'financeiroDiagnosticoProvisoesTeste')
+    .addSeparator()
     .addItem('Prévia: arquivar efetivados', 'financeiroPreviaArquivamentoTeste')
     .addItem('Arquivar somente efetivados', 'financeiroArquivarEfetivadosTeste')
     .addItem('Diagnóstico de arquivamento interrompido', 'financeiroDiagnosticoArquivamentoTeste')
@@ -180,8 +186,13 @@ function financeiroArquivarEfetivadosTeste() {
     let sincronizacao;
     try { sincronizacao=finCoreSincronizarTransferencias_(ctx); }
     catch(err) { sincronizacao={aviso:String(err&&err.message||err)};Logger.log('Aviso sincronizacao pos-arquivo: '+sincronizacao.aviso); }
+    let sincronizacaoProvisoes;
+    if (typeof finProvSincronizarInterna_ === 'function') {
+      try { sincronizacaoProvisoes=finProvSincronizarInterna_(ctx.ss); }
+      catch(err) { sincronizacaoProvisoes={aviso:String(err&&err.message||err)};Logger.log('Aviso sincronizacao provisões pós-arquivo: '+sincronizacaoProvisoes.aviso); }
+    }
     const resultado={ambiente:'TESTE',status:'ARQUIVADO',arquivados:linhas.length,
-      historicoInicio:p.destino,programadosPreservados:p.mantidos.Programado,sincronizacaoTransferencias:sincronizacao};
+      historicoInicio:p.destino,programadosPreservados:p.mantidos.Programado,sincronizacaoTransferencias:sincronizacao,sincronizacaoProvisoes};
     Logger.log(JSON.stringify(resultado));ctx.ss.toast(linhas.length+' lançamentos arquivados (A:G).','Financeiro TESTE',6);
     return resultado;
   });
@@ -395,7 +406,7 @@ function financeiroSincronizarStatusTransferenciaAoEditarTeste(e) {
   if(!e||!e.range||!e.source||e.source.getId()!==FIN_CORE_TESTE.ID)return;
   const r=e.range;
   if(r.getSheet().getName()!==FIN_CORE_TESTE.LANCAMENTOS||r.getColumn()!==7||
-     r.getNumColumns()!==1||r.getNumRows()!==1||r.getRow()<10||r.getRow()>999)return;
+     r.getNumColumns()!==1||r.getNumRows()!==1||r.getRow()<10||r.getRow()>5000)return;
   const ctx=finCoreAmbiente_(e.source),reg=ctx.lan.getRange(r.getRow(),1,1,7).getValues()[0];
   if(reg[1]!=='Transferencia')return;
   const m=String(reg[2]||'').match(/\[([A-Za-z0-9][A-Za-z0-9._/-]{0,79})\]$/);
