@@ -57,6 +57,12 @@ function financeiroDesativarGatilhoNfTeste() {
  * Nao executar pelo botao Executar: nesse contexto nao ha evento de edicao.
  */
 function financeiroAoEditarFilaNfTeste(e) {
+  // O gatilho de edicao ja instalado atende tambem a sincronizacao de transferencias.
+  // Nao executa movimentacao bancaria nem cria gatilhos adicionais.
+  if (typeof financeiroSincronizarStatusTransferenciaAoEditarTeste === 'function') {
+    try { financeiroSincronizarStatusTransferenciaAoEditarTeste(e); }
+    catch (err) { Logger.log('TESTE: sincronizacao de transferencia falhou: '+String(err && err.stack || err)); }
+  }
   if (!e || !e.range || !e.source || e.source.getId() !== FIN_NF_TESTE_CONFIG.spreadsheetId) return;
   const r = e.range;
   if (r.getSheet().getName() !== FIN_NF_TESTE_CONFIG.fila ||
