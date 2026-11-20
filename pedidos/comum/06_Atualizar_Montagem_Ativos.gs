@@ -8,7 +8,7 @@
  *   - recompõe somente SKUs ativos na ordem do Cadastro, sem linhas inativas;
  *   - reconstitui a formula de Contagem (E) de cada SKU / familia;
  *   - EuroRoma: recompõe A:D, K e P com o Cadastro (outras formulas ficam);
- *   - Circulo: A:D, J:P e R ja sao formulas dependentes de Q e sao preservadas.
+ *   - Circulo: reconstitui A:D, H, J:P e R por SKU (inclui lacunas no grid).
  * Protecao: recusa enquanto houver quantidade de pedido ou dados em F/G.
  */
 function pedMontagemTxt_(x) { return String(x===null||x===undefined?'':x).trim(); }
@@ -217,7 +217,7 @@ function pedMontagemPlanejarAtivos_() {
     inicio:c.primeiraLinha,limite:c.ultimaLinha,planilha:ss};
   res.assinatura=Utilities.base64Encode(Utilities.computeDigest(
     Utilities.DigestAlgorithm.SHA_256,
-    JSON.stringify({ativo:base.ativos,antes:q,formulas:e,quantidades:quantidades,
+    JSON.stringify({ativo:base.ativos,antes:q,formulasE:e,quantidades:quantidades,
       fg:dadosFg,formulasFg:formulasFg,contagem:contagem,formulas:todasFormulas,apoio:formulasApoio})));
   return res;
 }
