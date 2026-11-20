@@ -52,7 +52,7 @@ Foram preservados **10 XMLs de simulação**: estavam diretamente em `Entrada` e
 2. Guardar no documento/observação do pedido uma identificação clara de que representa **saldo pendente preexistente informado pelo fornecedor**, para não confundir com solicitação adicional de mercadoria. A numeração é a numeração normal de pedidos, sem identificação fictícia; não se cria segundo processo.
 3. Usar a rotina habitual de **salvar pedido no histórico**; a Consolidadora importa **a partir do histórico**, nunca diretamente da montagem.
 4. Sincronizar **manualmente** o histórico na Consolidadora, conferir SKU, unidade, fornecedor e quantidades, e homologar o pedido.
-5. Quando chegar uma NF real, colocá-la na pasta de entrada original de XMLs, importar manualmente, conferir sua situação fiscal e vincular ao pedido; registrar recebimentos parciais ou integrais conforme a entrega física.
+5. Quando chegar uma NF do fluxo assistido, colocá-la na pasta de entrada configurada, importar manualmente e conferir sua situação fiscal. Na V3.1.1, a importação já cria a fila financeira interna (ou a marca pendente de cobrança, se faltarem dados). Vincular ao pedido e registrar recebimentos físicos parciais ou integrais separadamente; o envio financeiro externo permanece desativado.
 6. O saldo será apurado por pedido e movimentações, sem uma segunda fonte de saldo inicial. Se surgir divergência, corrigir/conferir o pedido e seus vínculos; não duplicar o mesmo saldo.
 
 **Sem outros pedidos ou previsões de faturamento:** o pedido novo de saldo conhecido será o primeiro ciclo real de validação, e as NFs serão verificadas quando chegarem. Não há prazo externo para concluir esse ciclo.
@@ -102,3 +102,8 @@ Em 19/11/2026 os **cinco arquivos** de `pedidos/comum/` foram preparados para o 
 
 **Limite da execução:** apenas GitHub + configurações das planilhas foram alterados. Os projetos Apps Script **instalados nas montagens não foram editados por conector** e precisam receber os cinco arquivos, conforme `pedidos/comum/README.md`, antes de usar as novas funções de exportação/salvamento.
 
+
+
+## Atualização V3.1.1 — fila financeira na entrada do XML
+
+A decisão funcional e a bateria de testes estão em [FINANCEIRO_NA_IMPORTACAO_XML_V311.md](FINANCEIRO_NA_IMPORTACAO_XML_V311.md). Essa alteração está em branch de revisão específica; não foi aplicada aos Apps Scripts instalados nem habilitou qualquer envio externo.

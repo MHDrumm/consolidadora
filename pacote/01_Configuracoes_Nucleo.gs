@@ -1,9 +1,9 @@
-/** Controle de estoques e recebimentos — V3.1.0 — 19/11/2026.
+/** Controle de estoques e recebimentos — V3.1.1 — 19/11/2026.
  * Seis módulos, uma interface. Produção assistida usa operações manuais, sem integrações externas.
  * Não há efeitos colaterais ao carregar o código. Os dados antigos são preservados.
  */
 const CE_CONFIG = Object.freeze({
-  VERSAO: '3.1.0', AMBIENTE: 'PRODUCAO',
+  VERSAO: '3.1.1', AMBIENTE: 'PRODUCAO',
   // Perfil controla os IDs e as operacoes permitidas.
   // Nunca copiar esta configuracao para LAB nem trocar os IDs sem atualizar as validacoes.
   PERFIL_INSTALACAO: 'PRODUCAO_ASSISTIDA',
