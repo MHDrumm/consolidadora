@@ -16,15 +16,16 @@ Pacote independente destinado **exclusivamente** à cópia de laboratório da pl
 | `01_Fila_NF_Para_Lancamentos_TESTE.gs` | Gatilho instalável `onEdit` (opcional) ao marcar **Programado** em `Fila de NFs!H`. Valida conta e data, procura o mesmo ID em `Lançamentos`, cria **um** movimento `Programado` em A:G e marca a parcela **Transferido**. |
 | `02_Importacao_Diaria_Consolidadora_V312_TESTE.gs` | Lê `Financeiro - Fila`, `NF - Parcelas XML` e `NF - Financeiro XML`; cria parcelas novas em `Fila de NFs!A:H`. Confere status, total, cobrança, hashes, CNPJ e autorização; ignora simulações internas e duplicatas. Instalação diária **opcional** por volta das 6h (Brasília). |
 | `03_Menu_Arquivamento_Transferencias_TESTE.gs` | Menu **Financeiro TESTE**, diagnóstico, geração manual de par **Programado ou Efetivado**, sincronização do estado real dos dois lados e arquivamento seguro **A:G somente Efetivado**. Usa um jornal para detectar e recuperar arquivamento interrompido. |
-| `testes/*.test.cjs` | Testes simulados de lógica, sem acesso a planilhas reais (17 importação + 21 operações). |
+| `04_Provisoes_Agenda_TESTE.gs` | Agenda recorrente por competência, geração de 12 meses, programação manual segura, prevenção de duplicidade com NF, sincronização de pagos, suspensão e alertas. Reutiliza os acionadores dos outros módulos. |
+| `testes/*.test.cjs` | Testes simulados de lógica, sem acesso a planilhas reais (17 importação + 21 operações + 16 provisões). |
 
-As abas **Resumo Anual, Fluxo Diário, Linha Tempo 2.0, Saldos por Conta, Conciliação Bancária, Provisões, Painel de Conferência e Auditoria do Arquivo** utilizam fórmulas. Não precisam de gatilhos próprios. A conciliação com extrato, a confirmação `Efetivado` e a programação de provisões continuam manuais.
+As abas **Resumo Anual, Fluxo Diário, Linha Tempo 2.0, Saldos por Conta, Conciliação Bancária, Provisões, Painel de Conferência e Auditoria do Arquivo** utilizam fórmulas. Não precisam de gatilhos próprios. A conciliação com extrato e a confirmação `Efetivado` continuam manuais. A programação de provisões é feita exclusivamente por comando explícito no menu, e não por simples alteração da célula.
 
 ## Instalação — apenas na cópia de laboratório
 
 1. Faça uma cópia de segurança e abra a planilha financeira de TESTE acima. No menu **Extensões → Apps Script**, confira que o projeto pertence a **essa cópia**.
 2. **Retire/substitua o módulo antigo** `Controle_Financeiro_Arquivamento_Revisado.gs` e outras versões antigas de arquivamento (`onOpen`, `arquivarLancamentos`, `ciclar30Lancamentos`). O código antigo arquivava apenas **A:F** e usava listas de configurações antigas. **Nunca mantenha dois `onOpen()` concorrentes nem versões duplicadas das mesmas funções.**
-3. Crie três arquivos `.gs` no projeto e cole **apenas** os conteúdos completos dos três arquivos acima. Não deixe a versão `...Consolidadora_TESTE.gs` anterior à revisão V3.1.2 junto à nova versão; ela tem os mesmos nomes de funções.
+3. Crie quatro arquivos `.gs` no projeto e cole **apenas** os conteúdos completos dos quatro arquivos acima. Não deixe a versão `...Consolidadora_TESTE.gs` anterior à revisão V3.1.2 junto à nova versão; ela tem os mesmos nomes de funções.
 4. Salve e atualize a página da planilha. O menu **Financeiro TESTE** deverá aparecer. **Nenhum gatilho foi instalado pelo simples ato de colar ou atualizar.**
 5. Execute `financeiroDiagnosticoGeralTeste()` (ou pelo menu), depois `financeiroPreviaImportacaoDiariaTeste()` e `financeiroPreviaArquivamentoTeste()`. Confira o log do Apps Script **antes de qualquer gravação**.
 6. Se a prévia estiver coerente, execute manualmente `financeiroExecutarImportacaoDiariaTeste()`. A Fila contém parcelas de TESTE pré-existentes e a importação precisa preservar esses registros.
@@ -60,9 +61,10 @@ Requer Node.js. No diretório deste README:
 ```bash
 node testes/importacao_v312.test.cjs
 node testes/operacoes.test.cjs
+node testes/provisoes.test.cjs
 ```
 
-**Resultado esperado**: 17 testes do importador e **21 testes do módulo de operações** aprovados. Além disso, 10 cenários integrados de transferência foram conferidos com dados simulados e serviços Apps Script substituídos por mocks. Testes locais não substituem a execução real no Google Sheets. Os testes são mocks locais e **não** representam execução do Apps Script, autorização de gatilhos, concorrência real ou movimentação de planilhas do Google.
+**Resultado esperado**: 17 testes do importador, **21 do módulo de operações** e **16 do módulo de provisões** aprovados. Além disso, 10 cenários integrados de transferência foram conferidos com dados simulados e serviços Apps Script substituídos por mocks. Testes locais não substituem a execução real no Google Sheets. Os testes são mocks locais e **não** representam execução do Apps Script, autorização de gatilhos, concorrência real ou movimentação de planilhas do Google.
 
 ## Atualização v1.1 — transferências diretas (20/11/2026)
 
@@ -80,3 +82,49 @@ Por segurança, uma transferência Programada existente não pode ser efetivada 
 - NFs com estado `Transferido` permanecem na Fila para evitar reimportação; use filtros para ocultá-las, não exclua registros.
 - Atualizar os módulos **01 e 03** no Apps Script da planilha financeira LAB. Não instalar um segundo gatilho; o módulo 02 e os gatilhos já instalados continuam iguais.
 - Todos os dados são de TESTE; mudanças manuais de situação no histórico não são, por si, evidência de falha do script. Uma futura política de retificação e proteção só será necessária antes do uso definitivo.
+
+## Agenda de provisões (20/11/2026) — exclusivamente LAB
+
+### Planilha existente, já reestruturada
+
+- Aba **Provisões**: cadastro único, colunas A:L. `L` contém um ID estável `PRV-0007`, etc. Em `J`, o estado da **recorrência** é `A definir`, `Ativo` ou `Suspenso`. Isso NÃO significa pago.
+- Aba **Agenda de Provisões**: criada, com 12 competências iniciais da despesa fictícia **Luz (R$ 500; vencimento dia 25)**, novembro/2026 a outubro/2027. Cada competência tem ID `PRV-0007-202611`, ... . As 12 linhas de teste já existem; **não é necessário criá-las novamente**.
+- Colunas da Agenda A:Q: ID da competência, ID do cadastro, competência, descrição, vencimento, grupo, conta, previsto, situação, realizado, variação, ID do lançamento, quantidade de vínculos, conferência, alerta, observações e atualizado em.
+- A Agenda mostra previsões **30, 60, 90 dias**. `Provisões!B3`, `Fluxo Diário!H7` e `Linha Tempo 2.0!H7` usam somente competências **Previsto**, evitando dupla contagem com valores já `Programado` em Lançamentos.
+- **Nunca copiar as 12 previsões para Lançamentos**. Elas não representam 12 pagamentos bancários.
+
+### Apps Script, atualização necessária
+
+**Substituir os módulos 01, 02, 03 e adicionar o módulo 04 no Apps Script financeiro do LAB.** Os commits no GitHub NÃO atualizam o script vinculado. Atualizar e salvar o código não instala gatilhos. Não remover nem reinstalar os dois gatilhos existentes: `financeiroAoEditarFilaNfTeste` e `financeiroExecutarImportacaoDiariaTeste`.
+
+No menu Financeiro TESTE, após atualizar a página, ficam disponíveis:
+
+- `financeiroPreviaAgendaProvisoesTeste()`: prévia somente leitura.
+- `financeiroAtualizarAgendaProvisoesTeste()`: gerar/atualizar competências dos próximos 12 meses, sem criar lançamentos.
+- `financeiroProgramarProvisaoSelecionadaTeste()`: selecionar **uma linha da Agenda** em `Previsto` para criar **uma saída Programado** em `Lançamentos!A10:G89` com `[ID da competência]` na descrição. Repetir retorna `JA_PROGRAMADO`; a rotina bloqueia inconsistências e NFs com nome, valor e vencimento semelhantes.
+- `financeiroSincronizarProvisoesTeste()`: procurar a situação real em Lançamentos (inclusive histórico até 5000); `Efetivado` gera `Pago` e recupera o valor realizado. A diferença `Previsto - Realizado` fica em Agenda K.
+- `financeiroDiagnosticoProvisoesTeste()`: leitura das contagens, estados e alertas.
+
+A edição do cadastro A:L do grupo Provisões regenerará apenas competências futuras. `Suspenso` deixa de gerar futuras competências e marca as futuras ainda não lançadas como Suspenso; **não modifica pagamentos existentes**. `Ativo` retorna essas ocorrências a Previsto. O gatilho diário já instalado atualizará a agenda ao concluir a importação fiscal; falha na agenda será apenas aviso, sem desfazer NFs importadas. Não há ativação bancária.
+
+### Recorrência
+
+- **Mensal:** gera uma competência por mês na janela móvel de 12 meses, a partir da data inicial F (ou do mês atual). D define o dia regular; se D vazio, usa o dia de F. Para 29–31, limita ao último dia do mês.
+- **Anual:** uma competência por ano dentro da janela, usando D + mês E, ou data inicial F.
+- **Sob demanda / A confirmar:** uma única competência quando houver uma data F válida.
+- Sem valor, conta, grupo ou recorrência `Ativo`, não programa automaticamente. `A definir` mantém o compromisso apenas no cadastro.
+- O cadastro não é um histórico de pagamentos. Não apague competências anteriores; a agenda cresce até 1.000 linhas. Ampliar capacidade mediante revisão dos limites de fórmula e script.
+- A programação exige uma ação explícita. A simples mudança manual de `Agenda!I` para Programado **não** cria um lançamento: a coluna N indica vínculos inconsistentes.
+- NFs de fornecedores mantêm-se na Fila; o módulo de provisões é destinado a outras despesas. A checagem semântica de duplicidade com NF é conservadora; não substitui conferência humana.
+
+### Teste recomendado
+
+1. Prévia da agenda: **0 novos** (Luz já semeada).
+2. Selecione a Agenda linha 7 e use **Programar provisão selecionada**.
+3. Confira que o lançamento único contém `[PRV-0007-202611]`, Banri, Saída, R$ 500, `Programado`, e que a Agenda linha 7 passa a Programado. `Agenda!B3` diminui, pois o compromisso já entra em Fluxo Diário por Lançamentos.
+4. Repita a mesma ação; espere `JA_PROGRAMADO`.
+5. Para simular quitação, altere `Lançamentos!G` desse ID para `Efetivado` (valor real pode ser diferente, por ex. R$ 478,50); a Agenda vira Pago, preenche o valor real e calcula a variação.
+6. Prévia/arquivamento A:G se desejado, conferindo que o vínculo sobrevive.
+7. Mude `Provisões!J7` para Suspenso (os meses futuros não programados são suspensos), depois volte para Ativo para retomar as previsões.
+
+**Conciliação bancária permanece adiada, conforme solicitação.** Todos esses registros são somente de TESTE; não correspondem a desembolsos reais.
