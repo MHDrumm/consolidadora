@@ -55,9 +55,10 @@ function ceFinanceiroElegivel_(c,chave) {
   return {n,parcelas,motivos:[...new Set(motivos)],elegivel:motivos.length===0};
 }
 function ceStatusFilaFinanceira_(e) {
+  // Toda simulação deve ficar inequivocamente identificada, mesmo sem duplicatas.
+  if(e.n.reg.simulado===true)return 'SIMULAÇÃO · DADOS DE TESTE · NÃO PROCESSAR';
   if(!e.elegivel)return ceEtiqueta_('PENDENTE DE COBRANÇA · TESTE','PENDENTE DE COBRANÇA');
-  return e.n.reg.simulado===true?'SIMULAÇÃO · DADOS DE TESTE · NÃO PROCESSAR':
-    ceEtiqueta_('DISPONÍVEL PARA CONFERÊNCIA · TESTE','DISPONÍVEL PARA CONFERÊNCIA');
+  return ceEtiqueta_('DISPONÍVEL PARA CONFERÊNCIA · TESTE','DISPONÍVEL PARA CONFERÊNCIA');
 }
 /** Uma linha por chave de NF, criada na importação e atualizada sem duplicar.
  * FAT/REC não são pré-requisitos para os dados financeiros ficarem disponíveis.
