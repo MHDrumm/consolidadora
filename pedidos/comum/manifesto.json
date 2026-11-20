@@ -1,12 +1,13 @@
 {
   "nome": "Pedidos Unificados V1",
-  "ambiente": "TESTE",
+  "ambiente": "PRODUCAO",
   "instalar_em_cada_projeto": [
     "01_Config_Nucleo.gs",
     "02_Numeracao_F132.gs",
     "03_Pedido_PDF_Historico.gs",
     "04_Menu_Diagnosticos.gs",
-    "05_Exportacao_XLSX.gs"
+    "05_Exportacao_XLSX.gs",
+    "06_Atualizar_Montagem_Ativos.gs"
   ],
   "fontes": {
     "circulo": "F13.8 + F13.7 enviados pelo usuário",
@@ -20,13 +21,22 @@
   ],
   "publicacao_comercial": false,
   "envio_financeiro_externo": false,
-  "exportacao_pdf_habilitada": false,
+  "exportacao_pdf_habilitada": true,
   "exportacao_excel": {
-    "habilitada": false,
+    "habilitada": true,
     "origem": "Pedido PDF!A:F",
     "pasta": "Pasta PDF (ID)",
     "sem_formulas": true,
-    "ambiente": "TESTE",
+    "ambiente": "PRODUCAO",
     "altera_historico": false
+  },
+  "perfil": "PRODUCAO_ASSISTIDA",
+  "atualizacao_montagem": {
+    "manual": true,
+    "origem": "Cadastro ATIVO=SIM",
+    "destino": "Pedido!A:R (colunas selecionadas)",
+    "contagem": "aba da familia",
+    "sobrescreve_quantidades": false,
+    "cria_gatilhos": false
   }
 }
