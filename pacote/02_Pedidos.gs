@@ -179,6 +179,8 @@ function ceAtualizarTriagem_(c) {
  * são registrados sem invalidar a importação anterior.
  */
 function f135SincronizacaoAgendada() {
+  // Mesmo que um gatilho legado exista por engano, nao executa na PRE_PRODUCAO.
+  ceGatilhoPermitido_(CE_CONFIG);
   return ceLock_(()=>{
     const pedidos=ceSincronizar_(ceContexto_(),true);
     SpreadsheetApp.flush();
@@ -211,7 +213,25 @@ function f135SincronizacaoAgendada() {
   });
 }
 
+/**
+ * Pre-producao: importar apenas historicos de COPIAS ISOLADAS, sob lock
+ * e mediante comando manual confirmado no painel. Nao importa XML,
+ * nao escreve F/G nas montagens e nao cria novo gatilho.
+ */
+function ceSincronizarHistoricosManualV3(confirmado) {
+  ceAssert_(confirmado===true,'Confirme a sincronizacao manual da PRE_PRODUCAO.');
+  return ceLock_(()=>{
+    ceAssert_(CE_CONFIG.PERFIL_INSTALACAO==='PRE_PRODUCAO',
+      'Esta manutencao manual e exclusiva da PRE_PRODUCAO.');
+    const resultado=ceSincronizar_(ceContexto_(),true);
+    Logger.log(JSON.stringify({modo:'MANUAL_PRE_PRODUCAO',...resultado}));
+    return {modo:'MANUAL_PRE_PRODUCAO',ambiente:CE_CONFIG.AMBIENTE,
+      ...resultado,dadosExternosAlterados:0};
+  });
+}
+
 function instalarSincronizacaoAutomaticaF13_5() {
+  ceGatilhoPermitido_(CE_CONFIG);
   return ceLock_(()=>{ceSS_();const gatilhos=ScriptApp.getProjectTriggers(),legados=['sincronizarHistoricoPedidosV2','sincronizarVinculosPedidosF13','importarPedidosHistoricos'];
     ceAssert_(!gatilhos.some(t=>legados.includes(t.getHandlerFunction())),'Remova os gatilhos diretos antigos antes de instalar.');
     const atuais=gatilhos.filter(t=>t.getHandlerFunction()==='f135SincronizacaoAgendada');ceAssert_(atuais.length<=1,'Gatilhos duplicados.');
