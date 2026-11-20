@@ -17,7 +17,10 @@ function diagnosticarConsolidadoraV3() {
     const r=ceMeta_(n.status).registro;if(!r){avisos.push('NF legada: reimportar XML para operar '+n.numero);return;}
     if(r.xml.estado!=='CONCLUIDO'){incompletas.push({tipo:'XML',id:n.chave});return;}
     ceRegistroNf_(c,n.chave,false);
-    if(r.faturamento){if(r.faturamento.estado!=='CONCLUIDO')incompletas.push({tipo:'FATURAMENTO',id:n.chave});else ceFinanceiroElegivel_(c,n.chave);}
+    ceFinanceiroElegivel_(c,n.chave);
+    if(!c.fila.idx.has('CEV3|'+CE_CONFIG.AMBIENTE+'|FIN|'+n.chave))
+      incompletas.push({tipo:'FILA_FINANCEIRA',id:n.chave});
+    if(r.faturamento&&r.faturamento.estado!=='CONCLUIDO')incompletas.push({tipo:'FATURAMENTO',id:n.chave});
   }));
   c.movimentos.lista.filter(m=>ceTxt_(m.id).startsWith('CEV3|')).forEach(m=>verificar('Movimento '+m.id,()=>ceVerificarMovimento_(c,m)));
   c.recebimentos.lista.filter(r=>ceTxt_(r.id).startsWith('CEV3|')).forEach(r=>verificar('Recebimento '+r.id,()=>{
@@ -25,10 +28,13 @@ function diagnosticarConsolidadoraV3() {
     else reg.plano.linhas.forEach(l=>ceAssert_(c.movimentos.idx.has(ceMovId_('REC',r.id,l.item,l.pedido)),'REC esperado está ausente.'));
   }));
   c.fila.lista.filter(f=>ceTxt_(f.id).startsWith('CEV3|')).forEach(f=>verificar('Financeiro '+f.numero,()=>{
-    const e=ceFinanceiroElegivel_(c,f.chave);ceAssert_(e.elegivel,'Fila financeira sem elegibilidade atual.');
-    const meta=JSON.parse(f.obs);ceAssert_(meta.hashXml===e.n.nf.hash&&meta.faturamento===e.n.reg.faturamento.hash,'Fila financeira com referência divergente.');
-    ceAssert_(f.destino==='NENHUM (TESTE)'&&f.status==='SIMULAÇÃO - NÃO ENVIAR · CEV3','Estado financeiro indevido.');
+    const e=ceFinanceiroElegivel_(c,f.chave);
+    const meta=JSON.parse(f.obs);
+    ceAssert_(meta.hashXml===e.n.nf.hash,'Fila financeira com referência XML divergente.');
+    ceAssert_(f.destino==='NENHUM (TESTE)'&&f.status===ceStatusFilaFinanceira_(e),'Estado financeiro indevido.');
     ceAssert_(f.total===e.n.nf.total&&f.produtos===e.n.nf.produtos&&f.parcelas===e.parcelas.length,'Valores da fila alterados.');
+    ceAssert_(f.vencimentos===e.parcelas.map(p=>p.parcela+' '+p.vencimento+' R$ '+p.valor.toFixed(2)).join(' | '),
+      'Parcelas/vencimentos da fila divergem do XML.');
   }));
   const ts=ScriptApp.getProjectTriggers().map(t=>t.getHandlerFunction()),agendados=ts.filter(x=>x==='f135SincronizacaoAgendada').length;
   if(agendados!==1)avisos.push('Esperado um gatilho de sincronização; encontrados '+agendados+'.');
