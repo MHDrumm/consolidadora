@@ -9,7 +9,7 @@ O ambiente atual da Consolidadora e das montagens **é laboratório**. Nenhum pe
 
 **Fluxo de operação a preservar:**
 
-`Planilha do fornecedor → Histórico → Pedido importado → Homologação → XML importado automaticamente → Conferência/vínculo + recebimento na mesma interface → Saldos e fila financeira`.
+`Planilha do fornecedor → Histórico → Pedido importado → Homologação → XML importado automaticamente → Fila financeira interna imediata (cobrança pendente, quando incompleta)`, em paralelo a `Conferência/vínculo + recebimento físico → Saldos`. Envio financeiro externo continua desligado.
 
 O registro técnico FAT pode continuar existindo como parte do vínculo da NF; **não adicionar etapa manual separada de faturamento**. A regra F/G de NF pendente de conciliação permanece como está.
 
@@ -66,7 +66,7 @@ O registro técnico FAT pode continuar existindo como parte do vínculo da NF; *
 - [x] G2: 25 cenários de interrupção simulada aprovados; o responsável dispensou ensaio de interrupção real nesta fase, aceitando o risco residual em 19/11/2026.
 - [x] G3: proteções de interface e `LockService` validadas no nível disponível; o responsável dispensou ensaio de concorrência real nesta fase, aceitando o risco residual em 19/11/2026.
 - [ ] *Opcional recomendado antes de aumento de escala:* ensaios reais de falha/concorrência em cópia isolada, sem reabrir G2 e G3 automaticamente.
-- [ ] Em cada fornecedor, criar um pedido fictício **somente na pré-produção**, homologar, importar XML de teste e receber pela interface única. Confirmar F/G e estado de fila.
+- [ ] Em cada fornecedor, criar um pedido fictício **somente na pré-produção**, homologar e importar XML de teste. Confirmar que a fila financeira nasce na importação, inclusive antes de FAT/REC. Depois receber pela interface única e conferir F/G sem duplicação da fila. Simular XML sem duplicatas e divergência de vencimentos.
 - [ ] Rodar `testarRegrasConsolidadoraV3()`, diagnósticos e comparar totais de fonte, saldo, NF e recebimentos com expectativa assinada.
 - [ ] Conferir que gatilhos e pastas da nova instalação não apontem para o LAB ou a V2.
 
