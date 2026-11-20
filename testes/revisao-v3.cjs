@@ -136,7 +136,7 @@ test('Importação manual de XML fictício retoma falha e rejeita chave divergen
     SpreadsheetApp: {flush() {}}
   });
   const tabela = () => ({idx:new Map(), lista:[]});
-  const c = {nfs:tabela(), nfItens:tabela(), parcelas:tabela(), movimentos:tabela()};
+  const c = {nfs:tabela(), nfItens:tabela(), parcelas:tabela(), movimentos:tabela(), fila:tabela(), recebimentos:tabela()};
   const {createHash} = require('node:crypto');
   ctx.ceHash_ = v => createHash('sha256').update(ctx.ceStable_(v)).digest('hex');
   ctx.ceContexto_ = () => c;
@@ -160,6 +160,13 @@ test('Importação manual de XML fictício retoma falha e rejeita chave divergen
   assert.equal(ctx.ceMeta_(c.nfs.idx.get(chave).status).registro.xml.estado, 'CONCLUIDO');
   assert.equal(c.parcelas.idx.size, 1);
   assert.equal(c.movimentos.lista.length, 0);
+  assert.equal(c.fila.idx.size, 1, 'Importar XML deve preparar fila mesmo sem FAT/REC');
+  const entrada = c.fila.lista[0];
+  assert.match(entrada.status, /SIMULAÇÃO.*DISPONÍVEL/);
+  assert.equal(entrada.parcelas, 1);
+  assert.match(entrada.vencimentos, /2026-12-16/);
+  assert.equal(entrada.dataCompleto, '');
+  assert.equal(entrada.recebimento, '');
   const antes = escritas;
   assert.equal(importar().itensNovos, 0);
   assert.equal(escritas, antes);
