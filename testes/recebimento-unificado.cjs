@@ -57,7 +57,7 @@ test('JSON de sincronização permanece após renderizar',()=>{
  assert(js[1].includes("add(root,el('pre',ultimoResultadoSaldos)).id='publicacaoPrevia'"));
 });
 test('Painel não cria gatilhos ou escreve no financeiro externo',()=>{
- assert(!src05.includes('ScriptApp.newTrigger'));assert(!src05.includes('ENVIAR_FINANCEIRO=true'));
+ assert(!src05.includes('ScriptApp.newTrigger'));assert(!src05.includes('ENVIAR_FINANCEIRO'));
 });
 const ev=[],ctx=vm.createContext({Map,Set,console,CE_CONFIG:{AMBIENTE:'TESTE'},
  ceAssert_:(yes,message)=>{if(!yes)throw Error(message)},ceTxt_:v=>String(v??'').trim(),ceNorm_:v=>String(v??'').toUpperCase(),

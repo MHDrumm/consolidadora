@@ -91,7 +91,7 @@ test('Integrações de escrita e exportação ficam bloqueadas antes de abrir se
   const ctx = carregar('pacote');
   assert.throws(() => ctx.ceSaldosLabAplicar_({}, 'PAINEL'), /bloqueada/);
   assert.throws(() => ctx.publicarSaldosConsolidadoraV3(), /BLOQUEAD[OA]/);
-  assert.throws(() => ctx.enviarFinanceiroConsolidadoraV3(), /BLOQUEAD[OA]/);
+  assert.equal(typeof ctx.enviarFinanceiroConsolidadoraV3,'undefined');
   const fornecedor = carregar('pedidos/comum');
   for (const nome of ['gerarPDF', 'gerarXLSX', 'gerarPDFeXLSX']) {
     assert.throws(() => fornecedor[nome](), /bloqueada/);

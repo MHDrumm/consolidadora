@@ -1,4 +1,4 @@
-/** Projeções derivadas do livro de movimentos. Financeiro só após recebimento integral. */
+/** Saldos derivados dos movimentos. Fila financeira interna nasce ao importar XML. */
 function ceVerificarMovimento_(c,m) {
   let referencia;try{referencia=JSON.parse(m.obs).operacao;}catch(e){throw new Error('Movimento sem protocolo válido: '+m.id);}
   let reg,linha;
@@ -35,22 +35,14 @@ function ceConferirFaturamento_(c,n) {
   const fat=n.reg.faturamento;ceAssert_(fat&&fat.estado==='CONCLUIDO','Faturamento ainda não concluído.');
   for(const l of fat.plano.linhas) {
     const m=c.movimentos.idx.get(ceMovId_('FAT','FAT|'+n.nf.chave,l.item,l.pedido));ceAssert_(m,'FAT ausente apesar do estado concluído.');ceVerificarMovimento_(c,m);
-    const conf=c.conferencia.idx.get(l.item+'|'+l.pedido);ceAssert_(conf&&conf.qtdVinculada===l.qtd&&conf.status==='CONFERIDO TESTE · CEV3','Conferência ausente/alterada após faturamento.');
+    const conf=c.conferencia.idx.get(l.item+'|'+l.pedido);ceAssert_(conf&&conf.qtdVinculada===l.qtd&&conf.status===ceEtiqueta_('CONFERIDO TESTE · CEV3','CONFERIDO · CEV3'),'Conferência ausente/alterada após faturamento.');
   }
 }
+/** A importação do XML habilita o registro financeiro; recebimento físico é independente.
+ * Cobrança incompleta continua visível na fila, porém PENDENTE para conferência.
+ */
 function ceFinanceiroElegivel_(c,chave) {
-  const n=ceRegistroNf_(c,chave,true),motivos=[],fat=n.reg.faturamento;
-  ceConferirFaturamento_(c,n);
-  for(const l of fat.plano.linhas) {
-    cePedidoGerenciado_(c,l.pedido);
-    const m=c.movimentos.idx.get(ceMovId_('FAT','FAT|'+chave,l.item,l.pedido));ceAssert_(m,'Faturamento marcado concluído com movimento ausente.');ceVerificarMovimento_(c,m);
-    const recs=c.movimentos.lista.filter(m=>m.tipo==='REC'&&m.item===l.item&&m.pedido===l.pedido);
-    recs.forEach(m=>ceAssert_(ceVerificarMovimento_(c,m).estado==='CONCLUIDO','Recebimento incompleto; retome a operação.'));
-    const qtd=ceRecebido_(c,l.item,l.pedido,'');ceAssert_(qtd<=l.qtd,'Quantidade recebida excedente.');if(qtd!==l.qtd)motivos.push('RECEBIMENTO PARCIAL');
-  }
-  const recs=c.recebimentos.lista.filter(r=>r.chave===chave&&ceTxt_(r.id).startsWith('CEV3|'));
-  recs.forEach(r=>{const reg=ceRecRegistro_(r);if(reg.estado!=='CONCLUIDO')motivos.push('PROTOCOLO INCOMPLETO');
-    reg.plano.linhas.forEach(l=>{const m=c.movimentos.idx.get(ceMovId_('REC',r.id,l.item,l.pedido));ceAssert_(m,'Recebimento sem movimento correspondente.');ceVerificarMovimento_(c,m);});});
+  const n=ceRegistroNf_(c,chave,false),motivos=[];
   const parcelas=c.parcelas.lista.filter(p=>p.chave===chave).sort((a,b)=>ceTxt_(a.parcela).localeCompare(ceTxt_(b.parcela)));
   parcelas.forEach(p=>{ceAssert_(p.cnpj===n.nf.cnpj&&p.numero===n.nf.numero&&p.hash===n.nf.hash,'Parcela não corresponde à NF original.');ceData_(p.vencimento);});
   const soma=parcelas.reduce((s,p)=>s+ceValorCentavos_(p.valor),0);
@@ -60,21 +52,47 @@ function ceFinanceiroElegivel_(c,chave) {
   const recalculado=ceHash_([chave,n.nf.numero,n.nf.cnpj,ceValorCentavos_(n.nf.total),ceValorCentavos_(n.nf.produtos),typeof n.nf.liquido==='number'?ceValorCentavos_(n.nf.liquido):null,
     parcelas.map(p=>[p.parcela,p.vencimento,ceValorCentavos_(p.valor)])]);
   ceAssert_(recalculado===n.nf.hash,'Metadados financeiros/parcelas alterados depois do XML.');
-  return {n,parcelas,recs,motivos:[...new Set(motivos)],elegivel:motivos.length===0};
+  return {n,parcelas,motivos:[...new Set(motivos)],elegivel:motivos.length===0};
 }
+function ceStatusFilaFinanceira_(e) {
+  // Toda simulação deve ficar inequivocamente identificada, mesmo sem duplicatas.
+  if(e.n.reg.simulado===true)return 'SIMULAÇÃO · DADOS DE TESTE · NÃO PROCESSAR';
+  if(!e.elegivel)return ceEtiqueta_('PENDENTE DE COBRANÇA · TESTE','PENDENTE DE COBRANÇA');
+  return ceEtiqueta_('DISPONÍVEL PARA CONFERÊNCIA · TESTE','DISPONÍVEL PARA CONFERÊNCIA');
+}
+/** Uma linha por chave de NF, criada na importação e atualizada sem duplicar.
+ * FAT/REC não são pré-requisitos para os dados financeiros ficarem disponíveis.
+ */
 function ceConciliarFinanceiro_(c,chave) {
   const e=ceFinanceiroElegivel_(c,chave),id='CEV3|'+CE_CONFIG.AMBIENTE+'|FIN|'+chave,old=c.fila.idx.get(id);
-  if(!e.elegivel){if(old)ceCell_(c.fila,old,'status','BLOQUEADO · CEV3');return {status:'BLOQUEADO',motivos:e.motivos};}
-  ceAssert_(e.recs.length>0,'Recebimento integral sem protocolo.');
-  const recs=e.recs.slice().sort((a,b)=>ceTxt_(a.data).localeCompare(ceTxt_(b.data))||a.id.localeCompare(b.id)),last=recs[recs.length-1];
+  if(old) {
+    let anterior;try{anterior=JSON.parse(old.obs);}catch(err){throw new Error('Metadados da fila financeira inválidos: '+id);}
+    ceAssert_(anterior.hashXml===e.n.nf.hash,'Fila financeira vinculada a outro XML: '+id);
+  }
+  const fat=e.n.reg.faturamento,completo=!!(fat&&fat.estado==='CONCLUIDO'&&ceNotaCompleta_(c,chave));
+  const recs=completo?c.recebimentos.lista.filter(r=>r.chave===chave&&ceTxt_(r.id).startsWith('CEV3|')):[];
+  const confirmados=recs.filter(r=>ceRecRegistro_(r).estado==='CONCLUIDO')
+    .sort((a,b)=>ceTxt_(a.data).localeCompare(ceTxt_(b.data))||a.id.localeCompare(b.id));
+  if(completo)ceAssert_(confirmados.length>0,'Recebimento integral sem protocolo.');
+  const ultimo=completo?confirmados[confirmados.length-1]:null;
   const unidades=new Set(e.n.itens.map(i=>ceNorm_(i.unidade))),agora=old?old.data:ceAgora_();
-  const registro={versao:3,ambiente:CE_CONFIG.AMBIENTE,hashXml:e.n.nf.hash,faturamento:e.n.reg.faturamento.hash,recebimentos:recs.map(r=>ceRecRegistro_(r).hash)};
-  const row={id,chave,numero:e.n.nf.numero,cnpj:e.n.nf.cnpj,dataCompleto:last.data,itens:e.n.itens.length,
-    qtd:unidades.size===1?ceSomar_(e.n.itens,i=>i.qtd):'',produtos:e.n.nf.produtos,total:e.n.nf.total,parcelas:e.parcelas.length,
-    vencimentos:e.parcelas.map(p=>p.parcela+' '+p.vencimento+' R$ '+p.valor.toFixed(2)).join(' | '),status:'SIMULAÇÃO - NÃO ENVIAR · CEV3',destino:'NENHUM (TESTE)',recebimento:last.id,obs:ceJson_(registro),data:agora};
-  cePut_(c.fila,row,['status']);if(old&&old.status!==row.status)ceCell_(c.fila,old,'status',row.status);
-  recs.forEach(r=>{ceCell_(c.recebimentos,r,'fila','PREPARADO EM TESTE · CEV3');ceCell_(c.recebimentos,r,'completo','SIM');});
-  return {status:'FILA_PREPARADA_EM_TESTE',id,parcelas:e.parcelas.length,enviado:false};
+  const registro={versao:3,ambiente:CE_CONFIG.AMBIENTE,hashXml:e.n.nf.hash,origem:'IMPORTACAO_XML',cobranca:e.n.nf.cobranca};
+  const row={id,chave,numero:e.n.nf.numero,cnpj:e.n.nf.cnpj,dataCompleto:ultimo?ultimo.data:'',
+    itens:e.n.itens.length,qtd:unidades.size===1?ceSomar_(e.n.itens,i=>i.qtd):'',produtos:e.n.nf.produtos,
+    total:e.n.nf.total,parcelas:e.parcelas.length,
+    vencimentos:e.parcelas.map(p=>p.parcela+' '+p.vencimento+' R$ '+p.valor.toFixed(2)).join(' | '),
+    status:ceStatusFilaFinanceira_(e),destino:'LEITURA NA ORIGEM',recebimento:ultimo?ultimo.id:'',
+    obs:ceJson_(registro),data:agora};
+  const registroFila=cePut_(c.fila,row,['status','destino','dataCompleto','recebimento','obs']);
+  // Compatibilidade com linhas anteriores: migrar marcadores de "envio" no proprio registro.
+  if(old)for(const key of ['status','destino','dataCompleto','recebimento','obs'])
+    if(ceStable_(registroFila[key])!==ceStable_(row[key]))ceCell_(c.fila,registroFila,key,row[key]);
+  if(completo)confirmados.forEach(r=>{
+    const pronto=ceEtiqueta_('PREPARADO EM TESTE · CEV3','PREPARADO INTERNAMENTE · CEV3');
+    if(r.fila!==pronto)ceCell_(c.recebimentos,r,'fila',pronto);
+  });
+  return {status:e.elegivel?ceEtiqueta_('FILA_DISPONIVEL_EM_TESTE','FILA_DISPONIVEL_PARA_LEITURA'):'FILA_PENDENTE_CONFERENCIA',id,
+    parcelas:e.parcelas.length,motivos:e.motivos,recebimentoCompleto:completo};
 }
 function cePreviaSaldos_(c) {
   const grupos=new Map();
@@ -86,13 +104,11 @@ function cePreviaSaldos_(c) {
     if(s.fabrica>0)g.pedidosAbertos.push({id:p.id,data:ceTxt_(p.data).slice(0,10),qtd:s.fabrica});
     grupos.set(key,g);
   }
-  return {ambiente:CE_CONFIG.AMBIENTE,publicacaoPermitida:false,motivo:'Pedidos desta versão são de teste; nenhuma montagem é alterada.',saldos:[...grupos.values()]};
+  return {ambiente:CE_CONFIG.AMBIENTE,publicacaoPermitida:false,motivo:ceEtiqueta_('Pedidos desta versão são de teste; nenhuma montagem é alterada.',
+  'Saldos calculados internamente. Envio F/G às montagens permanece desativado durante a implantação assistida.'),saldos:[...grupos.values()]};
 }
 function publicarSaldosConsolidadoraV3() {
-  throw new Error('PUBLICAÇÃO BLOQUEADA: versão em TESTE. A homologação da produção e do destino externo é uma etapa separada.');
-}
-function enviarFinanceiroConsolidadoraV3() {
-  throw new Error('ENVIO BLOQUEADO: a integração desta versão termina na fila interna de teste. Nenhuma planilha financeira externa é alterada.');
+  throw new Error('PUBLICAÇÃO BLOQUEADA: envio para montagens não habilitado nesta instalação. Use a conferência manual.');
 }
 
 
@@ -327,7 +343,7 @@ function cePublicarSaldosComerciaisV3() {
  * homologados na V3, validados pelo calculo existente (ceSaldoPedido_).
  */
 const CE_SALDOS_LAB = Object.freeze({
-  ativo: true,
+  ativo: CE_CONFIG.PERFIL_INSTALACAO==='LAB',
   consolidadora: CE_CONFIG.PLANILHA_ID,
   abaDestinos: 'Destinos - Saldos LAB',
   maxDestinos: 30
@@ -344,8 +360,8 @@ function ceSaldosLabDestinos_(c) {
     'Sincronização LAB desativada.');
   ceAssert_(c.ss.getId()===CE_SALDOS_LAB.consolidadora,
     'A origem V3 não é a planilha de laboratório autorizada.');
-  ceAssert_(CE_CONFIG.PUBLICAR_SALDOS===false&&CE_CONFIG.ENVIAR_FINANCEIRO===false,
-    'Publicação comercial ou financeiro externo não podem estar habilitados.');
+  ceAssert_(CE_CONFIG.PUBLICAR_SALDOS===false,
+    'Publicação comercial de saldos não pode estar habilitada.');
   const sh=c.ss.getSheetByName(CE_SALDOS_LAB.abaDestinos);
   ceAssert_(sh,'Aba de destinos LAB ausente. Configurar antes de sincronizar.');
   ceAssert_(sh.getLastRow()>=2&&sh.getLastRow()<=CE_SALDOS_LAB.maxDestinos+1,
@@ -399,8 +415,8 @@ function ceSaldosLabPlano_(c,alvo) {
   ceAmbiente_();
   ceAssert_(CE_SALDOS_LAB.ativo===true&&CE_CONFIG.AMBIENTE==='TESTE','Sincronizacao LAB desativada.');
   ceAssert_(c.ss.getId()===CE_SALDOS_LAB.consolidadora,'A origem V3 nao e a planilha de LAB autorizada.');
-  ceAssert_(CE_CONFIG.PUBLICAR_SALDOS===false&&CE_CONFIG.ENVIAR_FINANCEIRO===false,
-    'Nao executar sincronizacao LAB com publicacao externa ou financeiro habilitado.');
+  ceAssert_(CE_CONFIG.PUBLICAR_SALDOS===false,
+    'Nao executar sincronizacao LAB com publicacao externa habilitada.');
   const fontes=c.fontes.lista.filter(f=>ceTxt_(f.id)===alvo.fornecedor&&ceNorm_(f.ativo)==='SIM');
   ceAssert_(fontes.length===1,'Fonte do fornecedor ausente, desativada ou ambigua.');
   const fonte=fontes[0],cnpj=ceCnpj_(fonte.cnpj);
@@ -524,7 +540,7 @@ function ceSaldosLabAtualizarIndicadores_(ctx,origem) {
     conf.getRange(linha,2,1,2).setValues([[valor,obs]]);
   });
   resumo.getRange(21,2,5,2).setValues([
-    ['DESATIVADA (EXTERNA)','Sincronização de saldos apenas em TESTE; nenhum financeiro externo'],
+    ['DESATIVADA (EXTERNA)','Sincronização de saldos somente em TESTE; financeiro por leitura interna'],
     [data,'Atualização da montagem '+ctx.alvo.fornecedor+' via '+origem],
     [cobertos+'/'+plano.total+' SKUs',aberto+' nao estao cobertos; '+pendencias+' com NF pendente'],
     [plano.fabricaCoberta+' UN (TESTE)','Somente SKUs cobertos, inclusive conciliacao provisoria'],
@@ -577,8 +593,7 @@ function ceSaldosLabToken_(preparado) {
 }
 function ceSaldosLabValidarConfirmacao_(req,preparado) {
   ceAssert_(CE_CONFIG.AMBIENTE==='TESTE'&&CE_SALDOS_LAB.ativo===true&&
-    CE_CONFIG.GRAVAR_SALDOS_LAB===true&&CE_CONFIG.PUBLICAR_SALDOS===false&&
-    CE_CONFIG.ENVIAR_FINANCEIRO===false,'Sincronização somente de LAB não autorizada.');
+    CE_CONFIG.GRAVAR_SALDOS_LAB===true&&CE_CONFIG.PUBLICAR_SALDOS===false,'Sincronização somente de LAB não autorizada.');
   ceAssert_(req&&req.confirmado===true,'Confirme explicitamente a gravação dos saldos LAB.');
   ceAssert_(preparado.destinos.length>0&&preparado.bloqueados.length===0&&
     preparado.aprovados.length===preparado.destinos.length,
@@ -628,7 +643,7 @@ function ceSaldosLabAplicar_(item,origem) {
     pendencias:ctx.plano.pendencias.slice(0,10).map(l=>
       ({sku:l.sku,codigo:l.codigo,unidade:l.unidade,
         transitoSemVinculo:l.nfSemVinculo,quantidadePendente:l.nfPendente,motivo:l.motivo})),
-    publicacaoComercial:false,envioFinanceiroExterno:false};
+    publicacaoComercial:false};
 }
 function ceSaldosLabExecutar_(c,origem,preparado) {
   const plano=preparado||ceSaldosLabPreparar_(c),resultados=[],bloqueados=plano.bloqueados.slice();
@@ -650,7 +665,7 @@ function ceSaldosLabExecutar_(c,origem,preparado) {
     destinosAutorizados:plano.destinos.length,
     fornecedoresSincronizados:resultados.length,
     linhasAtualizadas:resultados.reduce((n,r)=>n+r.linhasAtualizadas,0),
-    publicacaoComercial:false,envioFinanceiroExterno:false};
+    publicacaoComercial:false};
 }
 /**
  * Validação independente da confirmação de tela: é usada exclusivamente pelo
@@ -659,7 +674,7 @@ function ceSaldosLabExecutar_(c,origem,preparado) {
 function ceSaldosLabValidarAutomatico_(preparado) {
   ceAssert_(CE_CONFIG.AMBIENTE==='TESTE'&&CE_CONFIG.SINCRONIZAR_SALDOS_LAB_AUTOMATICO===true&&
     CE_CONFIG.GRAVAR_SALDOS_LAB===true&&CE_SALDOS_LAB.ativo===true&&
-    CE_CONFIG.PUBLICAR_SALDOS===false&&CE_CONFIG.ENVIAR_FINANCEIRO===false,
+    CE_CONFIG.PUBLICAR_SALDOS===false,
     'Sincronização automática LAB não autorizada.');
   ceAssert_(preparado&&preparado.destinos.length>0&&
     preparado.bloqueados.length===0&&preparado.aprovados.length===preparado.destinos.length,
@@ -674,7 +689,7 @@ function ceSaldosLabSincronizarAutomaticamente_(c) {
     etapa:'ETAPA_1_2_SALDOS_TESTE',origem:'GATILHO_F135',ambiente:'TESTE',
     resultado:'SEM_ALTERACOES',destinosAutorizados:preparado.destinos.length,
     fornecedoresSincronizados:0,linhasAtualizadas:0,bloqueados:[],
-    publicacaoComercial:false,envioFinanceiroExterno:false
+    publicacaoComercial:false
   };
   return ceSaldosLabExecutar_(c,'GATILHO_F135',preparado);
 }
@@ -709,6 +724,6 @@ function cePainelPreviaSincronizacaoSaldosTeste() {
       fornecedores,bloqueados:preparado.bloqueados,
       resultado:preparado.bloqueados.length?
         (fornecedores.length?'PREVIA_PARCIAL':'PREVIA_BLOQUEADA'):'PREVIA_OK',
-      usoComercial:false,envioFinanceiroExterno:false,alteracoes:0};
+      usoComercial:false,alteracoes:0};
   });
 }

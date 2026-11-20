@@ -21,7 +21,14 @@ const XML_LAB = '1EC43U2jyUUBV9aM2a-TzuV5exoqsNKIF';
 const XML_PRE = '1PREPRODUCAO_XML_NOVO_ISOLADO_FAKE_123456';
 const ctx = vm.createContext({});
 vm.runInContext(core, ctx);
-const lab = vm.runInContext('({...CE_CONFIG})', ctx);
+const assistida = vm.runInContext('({...CE_CONFIG})', ctx);
+const XML_PRODUCAO = XML_LAB; // A mesma Entrada preexistente, agora sem XMLs de teste na raiz.
+const lab = Object.assign({}, assistida, {
+  AMBIENTE:'TESTE', PERFIL_INSTALACAO:'LAB', PLANILHA_ID:LAB,
+  PASTA_XML_ID:XML_LAB, GRAVAR_SALDOS_LAB:true,
+  SINCRONIZAR_SALDOS_LAB_AUTOMATICO:true, IMPORTAR_XMLS_AUTOMATICO:true,
+  AUTORIZAR_GATILHO:true
+});
 const pre = Object.assign({}, lab, {
   PERFIL_INSTALACAO: 'PRE_PRODUCAO', PLANILHA_ID: PRE, PASTA_XML_ID: XML_PRE,
   GRAVAR_SALDOS_LAB: false, SINCRONIZAR_SALDOS_LAB_AUTOMATICO: false,
@@ -50,8 +57,8 @@ test('PRE_PRODUCAO falha fechada para qualquer flag automatica ou externa', () =
     'IMPORTAR_XMLS_AUTOMATICO','AUTORIZAR_GATILHO']) {
     assert.throws(()=>valido({...pre,[flag]:true},PRE), /desativados/,flag);
   }
-  assert.throws(()=>valido({...pre,ENVIAR_FINANCEIRO:true},PRE), /Integracoes externas/);
-  assert.throws(()=>valido({...pre,PUBLICAR_SALDOS:true},PRE), /Integracoes externas/);
+  assert.equal(Object.prototype.hasOwnProperty.call(pre,'ENVIAR_FINANCEIRO'),false);
+  assert.throws(()=>valido({...pre,PUBLICAR_SALDOS:true},PRE), /Publicacao externa de saldos/);
   assert.throws(()=>valido({...pre,AMBIENTE:'PRODUCAO'},PRE), /exclusivamente em TESTE/);
   assert.throws(()=>valido({...pre,PERFIL_INSTALACAO:'PRODUCAO'},PRE), /desconhecido/);
 });
@@ -75,13 +82,9 @@ test('Gatilho automatico bloqueado em PRE_PRODUCAO, inclusive se chamado diretam
   assert.equal(ctx.ceGatilhoPermitido_(lab),true);
   assert.throws(()=>ctx.ceGatilhoPermitido_(pre),/bloqueada fora do LAB/);
   const code = (core+'\n'+pedido+'\n'+painel)
-    .replace("PERFIL_INSTALACAO: 'LAB'", "PERFIL_INSTALACAO: 'PRE_PRODUCAO'")
-    .replace("AUTORIZAR_GATILHO: true", "AUTORIZAR_GATILHO: false")
-    .replace("PLANILHA_ID: '"+LAB+"'", "PLANILHA_ID: '"+PRE+"'")
-    .replace("PASTA_XML_ID: '"+XML_LAB+"'", "PASTA_XML_ID: '"+XML_PRE+"'")
-    .replace("GRAVAR_SALDOS_LAB: true, SINCRONIZAR_SALDOS_LAB_AUTOMATICO: true",
-      "GRAVAR_SALDOS_LAB: false, SINCRONIZAR_SALDOS_LAB_AUTOMATICO: false")
-    .replace("IMPORTAR_XMLS_AUTOMATICO: true", "IMPORTAR_XMLS_AUTOMATICO: false");
+    .replace("AMBIENTE: 'PRODUCAO'", "AMBIENTE: 'TESTE'")
+    .replace("PERFIL_INSTALACAO: 'PRODUCAO_ASSISTIDA'", "PERFIL_INSTALACAO: 'PRE_PRODUCAO'")
+    .replace("PASTA_XML_ID: '"+XML_PRODUCAO+"'", "PASTA_XML_ID: '"+XML_PRE+"'");
   const eventos = [];
   const sim = vm.createContext({
     LockService:{getScriptLock:()=>({tryLock:()=>true,releaseLock:()=>eventos.push('unlock')})},
@@ -100,8 +103,8 @@ test('Gatilho automatico bloqueado em PRE_PRODUCAO, inclusive se chamado diretam
   assert.deepEqual(eventos,['historicos','flush','unlock']);
 });
 
-test('Fornecedores explicitamente inativos e sem IDs sao aceitos somente na PRE_PRODUCAO',()=>{
-  const profileCode=core.replace("PERFIL_INSTALACAO: 'LAB'",
+test('Fornecedores inativos sem IDs sao aceitos na PRE_PRODUCAO e PROD_ASSISTIDA, nao no LAB',()=>{
+  const profileCode=core.replace("PERFIL_INSTALACAO: 'PRODUCAO_ASSISTIDA'",
     "PERFIL_INSTALACAO: 'PRE_PRODUCAO'");
   const preCtx=vm.createContext({});
   vm.runInContext(profileCode,preCtx);
@@ -109,10 +112,43 @@ test('Fornecedores explicitamente inativos e sem IDs sao aceitos somente na PRE_
     idFonte:'CIRCULO',montagem:'',historico:'',aba:'Pedido',
     prefixo:'Pedido_',modo:'SOMENTE PREPARACAO',fonteAtiva:'NAO'};
   assert.equal(preCtx.ceFontesDoCadastro_({lista:[fonte]}).lista.length,0);
+  assert.equal(ctx.ceFontesDoCadastro_({lista:[fonte]}).lista.length,0);
   assert.throws(()=>preCtx.ceFontesDoCadastro_({lista:[{...fonte,ativo:'SIM'}]}),
     /Fonte de pedidos incompleta/);
-  assert.throws(()=>ctx.ceFontesDoCadastro_({lista:[fonte]}),
+  const labCtx=vm.createContext({});
+  const labCode=core
+    .replace("AMBIENTE: 'PRODUCAO'", "AMBIENTE: 'TESTE'")
+    .replace("PERFIL_INSTALACAO: 'PRODUCAO_ASSISTIDA'", "PERFIL_INSTALACAO: 'LAB'");
+  vm.runInContext(labCode,labCtx);
+  assert.throws(()=>labCtx.ceFontesDoCadastro_({lista:[fonte]}),
     /Fonte de pedidos incompleta/,'LAB continua recusando fonte parcial');
+});
+
+
+test('PRODUCAO_ASSISTIDA usa planilha propria, Entrada XML original e automacoes desligadas',()=>{
+  assert.equal(valido(assistida,PRE).perfil,'PRODUCAO_ASSISTIDA');
+  assert.equal(assistida.AMBIENTE,'PRODUCAO');
+  assert.throws(()=>valido({...assistida,PLANILHA_ID:LAB},LAB),/IDs exatos/);
+  assert.equal(assistida.PASTA_XML_ID,XML_LAB);
+  assert.throws(()=>valido({...assistida,PASTA_XML_ID:'1ytOZyuA2pvT70YbL0RThT1CE3sthU9XK'},PRE),/IDs exatos/);
+  assert.throws(()=>valido({...assistida,AMBIENTE:'TESTE'},PRE),/incompativeis/);
+  for(const flag of ['GRAVAR_SALDOS_LAB','SINCRONIZAR_SALDOS_LAB_AUTOMATICO',
+    'IMPORTAR_XMLS_AUTOMATICO','AUTORIZAR_GATILHO','PUBLICAR_SALDOS']){
+    assert.throws(()=>valido({...assistida,[flag]:true},PRE),/Publicacao externa de saldos|desativados|bloqueadas/,flag);
+  }
+  assert.throws(()=>ctx.ceGatilhoPermitido_(assistida),/bloqueada fora do LAB/);
+});
+
+test('PRODUCAO_ASSISTIDA autoriza somente pares reais de montagem e historico',()=>{
+  const er=['1IHgGRuZN3Q9afTybkw6Dd0MhtqpClVsGwtxxAVcdVGU',
+    '1NgD6YhE3F3IADNzN3Ruv5O9DPajw8CELMDsfFYbXFAY'];
+  const ci=['17ZNpWUT5izJCFNVZ04KXy64Rai59wnK6U5A2PKiZ-I0',
+    '1f1L_n5didFvVQNQV3XLTZan0gP8HE8blagIjl7JFi4w'];
+  assert.equal(ctx.ceFontePreProducaoSegura_(assistida,...er,'EUROROMA'),true);
+  assert.equal(ctx.ceFontePreProducaoSegura_(assistida,...ci,'CIRCULO'),true);
+  assert.throws(()=>ctx.ceFontePreProducaoSegura_(assistida,er[0],ci[1],'EUROROMA'),/par/);
+  assert.throws(()=>ctx.ceFontePreProducaoSegura_(assistida,...ci,'EUROROMA'),/par/);
+  assert.throws(()=>ctx.ceFontePreProducaoSegura_(assistida,...er,'OUTRO'),/par/);
 });
 
 test('Modulos editados mantem sintaxe JavaScript valida', () => {

@@ -1,5 +1,5 @@
 /**
- * PEDIDOS UNIFICADOS V1 — exportação comercial XLSX (TESTE).
+ * PEDIDOS UNIFICADOS V1 — exportação comercial XLSX em produção assistida.
  * A aba "Pedido PDF" é a única origem visual. O Excel contém somente a área
  * A:F e as linhas usadas no PDF, sem fórmulas ou outras abas internas.
  * Não grava histórico, não homologa, não altera pedidos nem saldos.
@@ -56,7 +56,7 @@ function pedMontarAbaXLSX_(origem, temporaria, linhas) {
 }
 /** Exporta um pedido numerado, sem exigir PDF prévio e sem duplicar XLSX. */
 function gerarXLSX(semAlerta) {
-  pedExigirExportacao_();
+  pedExigirExportacao_('XLSX');
   var lock=LockService.getScriptLock();
   if (!lock.tryLock(30000)) throw new Error('Outro pedido está sendo emitido. Tente novamente.');
   var saida;
@@ -126,7 +126,7 @@ function gerarXLSX(semAlerta) {
  * A regra original do histórico continua exigindo PDF assinado.
  */
 function gerarPDFeXLSX() {
-  pedExigirExportacao_();
+  pedExigirExportacao_('XLSX');
   const pdf=gerarPDF(true);
   const excel=gerarXLSX(true);
   if (pdf.numero!==excel.numero) throw new Error('Os arquivos não correspondem ao mesmo pedido.');

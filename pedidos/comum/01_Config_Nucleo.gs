@@ -1,5 +1,5 @@
 /**
- * PEDIDOS UNIFICADOS V1 — núcleo de configuração (TESTE).
+ * PEDIDOS UNIFICADOS V1 — núcleo de produção assistida.
  * Este mesmo código deve ser usado em todas as montagens de fornecedores.
  * Cada planilha mantém IDs, limites, prefixo e pasta PDF em Configurações!A:B.
  * Não altera saldos F/G, não homologa nem envia ao financeiro.
@@ -10,9 +10,45 @@ function pedId_(v){
   var m=s.match(/\/(?:spreadsheets\/d|folders|file\/d)\/([A-Za-z0-9_-]+)/);
   return m?m[1]:s;
 }
-const PED_EXPORTACAO_HABILITADA = false;
-function pedExigirExportacao_() {
-  if(!PED_EXPORTACAO_HABILITADA)throw new Error('Exportação de pedidos bloqueada nesta revisão de TESTE.');
+/**
+ * Um só pacote para as duas montagens. Não instalar juntamente com scripts legados.
+ * Mantem o mesmo gatilho f132AoEditarPedido já instalado e nunca cria gatilho novo.
+ */
+const PED_PERFIL_INSTALACAO = 'PRODUCAO_ASSISTIDA';
+const PED_CONSOLIDADORA_PRODUCAO_ID = '1igcHzQU4DYGAerIFFSBfGwk-BJffP5scvLpuO2DFxRA';
+const PED_EXPORTACAO_PDF_HABILITADA = PED_PERFIL_INSTALACAO === 'PRODUCAO_ASSISTIDA';
+const PED_EXPORTACAO_XLSX_HABILITADA = PED_PERFIL_INSTALACAO === 'PRODUCAO_ASSISTIDA';
+const PED_EXPORTACAO_HABILITADA = PED_EXPORTACAO_PDF_HABILITADA; // Alias legado de compatibilidade.
+const PED_FONTES_PRODUCAO = Object.freeze({
+  EUROROMA: Object.freeze({
+    prefixo:'ER',cnpj:'07182774000120',
+    montagem:'1IHgGRuZN3Q9afTybkw6Dd0MhtqpClVsGwtxxAVcdVGU',
+    historico:'1NgD6YhE3F3IADNzN3Ruv5O9DPajw8CELMDsfFYbXFAY'
+  }),
+  CIRCULO: Object.freeze({
+    prefixo:'CI',cnpj:'84043009000170',
+    montagem:'17ZNpWUT5izJCFNVZ04KXy64Rai59wnK6U5A2PKiZ-I0',
+    historico:'1f1L_n5didFvVQNQV3XLTZan0gP8HE8blagIjl7JFi4w'
+  })
+});
+function pedExigirExportacao_(formato) {
+  if(PED_PERFIL_INSTALACAO !== 'PRODUCAO_ASSISTIDA')
+    throw new Error('Exportação comercial desativada fora do perfil de produção assistida.');
+  if(formato==='XLSX' ? !PED_EXPORTACAO_XLSX_HABILITADA : !PED_EXPORTACAO_PDF_HABILITADA)
+    throw new Error('Exportação '+(formato||'PDF')+' desabilitada na configuração.');
+}
+function pedValidarPerfil_(c) {
+  if(PED_PERFIL_INSTALACAO==='LAB')return;
+  if(PED_PERFIL_INSTALACAO!=='PRODUCAO_ASSISTIDA')
+    throw new Error('Perfil de instalação de pedidos desconhecido.');
+  const fonte=PED_FONTES_PRODUCAO[c.idFornecedor];
+  if(!fonte || c.prefixo!==fonte.prefixo || c.cnpj!==fonte.cnpj ||
+      c.idMontagem!==fonte.montagem || c.idHistorico!==fonte.historico)
+    throw new Error('Montagem, histórico ou identificação do fornecedor não pertencem aos pares autorizados para produção.');
+  if(c.idConsolidadoraV3!==PED_CONSOLIDADORA_PRODUCAO_ID)
+    throw new Error('Configurações: ID Consolidadora V3 ainda não aponta para PRODUÇÃO ASSISTIDA.');
+  if(!/^[A-Za-z0-9_-]{20,}$/.test(pedId_(c.pastaPdf)))
+    throw new Error('Configurações: preencha a Pasta PDF (ID) com uma pasta de produção válida.');
 }
 var PED_CONFIG_CACHE_ = null;
 function pedConfiguracao_() {
@@ -49,10 +85,13 @@ function pedConfiguracao_() {
       c.colunaQuantidade!==9) {
     throw new Error('Configurações inconsistentes. Verifique IDs, CNPJ, prefixo e layout I11 até limite.');
   }
+  pedValidarPerfil_(c);
   PED_CONFIG_CACHE_=Object.freeze(c);
   return PED_CONFIG_CACHE_;
 }
 const CONFIG = Object.freeze({
+ get AMBIENTE(){return PED_PERFIL_INSTALACAO==='PRODUCAO_ASSISTIDA'?'PRODUCAO':'TESTE';},
+ get PERFIL_INSTALACAO(){return PED_PERFIL_INSTALACAO;},
  get PLANILHA_PEDIDO_ID(){return pedConfiguracao_().idMontagem;},
  get PLANILHA_HISTORICO_ID(){return pedConfiguracao_().idHistorico;},
  get ID_FORNECEDOR(){return pedConfiguracao_().idFornecedor;},

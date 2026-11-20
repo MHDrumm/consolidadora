@@ -26,8 +26,7 @@ function ceArqXmlGuarda_() {
   ceAssert_(CE_CONFIG.AMBIENTE === 'TESTE' &&
     CE_CONFIG.PLANILHA_ID === '15E_t21P8x_EBHQD3Qjm7D0aQvElaowhszVTjoee13m0' &&
     CE_CONFIG.PASTA_XML_ID === CE_ARQUIVAMENTO_XML.ENTRADA_ID &&
-    CE_CONFIG.PUBLICAR_SALDOS === false &&
-    CE_CONFIG.ENVIAR_FINANCEIRO === false,
+    CE_CONFIG.PUBLICAR_SALDOS === false,
     'Arquivamento opcional permitido somente na V3 TESTE autorizada.');
   const raiz = DriveApp.getFolderById(CE_ARQUIVAMENTO_XML.RAIZ_ID);
   const entrada = DriveApp.getFolderById(CE_ARQUIVAMENTO_XML.ENTRADA_ID);
@@ -274,7 +273,7 @@ function ceArqXmlRelatorioMensal_(plano,movidos,bloqueados,automatico) {
     aptosAindaPendentes:plano.candidatos-movidos.length,
     maisArquivosNaoInspecionados:plano.maisArquivos,
     dadosConsolidadoraAlterados:0,
-    arquivosExcluidos:0,publicacaoComercial:false,envioFinanceiroExterno:false
+    arquivosExcluidos:0,publicacaoComercial:false
   };
   Logger.log(JSON.stringify(resumo,null,2));
   plano.analises.forEach(a=>{
@@ -340,7 +339,7 @@ function ceArqXmlExecutar_(plano,automatico) {
   return {ambiente:'TESTE',origem:automatico?'GATILHO_MENSAL':'CONFIRMACAO_MANUAL',
     movidos,bloqueados,quantidade:movidos.length,
     restantes:plano.candidatos-movidos.length,maisArquivos:plano.maisArquivos,
-    relatorio,publicacaoComercial:false,envioFinanceiroExterno:false};
+    relatorio,publicacaoComercial:false};
 }
 
 function confirmarArquivamentoXmlMensalV3(req) {
