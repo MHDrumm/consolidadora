@@ -57,8 +57,8 @@ test('PRE_PRODUCAO falha fechada para qualquer flag automatica ou externa', () =
     'IMPORTAR_XMLS_AUTOMATICO','AUTORIZAR_GATILHO']) {
     assert.throws(()=>valido({...pre,[flag]:true},PRE), /desativados/,flag);
   }
-  assert.throws(()=>valido({...pre,ENVIAR_FINANCEIRO:true},PRE), /Integracoes externas/);
-  assert.throws(()=>valido({...pre,PUBLICAR_SALDOS:true},PRE), /Integracoes externas/);
+  assert.equal(Object.prototype.hasOwnProperty.call(pre,'ENVIAR_FINANCEIRO'),false);
+  assert.throws(()=>valido({...pre,PUBLICAR_SALDOS:true},PRE), /Publicacao externa de saldos/);
   assert.throws(()=>valido({...pre,AMBIENTE:'PRODUCAO'},PRE), /exclusivamente em TESTE/);
   assert.throws(()=>valido({...pre,PERFIL_INSTALACAO:'PRODUCAO'},PRE), /desconhecido/);
 });
@@ -133,7 +133,7 @@ test('PRODUCAO_ASSISTIDA usa planilha propria, Entrada XML original e automacoes
   assert.throws(()=>valido({...assistida,PASTA_XML_ID:'1ytOZyuA2pvT70YbL0RThT1CE3sthU9XK'},PRE),/IDs exatos/);
   assert.throws(()=>valido({...assistida,AMBIENTE:'TESTE'},PRE),/incompativeis/);
   for(const flag of ['GRAVAR_SALDOS_LAB','SINCRONIZAR_SALDOS_LAB_AUTOMATICO',
-    'IMPORTAR_XMLS_AUTOMATICO','AUTORIZAR_GATILHO','PUBLICAR_SALDOS','ENVIAR_FINANCEIRO']){
+    'IMPORTAR_XMLS_AUTOMATICO','AUTORIZAR_GATILHO','PUBLICAR_SALDOS']){
     assert.throws(()=>valido({...assistida,[flag]:true},PRE),/bloqueadas|desativados/,flag);
   }
   assert.throws(()=>ctx.ceGatilhoPermitido_(assistida),/bloqueada fora do LAB/);
