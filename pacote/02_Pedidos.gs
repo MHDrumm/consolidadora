@@ -198,7 +198,7 @@ function f135SincronizacaoAgendada() {
     } catch(e) {
       const motivo=String(e&&e.message||e);
       xmlsAuto={resultado:'BLOQUEADO',motivo,nfsNovas:0,itensNovos:0,
-        publicacaoComercial:false,envioFinanceiroExterno:false};
+        publicacaoComercial:false};
       Logger.log('CEV3 gatilho: XML LAB bloqueado — '+motivo);
     }
     SpreadsheetApp.flush();
@@ -208,13 +208,13 @@ function f135SincronizacaoAgendada() {
     } catch(e) {
       const motivo=String(e&&e.message||e);
       saldosLab={resultado:'BLOQUEADO',motivo,linhasAtualizadas:0,
-        publicacaoComercial:false,envioFinanceiroExterno:false};
+        publicacaoComercial:false};
       Logger.log('CEV3 gatilho: saldos LAB bloqueados — '+motivo);
     }
     const resultado=Object.assign({},pedidos,{
       versao:CE_CONFIG.VERSAO,ambiente:'TESTE',
       xmlsAuto,xmlsImportadosPeloGatilho:xmlsAuto.nfsNovas||0,
-      saldosLab,publicacaoComercial:false,envioFinanceiroExterno:false
+      saldosLab,publicacaoComercial:false
     });
     Logger.log(JSON.stringify(resultado));
     return resultado;
