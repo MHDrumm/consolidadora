@@ -1,6 +1,6 @@
 /**
  * CONTROLE FINANCEIRO (LAB) — MENU, TRANSFERENCIAS E ARQUIVAMENTO A:G
- * Versao 1.0 | 20/11/2026 | SOMENTE TESTE
+ * Versao 1.1 | 20/11/2026 | SOMENTE TESTE
  *
  * DESTINO FIXO: copia de laboratorio do financeiro. NUNCA instalar na original.
  * Nenhum gatilho e criado ao carregar este arquivo.
@@ -36,6 +36,7 @@ function financeiroCriarMenuTeste() {
     .addItem('Importar NFs agora (TESTE)', 'financeiroExecutarImportacaoDiariaTeste')
     .addSeparator()
     .addItem('Gerar par da transferência selecionada', 'financeiroGerarTransferenciaSelecionadaTeste')
+    .addItem('Sincronizar situação das transferências', 'financeiroSincronizarTransferenciasTeste')
     .addSeparator()
     .addItem('Prévia: arquivar efetivados', 'financeiroPreviaArquivamentoTeste')
     .addItem('Arquivar somente efetivados', 'financeiroArquivarEfetivadosTeste')
@@ -172,8 +173,13 @@ function financeiroArquivarEfetivadosTeste() {
     if (p.candidates.some(rec=>finCoreOcupada_(ctx.lan.getRange(rec.linha,1,1,7).getValues()[0])))
       throw new Error('Limpeza parcial da origem; jornal preservado para recuperação.');
     properties.deleteProperty(FIN_CORE_TESTE.PROPRIEDADE_JORNAL);
+    // Mesmo arquivados, os pares continuam localizáveis e reconciliáveis pelo ID.
+    // Erro na sincronizacao nao invalida um arquivamento ja concluido.
+    let sincronizacao;
+    try { sincronizacao=finCoreSincronizarTransferencias_(ctx); }
+    catch(err) { sincronizacao={aviso:String(err&&err.message||err)};Logger.log('Aviso sincronizacao pos-arquivo: '+sincronizacao.aviso); }
     const resultado={ambiente:'TESTE',status:'ARQUIVADO',arquivados:linhas.length,
-      historicoInicio:p.destino,programadosPreservados:p.mantidos.Programado};
+      historicoInicio:p.destino,programadosPreservados:p.mantidos.Programado,sincronizacaoTransferencias:sincronizacao};
     Logger.log(JSON.stringify(resultado));ctx.ss.toast(linhas.length+' lançamentos arquivados (A:G).','Financeiro TESTE',6);
     return resultado;
   });
@@ -260,7 +266,7 @@ function finCoreGerarTransferencia_(ctx,row) {
   if(!d.contas.has(String(origem))||!d.contas.has(String(destino))||origem===destino)
     throw new Error('Contas de origem/destino inválidas ou iguais.');
   if(typeof valor!=='number'||!Number.isFinite(valor)||valor<=0)throw new Error('Valor deve ser positivo.');
-  if(status!=='Programado')throw new Error('Situação do par deve ser Programado (nunca efetivar automaticamente).');
+  if(!['Programado','Efetivado','A programar','Cancelado'].includes(status))throw new Error('Situação do par inválida.');
   const marcador=finCoreToken_(id),p=finCoreParametros_(ctx);
   const list=ctx.lan.getRange(p.inicio,1,ctx.lan.getLastRow()>=p.inicio?
     Math.max(p.historico+1,ctx.lan.getLastRow())-p.inicio+1:p.limite,7).getValues();
@@ -271,6 +277,10 @@ function finCoreGerarTransferencia_(ctx,row) {
     if(pos<=p.inicio+p.limite-1 && !finCoreOcupada_(r))livres.push(pos);
   });
   if(encontrados.length>2)throw new Error('Há mais de dois movimentos com este ID. Duplicidade bloqueada.');
+  if(status==='A programar'||status==='Cancelado') {
+    if(encontrados.length)throw new Error('Este ID ja possui movimentos; nao e seguro cancelar nem reprogramar pelo cadastro.');
+    return {ambiente:'TESTE',id,status:status==='Cancelado'?'CANCELADO_SEM_MOVIMENTOS':'A_PROGRAMAR_SEM_MOVIMENTOS',novos:0};
+  }
   const partes=[
     {conta:origem,tipo:'Saida',descricao:'Transferencia '+origem+' → '+destino+' '+marcador},
     {conta:destino,tipo:'Entrada',descricao:'Transferencia '+origem+' → '+destino+' '+marcador}
@@ -279,7 +289,7 @@ function finCoreGerarTransferencia_(ctx,row) {
     return finCoreData_(v[0])&&v[0].getTime()===data.getTime()&&
       v[1]==='Transferencia'&&String(v[2]||'').includes(marcador)&&
       v[3]===parte.conta&&v[4]===parte.tipo&&finCoreCentavos_(v[5])===finCoreCentavos_(valor)&&
-      ['Programado','Efetivado'].includes(v[6]);
+      v[6]===status;
   }
   let jaPresentes=[];
   for(const e of encontrados){const i=partes.findIndex(p=>ladoValido(e,p));
@@ -291,15 +301,108 @@ function finCoreGerarTransferencia_(ctx,row) {
   if(livres.length<faltam.length)throw new Error('Não há linhas livres em Lançamentos!A10:G89.');
   for(let i=0;i<faltam.length;i++){
     const parte=partes[faltam[i]],linha=livres[i];
-    const reg=[data,'Transferencia',parte.descricao,parte.conta,parte.tipo,valor,'Programado'];
+    const reg=[data,'Transferencia',parte.descricao,parte.conta,parte.tipo,valor,status];
     ctx.lan.getRange(linha,1,1,7).setValues([reg]);
   }
   SpreadsheetApp.flush();
+  // Confirma ambos os movimentos inclusive quando gerados diretamente Efetivado.
+  const resultadoPar=finCoreConferirParTransferencia_([id,data,origem,destino,valor,status],
+    finCoreIndexarTransferencias_(ctx).get(id)||[]);
+  if(resultadoPar.estado!==status)throw new Error('Par nao conferido ('+resultadoPar.estado+
+    '). Nao repita antes de verificar os lançamentos pelo ID.');
   const resultado={status:faltam.length?'PAR_CRIADO_OU_COMPLETADO':'PAR_JA_EXISTENTE',
-    id,jaExistentes:jaPresentes.length,novos:faltam.length,ambiente:'TESTE'};
+    situacao:status,id,jaExistentes:jaPresentes.length,novos:faltam.length,ambiente:'TESTE'};
   Logger.log(JSON.stringify(resultado));
   ctx.ss.toast('Transferência '+id+': '+resultado.novos+' novo(s) lado(s).','Financeiro TESTE',6);
   return resultado;
+}
+
+
+/** Pesquisa transferencias no movimento ativo E no historico A10:G999. */
+function finCoreIndexarTransferencias_(ctx) {
+  const primeiro=finCoreParametros_(ctx).inicio,ultimo=Math.min(999,ctx.lan.getMaxRows());
+  const dados=ctx.lan.getRange(primeiro,1,ultimo-primeiro+1,7).getValues();
+  const index=new Map();
+  dados.forEach((row,i)=>{
+    if(row[1]!=='Transferencia')return;
+    const m=String(row[2]||'').match(/\[([A-Za-z0-9][A-Za-z0-9._/-]{0,79})\]$/);
+    if(!m)return;
+    const registros=index.get(m[1])||[];
+    registros.push({linha:primeiro+i,valores:row});index.set(m[1],registros);
+  });
+  return index;
+}
+/** Só um par COMPLETO, com dados idênticos e ambos Efetivado, libera sincronizar F. */
+function finCoreConferirParTransferencia_(r,registros) {
+  const [id,data,origem,destino,valor]=r;
+  if(!id||!finCoreData_(data)||!origem||!destino||origem===destino||
+     typeof valor!=='number'||!Number.isFinite(valor)||valor<=0)return {estado:'DADOS_INVALIDOS'};
+  if(registros.length!==2)return {estado:registros.length>2?'DUPLICIDADE':'PAR_INCOMPLETO'};
+  const partes=[{conta:origem,tipo:'Saida'},{conta:destino,tipo:'Entrada'}];
+  const encontrados=new Set(),statuses=[];
+  for(const registro of registros){
+    const v=registro.valores;
+    const j=partes.findIndex(x=>x.conta===v[3]&&x.tipo===v[4]);
+    if(j<0||encontrados.has(j)||!finCoreData_(v[0])||v[0].getTime()!==data.getTime()||
+       v[1]!=='Transferencia'||!String(v[2]||'').includes(finCoreToken_(id))||
+       finCoreCentavos_(v[5])!==finCoreCentavos_(valor)||
+       !['Programado','Efetivado'].includes(v[6]))return {estado:'MOVIMENTOS_DIVERGENTES'};
+    encontrados.add(j);statuses.push(v[6]);
+  }
+  return {estado:statuses.every(s=>s==='Efetivado')?'Efetivado':
+    statuses.every(s=>s==='Programado')?'Programado':'MISTO'};
+}
+/** Nunca muda a situação de um Lançamento, apenas o cadastro do par já confirmado. */
+function finCoreSincronizarTransferencias_(ctx,ids) {
+  const sh=ctx.ss.getSheetByName(FIN_CORE_TESTE.TRANSFERENCIAS),
+    rows=sh.getRange(FIN_CORE_TESTE.PRIMEIRA_TRANSF,1,
+      FIN_CORE_TESTE.ULTIMA_TRANSF-FIN_CORE_TESTE.PRIMEIRA_TRANSF+1,6).getValues(),
+    idx=finCoreIndexarTransferencias_(ctx);
+  const vistos=new Set(),repetidos=new Set();
+  rows.forEach(r=>{const k=String(r[0]||'').trim().toUpperCase();if(k){if(vistos.has(k))repetidos.add(k);vistos.add(k);}});
+  const res={ambiente:'TESTE',avaliadas:0,atualizadas:0,jaCoerentes:0,pendentes:[]};
+  rows.forEach((r,i)=>{
+    const id=String(r[0]||'').trim();
+    if(!id||(ids&&!ids.has(id)))return;
+    res.avaliadas++;
+    if(repetidos.has(id.toUpperCase())){res.pendentes.push({id,motivo:'ID_DUPLICADO'});return;}
+    const check=finCoreConferirParTransferencia_(r,idx.get(id)||[]);
+    if(check.estado==='Efetivado'&&r[5]==='Programado'){
+      sh.getRange(FIN_CORE_TESTE.PRIMEIRA_TRANSF+i,6).setValue('Efetivado');
+      res.atualizadas++;
+    } else if((check.estado==='Efetivado'&&r[5]==='Efetivado')||
+              (check.estado==='Programado'&&r[5]==='Programado')){
+      res.jaCoerentes++;
+    } else {
+      res.pendentes.push({id,motivo:check.estado,situacaoDeclarada:r[5]});
+    }
+  });
+  if(res.atualizadas)SpreadsheetApp.flush();
+  return res;
+}
+/** Reconciliacao manual, inclusive para pares ja arquivados (sem novo gatilho). */
+function financeiroSincronizarTransferenciasTeste() {
+  return finCoreLock_(()=>{
+    const r=finCoreSincronizarTransferencias_(finCoreAtivo_());
+    Logger.log(JSON.stringify(r,null,2));
+    return r;
+  });
+}
+/** Invocado pelo gatilho existente do modulo 01, apenas em Lançamentos!G. */
+function financeiroSincronizarStatusTransferenciaAoEditarTeste(e) {
+  if(!e||!e.range||!e.source||e.source.getId()!==FIN_CORE_TESTE.ID)return;
+  const r=e.range;
+  if(r.getSheet().getName()!==FIN_CORE_TESTE.LANCAMENTOS||r.getColumn()!==7||
+     r.getNumColumns()!==1||r.getNumRows()!==1||r.getRow()<10||r.getRow()>999)return;
+  const ctx=finCoreAmbiente_(e.source),reg=ctx.lan.getRange(r.getRow(),1,1,7).getValues()[0];
+  if(reg[1]!=='Transferencia')return;
+  const m=String(reg[2]||'').match(/\[([A-Za-z0-9][A-Za-z0-9._/-]{0,79})\]$/);
+  if(!m){Logger.log('TESTE: transferencia sem token na linha '+r.getRow());return;}
+  return finCoreLock_(()=>{
+    const out=finCoreSincronizarTransferencias_(ctx,new Set([m[1]]));
+    Logger.log(JSON.stringify({evento:'TRANSFERENCIA_EDITADA',...out}));
+    return out;
+  });
 }
 
 /** Verifica montagem, gatilhos (sem instalar) e pendências gerais. */
