@@ -244,6 +244,7 @@ function financeiroProgramarProvisaoSelecionadaTeste(){
     if(existentes.length>1)throw new Error('ID duplicado em Lançamentos. Nada foi alterado.');
     if(existentes.length===1){
       const s=finProvSincronizarInterna_(ss,new Set([id]));
+      if(s.divergentes.length)throw new Error('Lançamento com este ID já existe, mas diverge dos dados da provisão: '+JSON.stringify(s.divergentes));
       return {ambiente:'TESTE',status:'JA_PROGRAMADO',id,linha:existentes[0].row,sincronizacao:s};
     }
     if(stat!=='Previsto')throw new Error('Somente competências Previsto sem lançamento podem ser programadas. Situação: '+stat);
