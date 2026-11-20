@@ -92,6 +92,57 @@ function pedMontagemConferirFamiliasCirculo_(ss,ativos) {
   });
   return out;
 }
+
+/**
+ * Reconstitui as formulas de apoio por SKU. Isso corrige "buracos" de formula
+ * em linhas vazias da Círculo quando a lista de ativos e compactada.
+ * H (SUGERIDO) e excepcional: alguns produtos são comprados em pacote (PT),
+ * e a formula com ROUNDUP precisa acompanhar o SKU, nunca o numero da linha.
+ */
+function pedMontagemFormulasApoio_(config,ativos,existentes,formulas,valores,skus) {
+  var cols=config.idFornecedor==='CIRCULO'?
+    [0,1,2,3,7,9,10,11,12,13,14,15,17]:[7];
+  var modelos=Object.create(null),modelosH=Object.create(null),saida=Object.create(null);
+  cols.forEach(function(col){saida[col]=[];});
+  // A coluna H (indice 7) usa um modelo especifico por familia e unidade,
+  // apenas para SKUs novos sem formula anterior.
+  skus.forEach(function(r,i){
+    var sku=pedMontagemTxt_(r[0]);if(!sku)return;
+    var chave=pedMontagemNorm_(valores[i][17])+'|'+pedMontagemNorm_(valores[i][9]);
+    var f=pedMontagemTxt_(formulas[i][7]);
+    if(!f)return;
+    if(!modelosH[chave])modelosH[chave]={formula:f,unico:true};
+    else if(modelosH[chave].formula!==f)modelosH[chave].unico=false;
+  });
+  // Outras colunas usam formula de referencia ao Cadastro, sem variacao por familia.
+  cols.filter(function(c){return c!==7;}).forEach(function(col){
+    var f='';
+    for(var i=0;i<formulas.length;i++)
+      if(formulas[i][col]){f=formulas[i][col];break;}
+    if(!f)throw new Error('Nao ha formula-modelo na coluna '+(col+1)+'.');
+    modelos[col]=f;
+  });
+  ativos.forEach(function(a){
+    var i=existentes[a.sku],temOrigem=i!==undefined;
+    cols.forEach(function(col){
+      var f=temOrigem?pedMontagemTxt_(formulas[i][col]):'';
+      if(!f&&temOrigem&&pedMontagemTxt_(valores[i][col]))
+        throw new Error('Valor manual na coluna '+(col+1)+' do SKU '+a.sku+
+          '. Atualizacao bloqueada para nao sobrescrever.');
+      if(!f&&col===7){
+        var chave=pedMontagemNorm_(a.familia)+'|'+pedMontagemNorm_(a.unidade);
+        var modelo=modelosH[chave];
+        if(modelo&&modelo.unico)f=modelo.formula;
+      }
+      if(!f&&col!==7)f=modelos[col];
+      if(!f)throw new Error('Sem formula H confiavel para SKU '+a.sku+
+        ' (familia/unidade: '+a.familia+'/'+a.unidade+').');
+      saida[col].push([f]);
+    });
+  });
+  return saida;
+}
+
 function pedMontagemPlanejarAtivos_() {
   var c=pedConfiguracao_(),ss=SpreadsheetApp.getActiveSpreadsheet();
   if(ss.getId()!==c.idMontagem)throw new Error('Montagem incorreta.');
@@ -101,12 +152,14 @@ function pedMontagemPlanejarAtivos_() {
     throw new Error('Limite do Pedido nao corresponde a Configuracoes.');
   var totalLinhas=c.ultimaLinha-c.primeiraLinha+1;
   var base=pedMontagemCatalogoAtivo_(cad.getRange(1,1,cad.getLastRow(),13).getDisplayValues());
+  if(!base.ativos.length)throw new Error('Nenhum SKU ativo no Cadastro.');
   if(base.ativos.length>totalLinhas)
     throw new Error('Ha '+base.ativos.length+' ativos, mas somente '+totalLinhas+
       ' linhas de montagem. Amplie a estrutura antes.');
   var q=pedido.getRange(c.primeiraLinha,17,totalLinhas,1).getDisplayValues();
   var valoresAntigos=pedido.getRange(c.primeiraLinha,1,totalLinhas,18).getDisplayValues();
-  var e=pedido.getRange(c.primeiraLinha,5,totalLinhas,1).getFormulasR1C1();
+  var todasFormulas=pedido.getRange(c.primeiraLinha,1,totalLinhas,18).getFormulasR1C1();
+  var e=todasFormulas.map(function(r){return [r[4]];});
   var quantidades=pedido.getRange(c.primeiraLinha,9,totalLinhas,1).getValues();
   var fg=pedido.getRange(c.primeiraLinha,6,totalLinhas,2);
   var dadosFg=fg.getValues(),formulasFg=fg.getFormulasR1C1();
@@ -115,7 +168,7 @@ function pedMontagemPlanejarAtivos_() {
     var sku=pedMontagemTxt_(q[i][0]);
     if(sku){
       if(existentes[sku]!==undefined)throw new Error('SKU duplicado na montagem: '+sku);
-      existentes[sku]=i;formulasPorSku[sku]=pedMontagemTxt_(e[i][0]);
+      existentes[sku]=i;formulasPorSku[sku]=todasFormulas[i];
     }
     var qtd=quantidades[i][0];
     if(qtd!==''&&qtd!==null&&qtd!==0&&qtd!=='0')
@@ -126,16 +179,8 @@ function pedMontagemPlanejarAtivos_() {
       throw new Error('F/G tem saldo ou formula em '+(c.primeiraLinha+i)+
         '. Atualizacao bloqueada para nao deslocar dados por SKU.');
   }
-  // Formula das outras colunas acompanha Q. Para impedir uma lista parcialmente
-  // preenchida em linhas sem formula, exigimos o nucleo do layout em toda a area alvo.
-  var teste=pedido.getRange(c.primeiraLinha,8,base.ativos.length,1).getFormulasR1C1();
-  var unidade=pedido.getRange(c.primeiraLinha,10,base.ativos.length,1).getFormulasR1C1();
-  var familia=pedido.getRange(c.primeiraLinha,18,base.ativos.length,1).getFormulasR1C1();
-  for(var j=0;j<base.ativos.length;j++){
-    if(!teste[j][0]||!unidade[j][0]||!familia[j][0])
-      throw new Error('Formula de apoio ausente na linha '+(c.primeiraLinha+j)+
-        ' (coluna H, J ou R). Corrija antes da atualizacao.');
-  }
+  var formulasApoio=pedMontagemFormulasApoio_(
+    c,base.ativos,existentes,todasFormulas,valoresAntigos,q);
   var contagem=[],ausentes=[],semFormula=[],mapa=null,templates=null;
   if(c.idFornecedor==='CIRCULO'){
     mapa=pedMontagemConferirFamiliasCirculo_(ss,base.ativos);
@@ -149,7 +194,7 @@ function pedMontagemPlanejarAtivos_() {
     var porIndice=e.map(function(z){return z[0];});
     templates=pedMontagemModeloEuroRoma_(antigos,porIndice);
     contagem=base.ativos.map(function(a){
-      var f=formulasPorSku[a.sku];
+      var f=formulasPorSku[a.sku]&&formulasPorSku[a.sku][4];
       if(!f){
         var template=templates[pedMontagemChaveTemplate_(a)];
         if(template&&template.unico&&/MATCH\(|SUMIFS\(/i.test(template.formula))
@@ -166,14 +211,14 @@ function pedMontagemPlanejarAtivos_() {
       removidas=Object.keys(existentes).filter(function(sku){return !base.ativos.some(function(a){return a.sku===sku;});}).length,
       novaOrdem=base.ativos.filter(function(a,i){return pedMontagemTxt_(q[i][0])!==a.sku;}).length;
   var res={fornecedor:c.idFornecedor,pedido:pedido,cadastro:cad,config:c,
-    ativos:base.ativos,contagem:contagem,ausentes:ausentes,
+    ativos:base.ativos,contagem:contagem,apoio:formulasApoio,ausentes:ausentes,
     anteriores:Object.keys(existentes).length,novos:novas,removidos:removidas,
     reposicionados:novaOrdem,capacidade:totalLinhas,
     inicio:c.primeiraLinha,limite:c.ultimaLinha,planilha:ss};
   res.assinatura=Utilities.base64Encode(Utilities.computeDigest(
     Utilities.DigestAlgorithm.SHA_256,
     JSON.stringify({ativo:base.ativos,antes:q,formulas:e,quantidades:quantidades,
-      fg:dadosFg,formulasFg:formulasFg,contagem:contagem})));
+      fg:dadosFg,formulasFg:formulasFg,contagem:contagem,formulas:todasFormulas,apoio:formulasApoio})));
   return res;
 }
 function pedMontagemResumo_(p) {
@@ -221,6 +266,21 @@ function pedAtualizarMontagemAtivos(){
       p.pedido.getRange(inicio,16,n,1).setValues(internos);
     }
     p.pedido.getRange(inicio,17,n,1).setValues(skus);
+    // Restaura as formulas de apoio por SKU, mesmo ao compactar linhas vazias.
+    var apoio=p.apoio;
+    p.pedido.getRange(inicio,8,a,1).setFormulasR1C1(apoio[7]);
+    if(p.fornecedor==='CIRCULO'){
+      var blocoABCD=Array.from({length:a},function(_,i){
+        return [apoio[0][i][0],apoio[1][i][0],apoio[2][i][0],apoio[3][i][0]];
+      });
+      var blocoJP=Array.from({length:a},function(_,i){
+        return [apoio[9][i][0],apoio[10][i][0],apoio[11][i][0],
+          apoio[12][i][0],apoio[13][i][0],apoio[14][i][0],apoio[15][i][0]];
+      });
+      p.pedido.getRange(inicio,1,a,4).setFormulasR1C1(blocoABCD);
+      p.pedido.getRange(inicio,10,a,7).setFormulasR1C1(blocoJP);
+      p.pedido.getRange(inicio,18,a,1).setFormulasR1C1(apoio[17]);
+    }
     // Uma unica escrita substitui E pelas formulas de cada SKU e esvazia o excedente.
     var formulasE=Array.from({length:n},function(_,i){return [i<a?p.contagem[i][0]:''];});
     p.pedido.getRange(inicio,5,n,1).setFormulasR1C1(formulasE);
