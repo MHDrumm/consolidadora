@@ -58,6 +58,20 @@ test('reativação retoma competências suspensas sem duplicar IDs',()=>{const e
 test('NF compatível bloqueia programação duplicada',()=>{const e=env();e.ctx.finProvGerarAgendaInterna_(e.ss,false);e.n.set(7,['NF-LUZ-01',month(2026,10,25),'Despesas','Luz — fornecedor','Banri','Saida',500,'Pendente']);e.ss.selected=e.a.getRange(7,1);assert.throws(()=>e.ctx.financeiroProgramarProvisaoSelecionadaTeste(),/duplicidade/i);assert.equal(e.l.getLastRow(),0)});
 test('ambiente diferente de TESTE bloqueia programação',()=>{const e=env();e.c.data[15][1]='PRODUCAO';assert.throws(()=>e.ctx.finProvGerarAgendaInterna_(e.ss,false),/TESTE/)});
 test('fórmulas geradas usam ID e histórico até linha 5000',()=>{const e=env(),f=e.ctx.finProvFormulas_(7);assert.match(f.registros,/5000/);assert.match(f.variacao,/H7-\$J7/);assert.match(f.alerta,/VENCIDO/)});
+test('edição do cadastro suspende competências futuras usando onEdit existente',()=>{
+ const e=env();e.ctx.finProvGerarAgendaInterna_(e.ss,false);
+ e.p.data[6][9]='Suspenso';
+ const r=e.ctx.financeiroAtualizarCadastroProvisoesAoEditarTeste({source:e.ss,range:e.p.getRange(7,10)});
+ assert.equal(r.geradas,0);assert.equal(e.a.data[6][8],'Suspenso');
+});
+test('alteração do valor do lançamento sincroniza novo realizado',()=>{
+ const e=env();e.ctx.finProvGerarAgendaInterna_(e.ss,false);
+ e.ss.selected=e.a.getRange(7,1);e.ctx.financeiroProgramarProvisaoSelecionadaTeste();
+ e.l.data[9][6]='Efetivado';e.l.data[9][5]=478.5;
+ const r=e.ctx.financeiroSincronizarProvisaoAoEditarTeste({source:e.ss,range:e.l.getRange(10,6)});
+ assert.equal(r.atualizadas,1);assert.equal(e.a.data[6][8],'Pago');
+ assert.equal(e.a.data[6][9],478.5);
+});
 const failed=tests.filter(t=>t.result==='FAIL');
 console.log(JSON.stringify({total:tests.length,passed:tests.length-failed.length,failures:failed},null,2));
 if(failed.length)process.exit(1);
