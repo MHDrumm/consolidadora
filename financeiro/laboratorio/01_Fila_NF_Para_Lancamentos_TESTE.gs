@@ -18,7 +18,7 @@ const FIN_NF_TESTE_CONFIG = Object.freeze({
   ultimaParcela: 306,
   primeiraLinhaAtiva: 10,
   ultimaLinhaAtiva: 89,
-  ultimaLinhaPesquisa: 999,
+  ultimaLinhaPesquisa: 5000,
   funcaoGatilho: 'financeiroAoEditarFilaNfTeste'
 });
 
@@ -116,7 +116,7 @@ function financeiroTransferirParcelaNfTeste_(ss, row) {
   const conf = financeiroValidarAmbienteNfTeste_(ss, true);
   const fila = ss.getSheetByName(cfg.fila);
   const lanc = ss.getSheetByName(cfg.lancamentos);
-  if (!fila || !lanc || lanc.getMaxColumns() !== 7) {
+  if (!fila || !lanc || lanc.getMaxColumns() !== 7 || lanc.getMaxRows() < cfg.ultimaLinhaPesquisa) {
     throw new Error('Layout inesperado: a Fila e Lançamentos A:G sao obrigatorios.');
   }
   const c = fila.getRange(row,1,1,10).getValues()[0];
