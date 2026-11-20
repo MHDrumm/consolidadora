@@ -39,13 +39,13 @@ Não instalar junto do `Codigo.gs`, F13.2, F13.3, F13.4 ou F13.8 antigos que dup
 
 No menu **📦 Pedidos EUROROMA/CIRCULO → Atualizar montagem com ativos do Cadastro**:
 
-- O script lê \`Cadastro!A:M\` e monta somente registros com \`ATIVO=SIM\`, na ordem cadastrada, dentro de \`Pedido!11:últimaLinha\`; preserva o cabeçalho, número e a aba \`Pedido PDF\`.
-- A coluna **E (CONTAGEM)** é refeita por **SKU / família**: na Círculo, o vínculo usa \`F=SKU\` e \`E=CONTAGEM\` na aba cujo nome coincide com \`Cadastro!E\`; na EuroRoma, preserva os modelos de fórmula já existentes por SKU e usa modelo de mesma família/produto/código apenas se inequívoco.
-- Na EuroRoma, além de \`Q=SKU\` e \`E=CONTAGEM\`, recompõe \`A:D\`, \`K\` e \`P\` com dados do cadastro. Na Círculo, conserva as fórmulas já existentes em \`A:D\`, \`H\`, \`J:P\` e \`R\`, que dependem da coluna Q.
-- **Proteções:** há uma prévia e confirmação antes de qualquer gravação; bloqueia a ação se houver \`QTD PEDIR\` preenchida, F/G com dados ou fórmulas, SKU duplicado, campos essenciais incompletos ou fórmulas-base H/J/R ausentes. Não muda os valores de contagem das famílias, não altera históricos, não reserva número e não cria gatilho.
+- O script lê `Cadastro!A:M` e monta somente registros com `ATIVO=SIM`, na ordem cadastrada, dentro de `Pedido!11:últimaLinha`; preserva o cabeçalho, número e a aba `Pedido PDF`.
+- A coluna **E (CONTAGEM)** é refeita por **SKU / família**: na Círculo, o vínculo usa `F=SKU` e `E=CONTAGEM` na aba cujo nome coincide com `Cadastro!E`; na EuroRoma, preserva os modelos de fórmula já existentes por SKU e usa modelo de mesma família/produto/código apenas se inequívoco.
+- Na EuroRoma, além de `Q=SKU` e `E=CONTAGEM`, recompõe `A:D`, `K` e `P` com dados do cadastro. Na Círculo, conserva as fórmulas já existentes em `A:D`, `H`, `J:P` e `R`, que dependem da coluna Q.
+- **Proteções:** há uma prévia e confirmação antes de qualquer gravação; bloqueia a ação se houver `QTD PEDIR` preenchida, F/G com dados ou fórmulas, SKU duplicado, campos essenciais incompletos ou fórmulas-base H/J/R ausentes. Não muda os valores de contagem das famílias, não altera históricos, não reserva número e não cria gatilho.
 - Se um SKU ativo da Círculo ainda **não constar** da coluna F da respectiva família, a ação é permitida mas informa claramente os SKUs pendentes: a fórmula em E fica corretamente apontada à família e retornará vazio até o SKU ser inserido lá. **Não** converte vazio em contagem zero.
 - Se um SKU novo da EuroRoma não tiver modelo confiável de contagem, o script recusa toda a atualização e informa quais SKUs precisam de mapeamento, em vez de inventar um vínculo. A atualização também recusa uma lista de ativos maior do que a capacidade configurada da aba Pedido.
-- A função somente leitura \`pedPreviaAtualizarMontagemAtivos()\` está disponível no editor Apps Script. Depois de executar o menu, confira \`Pedido!E\`, \`Q\`, a quantidade de produtos e, especialmente, as famílias apontadas como pendentes.
+- A função somente leitura `pedPreviaAtualizarMontagemAtivos()` está disponível no editor Apps Script. Depois de executar o menu, confira `Pedido!E`, `Q`, a quantidade de produtos e, especialmente, as famílias apontadas como pendentes.
 
 **Diagnóstico do cadastro em 20/11/2026, anterior à instalação do módulo:** EuroRoma 300 ativos; Círculo 1.884 ativos. Na Círculo, **15 SKUs ativos da família Mais Bebe** não aparecem na coluna F da aba de contagem correspondente. Não foram inseridos automaticamente pelo módulo. O cadastro, montagens e contagens não foram editados pelo desenvolvimento deste código.
 
