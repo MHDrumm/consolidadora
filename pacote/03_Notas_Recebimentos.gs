@@ -209,12 +209,12 @@ function ceXmlAutoSelecionar_(arquivos,nfs) {
 }
 /**
  * Automação em TESTE: somente prepara os registros XML. Não homologa
- * pedidos, não cria FAT/REC, não emite NF e não envia valores externos.
+ * pedidos, não cria FAT/REC e não emite NF. Prepara somente a fila financeira interna.
  * Falhas pontuais são isoladas para permitir importar os outros fornecedores.
  */
 function ceImportarXmlsAutomaticamente_(c) {
   ceAssert_(CE_CONFIG.AMBIENTE==='TESTE'&&CE_CONFIG.IMPORTAR_XMLS_AUTOMATICO===true&&
-    CE_CONFIG.PUBLICAR_SALDOS===false&&CE_CONFIG.ENVIAR_FINANCEIRO===false&&
+    CE_CONFIG.PUBLICAR_SALDOS===false&&
     c.ss.getId()===CE_CONFIG.PLANILHA_ID,
     'Importação automática XML permitida somente na Consolidadora V3 LAB.');
   const selecao=ceXmlAutoSelecionar_(ceXmlArquivosPasta_(),c.nfs.lista);
@@ -273,7 +273,7 @@ function ceImportarXmlsAutomaticamente_(c) {
     processados,pendentes,nfsNovas,itensNovos,filasFinanceiras,filasRecuperadas,pendenciasFinanceiras,
     bloqueadosTotal:bloqueados.length,bloqueados:bloqueados.slice(0,20),
     transito,homologacoesAutomaticas:0,faturamentosAutomaticos:0,
-    recebimentosAutomaticos:0,publicacaoComercial:false,envioFinanceiroExterno:false
+    recebimentosAutomaticos:0,publicacaoComercial:false
   };
 }
 function ceRegistroNf_(c,chave,exigirFat) {
@@ -483,7 +483,7 @@ function cePlanejarFluxoNf_(c,dados) {
 }
 
 /** Executa sob o ceLock_ do painel. Se interromper após FAT, FAT permanece
- * registrado (sem envio externo) e o recebimento pode ser retomado normalmente.
+ * registrado na fila interna e o recebimento pode ser retomado normalmente.
  */
 function ceAplicarFluxoNf_(c,p) {
   ceAssert_(p&&p.tipo==='FLUXO_NF'&&p.ambiente===CE_CONFIG.AMBIENTE,'Plano do fluxo NF inválido.');
