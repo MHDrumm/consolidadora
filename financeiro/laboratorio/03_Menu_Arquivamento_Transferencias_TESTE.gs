@@ -18,6 +18,7 @@ const FIN_CORE_TESTE = Object.freeze({
   PROPRIEDADE_JORNAL: 'FINANCEIRO_TESTE_ARQUIVAMENTO_V1',
   PRIMEIRA_TRANSF: 7,
   ULTIMA_TRANSF: 206,
+  ULTIMA_LINHA_HISTORICO: 5000,
   HEADERS: ['Data da operação','Grupo','Descrição','Conta','Entrada / Saída','Valor','Situação da operação']
 });
 
@@ -52,7 +53,8 @@ function finCoreAmbiente_(ss) {
     throw new Error('BLOQUEADO: faltam abas obrigatorias da planilha financeira.');
   if (String(cfg.getRange('B16').getValue()).trim() !== 'TESTE')
     throw new Error('BLOQUEADO: Configuracoes!B16 deve ser TESTE.');
-  if (lan.getMaxColumns() !== 7) throw new Error('BLOQUEADO: Lançamentos deve conter exatamente A:G.');
+  if (lan.getMaxColumns() !== 7 || lan.getMaxRows() < c.ULTIMA_LINHA_HISTORICO)
+    throw new Error('BLOQUEADO: Lançamentos deve conter A:G e ao menos 5000 linhas no LAB.');
   const cab = lan.getRange(9,1,1,7).getValues()[0];
   if (cab.some((x,i) => String(x).trim() !== c.HEADERS[i]))
     throw new Error('BLOQUEADO: cabecalho de Lançamentos!A9:G9 diverge do esperado.');
@@ -320,7 +322,7 @@ function finCoreGerarTransferencia_(ctx,row) {
 
 /** Pesquisa transferencias no movimento ativo E no historico A10:G999. */
 function finCoreIndexarTransferencias_(ctx) {
-  const primeiro=finCoreParametros_(ctx).inicio,ultimo=Math.min(999,ctx.lan.getMaxRows());
+  const primeiro=finCoreParametros_(ctx).inicio,ultimo=Math.min(FIN_CORE_TESTE.ULTIMA_LINHA_HISTORICO,ctx.lan.getMaxRows());
   const dados=ctx.lan.getRange(primeiro,1,ultimo-primeiro+1,7).getValues();
   const index=new Map();
   dados.forEach((row,i)=>{
