@@ -25,7 +25,7 @@ class Sheet{
  set(row,values){values.forEach((v,i)=>this.rows[row-1][i]=v)}
 }
 function newEnv(){
- const conf=new Sheet('Configurações'),lan=new Sheet('Lançamentos',7),tra=new Sheet('Transferências',13,220),fila=new Sheet('Fila de NFs',13,330);
+ const conf=new Sheet('Configurações'),lan=new Sheet('Lançamentos',7,5000),tra=new Sheet('Transferências',13,220),fila=new Sheet('Fila de NFs',13,330);
  const q=(v)=>new Date(v);
  lan.set(9,H);
  conf.rows[15][1]='TESTE';conf.rows[2][1]=10;conf.rows[3][1]=80;conf.rows[4][1]=100;
@@ -94,5 +94,14 @@ test('cancelada e a programar nao criam lançamentos',()=>{
   e.ss.selected=e.tra.getRange(7,1);
   const r=e.env.financeiroGerarTransferenciaSelecionadaTeste();assert.equal(r.novos,0);assert.equal(e.lan.getLastRow(),9);
  }
+});
+test('encontra par efetivado no historico apos linha 999',()=>{
+ const e=newEnv(),dt=new Date('2026-11-21T13:00:00Z');
+ e.tra.set(7,['TRF-FAR-01',dt,'Banri','Bling',33,'Efetivado']);
+ e.lan.set(4500,[dt,'Transferencia','Transferencia Banri → Bling [TRF-FAR-01]','Banri','Saida',33,'Efetivado']);
+ e.lan.set(4501,[dt,'Transferencia','Transferencia Banri → Bling [TRF-FAR-01]','Bling','Entrada',33,'Efetivado']);
+ e.ss.selected=e.tra.getRange(7,1);
+ const r=e.env.financeiroGerarTransferenciaSelecionadaTeste();
+ assert.equal(r.status,'PAR_JA_EXISTENTE');assert.equal(r.novos,0);
 });
 const failed=tests.filter(t=>t.result==='FAIL');console.log(JSON.stringify({total:tests.length,passed:tests.length-failed.length,failures:failed},null,2));if(failed.length)process.exitCode=1;
