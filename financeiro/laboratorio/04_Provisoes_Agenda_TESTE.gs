@@ -69,7 +69,7 @@ function finProvFormulas_(n){
   return {
     variacao:'=IF(OR($A'+n+'="";NOT(ISNUMBER($J'+n+')));"";$H'+n+'-$J'+n+')',
     registros:'=IF($A'+n+'="";"";COUNTIF(\'Lançamentos\'!$C$10:$C$5000;"*["&$A'+n+'&"]*"))',
-    conf:'=IF($A'+n+'="";"";IF(COUNTIF($A$7:$A$1000;$A'+n+')>1;"ID DUPLICADO";IF($M'+n+'>1;"LANÇAMENTO DUPLICADO";IF(AND($L'+n+'<>"";$M'+n+'=0);"SEM LANÇAMENTO";IF(AND($I'+n+'="Previsto";$M'+n+'>0);"REVISAR STATUS";"OK")))))',
+    conf:'=IF($A'+n+'="";"";IF(COUNTIF($A$7:$A$1000;$A'+n+')>1;"ID DUPLICADO";IF($M'+n+'>1;"LANÇAMENTO DUPLICADO";IF(AND(OR($I'+n+'="Programado";$I'+n+'="Pago";$L'+n+'<>"");$M'+n+'=0);"SEM LANÇAMENTO";IF(AND($I'+n+'="Previsto";$M'+n+'>0);"REVISAR STATUS";"OK")))))',
     alerta:'=IF($A'+n+'="";"";IF($I'+n+'="Suspenso";"SUSPENSO";IF($I'+n+'="Pago";"PAGO";IF($I'+n+'="Cancelado";"CANCELADO";IF($I'+n+'="Programado";"PROGRAMADO";IF($E'+n+'<TODAY();"VENCIDO";IF($E'+n+'<=TODAY()+7;"VENCE EM 7 DIAS";IF($E'+n+'<=TODAY()+30;"VENCE EM 30 DIAS";"FUTURO"))))))))'
   };
 }
@@ -287,6 +287,18 @@ function financeiroSincronizarProvisaoAoEditarTeste(e){
   const r=finCoreLock_(()=>finProvSincronizarInterna_(e.source,new Set([m[1]])));
   Logger.log(JSON.stringify({evento:'PROVISAO_EDITADA',...r}));
   return r;
+}
+/** A edição do cadastro atualiza a agenda imediatamente, usando o onEdit instalado. */
+function financeiroAtualizarCadastroProvisoesAoEditarTeste(e){
+  if(!e||!e.source||e.source.getId()!==FIN_PROV_TESTE.ID||!e.range)return;
+  const r=e.range;
+  if(r.getSheet().getName()!==FIN_PROV_TESTE.CADASTRO||r.getRow()<7||
+    r.getRow()>500||r.getColumn()>12)return;
+  return finCoreLock_(()=>{
+    const out=finProvGerarAgendaInterna_(e.source,false);
+    Logger.log(JSON.stringify({evento:'CADASTRO_PROVISAO_EDITADO',...out}));
+    return out;
+  });
 }
 function financeiroDiagnosticoProvisoesTeste(){
   const ctx=finProvAmbiente_(SpreadsheetApp.getActiveSpreadsheet());
