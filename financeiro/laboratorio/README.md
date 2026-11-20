@@ -17,7 +17,7 @@ Pacote independente destinado **exclusivamente** à cópia de laboratório da pl
 | `02_Importacao_Diaria_Consolidadora_V312_TESTE.gs` | Lê `Financeiro - Fila`, `NF - Parcelas XML` e `NF - Financeiro XML`; cria parcelas novas em `Fila de NFs!A:H`. Confere status, total, cobrança, hashes, CNPJ e autorização; ignora simulações internas e duplicatas. Instalação diária **opcional** por volta das 6h (Brasília). |
 | `03_Menu_Arquivamento_Transferencias_TESTE.gs` | Menu **Financeiro TESTE**, diagnóstico, geração manual de par **Programado ou Efetivado**, sincronização do estado real dos dois lados e arquivamento seguro **A:G somente Efetivado**. Usa um jornal para detectar e recuperar arquivamento interrompido. |
 | `04_Provisoes_Agenda_TESTE.gs` | Agenda recorrente por competência, geração de 12 meses, programação manual segura, prevenção de duplicidade com NF, sincronização de pagos, suspensão e alertas. Reutiliza os acionadores dos outros módulos. |
-| `testes/*.test.cjs` | Testes simulados de lógica, sem acesso a planilhas reais (17 importação + 21 operações + 16 provisões). |
+| `testes/*.test.cjs` | Testes simulados de lógica, sem acesso a planilhas reais (17 importação + 21 operações + 18 provisões). |
 
 As abas **Resumo Anual, Fluxo Diário, Linha Tempo 2.0, Saldos por Conta, Conciliação Bancária, Provisões, Painel de Conferência e Auditoria do Arquivo** utilizam fórmulas. Não precisam de gatilhos próprios. A conciliação com extrato e a confirmação `Efetivado` continuam manuais. A programação de provisões é feita exclusivamente por comando explícito no menu, e não por simples alteração da célula.
 
@@ -64,7 +64,7 @@ node testes/operacoes.test.cjs
 node testes/provisoes.test.cjs
 ```
 
-**Resultado esperado**: 17 testes do importador, **21 do módulo de operações** e **16 do módulo de provisões** aprovados. Além disso, 10 cenários integrados de transferência foram conferidos com dados simulados e serviços Apps Script substituídos por mocks. Testes locais não substituem a execução real no Google Sheets. Os testes são mocks locais e **não** representam execução do Apps Script, autorização de gatilhos, concorrência real ou movimentação de planilhas do Google.
+**Resultado esperado**: 17 testes do importador, **21 do módulo de operações** e **18 do módulo de provisões** aprovados. Além disso, 10 cenários integrados de transferência foram conferidos com dados simulados e serviços Apps Script substituídos por mocks. Testes locais não substituem a execução real no Google Sheets. Os testes são mocks locais e **não** representam execução do Apps Script, autorização de gatilhos, concorrência real ou movimentação de planilhas do Google.
 
 ## Atualização v1.1 — transferências diretas (20/11/2026)
 
