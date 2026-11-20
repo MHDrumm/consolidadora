@@ -41,7 +41,7 @@ No menu **📦 Pedidos EUROROMA/CIRCULO → Atualizar montagem com ativos do Cad
 
 - O script lê `Cadastro!A:M` e monta somente registros com `ATIVO=SIM`, na ordem cadastrada, dentro de `Pedido!11:últimaLinha`; preserva o cabeçalho, número e a aba `Pedido PDF`.
 - A coluna **E (CONTAGEM)** é refeita por **SKU / família**: na Círculo, o vínculo usa `F=SKU` e `E=CONTAGEM` na aba cujo nome coincide com `Cadastro!E`; na EuroRoma, preserva os modelos de fórmula já existentes por SKU e usa modelo de mesma família/produto/código apenas se inequívoco.
-- Na EuroRoma, além de `Q=SKU` e `E=CONTAGEM`, recompõe `A:D`, `K` e `P` com dados do cadastro. Na Círculo, conserva as fórmulas já existentes em `A:D`, `H`, `J:P` e `R`, que dependem da coluna Q.
+- Na EuroRoma, além de `Q=SKU` e `E=CONTAGEM`, recompõe `A:D`, `K` e `P` com dados do cadastro. **A fórmula H (Sugerido) também acompanha cada SKU.** Na Círculo, reconstitui por SKU as fórmulas `A:D`, `H`, `J:P` e `R`, preenchendo linhas intermediárias que estavam sem fórmulas, além de manter a fórmula de contagem da família correta. A fórmula de `H` para compra em pacotes (`ROUNDUP`, como Olho Amigurumi) é preservada por SKU, nunca copiada cegamente da primeira linha.
 - **Proteções:** há uma prévia e confirmação antes de qualquer gravação; bloqueia a ação se houver `QTD PEDIR` preenchida, F/G com dados ou fórmulas, SKU duplicado, campos essenciais incompletos ou fórmulas-base H/J/R ausentes. Não muda os valores de contagem das famílias, não altera históricos, não reserva número e não cria gatilho.
 - Se um SKU ativo da Círculo ainda **não constar** da coluna F da respectiva família, a ação é permitida mas informa claramente os SKUs pendentes: a fórmula em E fica corretamente apontada à família e retornará vazio até o SKU ser inserido lá. **Não** converte vazio em contagem zero.
 - Se um SKU novo da EuroRoma não tiver modelo confiável de contagem, o script recusa toda a atualização e informa quais SKUs precisam de mapeamento, em vez de inventar um vínculo. A atualização também recusa uma lista de ativos maior do que a capacidade configurada da aba Pedido.
@@ -69,6 +69,6 @@ A numeração dos pedidos, históricos e XMLs foi homologada em LAB. A exportaç
 
 ## Testes e verificação
 
-Executar `node pedidos/comum/testes_unificados.cjs` em checkout do repositório; o arquivo não pertence ao Apps Script. Esta suíte verifica em memória o núcleo, o perfil de produção, os vínculos de fontes, as opções do menu e a exigência de PDF anterior ao salvamento. **Não** substitui execução no Apps Script real, permissões do Drive, PDF renderizado e integridade dos gatilhos.
+Executar `node pedidos/comum/testes_unificados.cjs` em checkout do repositório; o arquivo não pertence ao Apps Script. Esta suíte verifica em memória o núcleo, o perfil de produção, os vínculos de fontes, as opções do menu e a exigência de PDF anterior ao salvamento. Para o módulo 06, execute também `node --test pedidos/comum/testes_montagem_ativos.cjs` para os casos de cadastro, fórmulas de famílias e preservação de H por SKU. **Não** substitui execução no Apps Script real, permissões do Drive, PDF renderizado e integridade dos gatilhos.
 
 **Nenhum dado do LAB anterior deve ser tratado como pedido comercial real.**
