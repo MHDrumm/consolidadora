@@ -11,6 +11,7 @@
 | `03_Pedido_PDF_Historico.gs` | PDF SHA-256 e salvamento no histórico A:J, L:M, N:S |
 | `04_Menu_Diagnosticos.gs` | Um único `onOpen` e diagnósticos sem escrita |
 | `05_Exportacao_XLSX.gs` | XLSX comercial individual e combinado com PDF |
+| `06_Atualizar_Montagem_Ativos.gs` | Reconstrói a lista do Pedido com SKUs ativos e religa a coluna E à aba de contagem da família |
 
 Não instalar junto do `Codigo.gs`, F13.2, F13.3, F13.4 ou F13.8 antigos que duplicam funções como `onOpen`, `gerarPDF`, `salvarPedido` ou `f132AoEditarPedido`. O pacote comum substitui o motor antigo, não deve ser anexado lado a lado.
 
@@ -34,10 +35,24 @@ Não instalar junto do `Codigo.gs`, F13.2, F13.3, F13.4 ou F13.8 antigos que dup
 | Última linha | `310` | `2294` |
 | Pasta PDF/XLSX | `1M5y3UQKO8eGF9IfO-7qwrTzOsMch9Dr9` | `1Ah36Uhgsxl4BK_hDLkSVEy4nIfrJ1qEz` |
 
+## Atualizar montagem pelos ativos do Cadastro (módulo 06)
+
+No menu **📦 Pedidos EUROROMA/CIRCULO → Atualizar montagem com ativos do Cadastro**:
+
+- O script lê \`Cadastro!A:M\` e monta somente registros com \`ATIVO=SIM\`, na ordem cadastrada, dentro de \`Pedido!11:últimaLinha\`; preserva o cabeçalho, número e a aba \`Pedido PDF\`.
+- A coluna **E (CONTAGEM)** é refeita por **SKU / família**: na Círculo, o vínculo usa \`F=SKU\` e \`E=CONTAGEM\` na aba cujo nome coincide com \`Cadastro!E\`; na EuroRoma, preserva os modelos de fórmula já existentes por SKU e usa modelo de mesma família/produto/código apenas se inequívoco.
+- Na EuroRoma, além de \`Q=SKU\` e \`E=CONTAGEM\`, recompõe \`A:D\`, \`K\` e \`P\` com dados do cadastro. Na Círculo, conserva as fórmulas já existentes em \`A:D\`, \`H\`, \`J:P\` e \`R\`, que dependem da coluna Q.
+- **Proteções:** há uma prévia e confirmação antes de qualquer gravação; bloqueia a ação se houver \`QTD PEDIR\` preenchida, F/G com dados ou fórmulas, SKU duplicado, campos essenciais incompletos ou fórmulas-base H/J/R ausentes. Não muda os valores de contagem das famílias, não altera históricos, não reserva número e não cria gatilho.
+- Se um SKU ativo da Círculo ainda **não constar** da coluna F da respectiva família, a ação é permitida mas informa claramente os SKUs pendentes: a fórmula em E fica corretamente apontada à família e retornará vazio até o SKU ser inserido lá. **Não** converte vazio em contagem zero.
+- Se um SKU novo da EuroRoma não tiver modelo confiável de contagem, o script recusa toda a atualização e informa quais SKUs precisam de mapeamento, em vez de inventar um vínculo. A atualização também recusa uma lista de ativos maior do que a capacidade configurada da aba Pedido.
+- A função somente leitura \`pedPreviaAtualizarMontagemAtivos()\` está disponível no editor Apps Script. Depois de executar o menu, confira \`Pedido!E\`, \`Q\`, a quantidade de produtos e, especialmente, as famílias apontadas como pendentes.
+
+**Diagnóstico do cadastro em 20/11/2026, anterior à instalação do módulo:** EuroRoma 300 ativos; Círculo 1.884 ativos. Na Círculo, **15 SKUs ativos da família Mais Bebe** não aparecem na coluna F da aba de contagem correspondente. Não foram inseridos automaticamente pelo módulo. O cadastro, montagens e contagens não foram editados pelo desenvolvimento deste código.
+
 ## Procedimento para atualizar os Apps Scripts
 
 1. Abrir **Extensões → Apps Script** na montagem da EuroRoma ou Círculo e fazer backup/cópia de seu código instalado. Conferir o nome da função atualmente associada ao `onEdit` em **Acionadores**.
-2. Substituir os scripts legados pelos cinco arquivos desta pasta, sem alterar a lógica da função de reserva `f132AoEditarPedido`. Manter **somente um** `onOpen`, fornecido por `04_Menu_Diagnosticos.gs`.
+2. Substituir os scripts legados pelos seis arquivos desta pasta, sem alterar a lógica da função de reserva `f132AoEditarPedido`. Manter **somente um** `onOpen`, fornecido por `04_Menu_Diagnosticos.gs`.
 3. Verificar que o **único acionador instalável** continua sendo `f132AoEditarPedido` em cada montagem. Se a função associada ao acionador existente for diferente, não criar acionador duplicado: revisar a associação antes de habilitar o salvamento.
 4. Executar `diagnosticarGatilhosPedidosUnificados()` e `diagnosticarMultifornecedorF13_7()`; ambos são somente leitura. Fornecedor da Consolidadora intencionalmente inativo durante implantação é **pendência**, não erro crítico de identidade.
 5. Confirmar menu `📦 Pedidos EUROROMA/CIRCULO`, opções PDF/XLSX e salvamento. Não criar pedido fictício para testar em produção; o primeiro pedido de saldos pendentes conhecido percorrerá o fluxo real.
