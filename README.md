@@ -1,12 +1,17 @@
-# Consolidadora — referência V3.1.3
+# Consolidadora — referência V3.1.4 (TESTES LIVRES)
 
-A referência de trabalho é a **V3.1.3**, com quatro projetos Apps Script separados: Consolidadora central, montagem EuroRoma, montagem Círculo e financeiro LAB. A versão 3.1.3 atualizou o Painel Central e os controles de saldos e homologação; a documentação anterior da V3.1.2 permanece no [estado anterior](docs/ESTADO_ATUAL_V312.md).
+**Todos os dados e fluxos permanecem TESTES até o início explícito da operação real.** O nome técnico `PRODUCAO_ASSISTIDA` é mantido por compatibilidade com os registros e com as planilhas de fornecedores já configuradas.
 
-**[Botões do Painel Central, funções sem botão e sincronização manual de saldos F/G](docs/PAINEL_CENTRAL_V313_BOTOES_E_SALDOS.md)** — inventário completo, instalação e limites de segurança.
+**[Guia do modo TESTES LIVRES, gatilhos, XML fictício, sincronização F/G e arquivamento](docs/MODO_TESTES_LIVRES_V314.md)** — descrição completa das liberações e testes.
 
-**Todos os dados e fluxos permanecem TESTES.** O perfil `PRODUCAO_ASSISTIDA` não significa que a operação comercial tenha iniciado. O merge no GitHub não instala Apps Scripts nem movimenta qualquer saldo por si só. Após instalar os cinco módulos alterados da Consolidadora, executar o diagnóstico e os testes em memória; os controles de envio F/G exigem prévia e confirmação humana e atualizam exclusivamente as colunas F/G das montagens permitidas. `PUBLICAR_SALDOS=false` e a ausência de gatilhos automáticos permanecem.
+O código da main agora permite importar pedidos e XMLs, homologar, faturar, receber e transmitir os saldos F/G para as montagens. O ciclo único F135 pode ser executado ou instalado pelo Painel; o **gatilho não é instalado automaticamente ao atualizar os scripts**. O arquivamento mensal de XMLs está preparado no módulo opcional 07, que precisa ser instalado separadamente para ter botões próprios.
 
-Para validar alterações, consulte também a [GitHub Action de regressão](.github/workflows/regressao-v3.yml). Testes antigos do LAB V3.0.5 não substituem a validação da V3.1.3.
+A importação de documentos fictícios exige marcadores explícitos CEV3 sem validade fiscal; o código mantém validação de origem, quantidades, confirmação, idempotência e prevenção de duplicação. **Nenhuma integração de envio financeiro externo foi reintroduzida.** A fila é apenas consultada na origem pela planilha financeira.
+
+Os [botões e caminhos da V3.1.3](docs/PAINEL_CENTRAL_V313_BOTOES_E_SALDOS.md) permanecem e receberam controles de automação/arquivamento adicionais na V3.1.4.
+
+A atualização no GitHub **não substitui automaticamente** os projetos Apps Script nem altera dados da Consolidadora. Instalar os seis módulos centrais e, se desejado, o opcional 07; então executar `diagnosticarConsolidadoraV3()` e `testarRegrasConsolidadoraV3()`. O resultado esperado é V3.1.4 e 46/46 testes em memória.
+
 
 ---
 
