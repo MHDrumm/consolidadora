@@ -604,9 +604,9 @@ function ceMeta_(texto) {
 function ceComMeta_(anterior,registro) { const obs=ceMeta_(anterior).anterior; return ceJsonTexto_((obs?obs+'\n':'')+'[CEV3]'+ceJson_(registro)); }
 function ceJsonTexto_(s) {ceAssert_(s.length<=CE_CONFIG.MAX_CELULA_JSON,'Registro técnico excede limite de célula.');return s;}
 /**
- * Dois ambientes efetivos: LAB (dados de teste) e PRODUCAO_ASSISTIDA (dados reais).
+ * LAB e PRODUCAO_ASSISTIDA sao perfis tecnicos. No MODO_TESTES_LIVRES os dados continuam ficticios.
  * O perfil legado PRE_PRODUCAO permanece reconhecido apenas para testes antigos.
- * Nada habilita automaticamente gatilhos, F/G ou publicacao de saldos. A fila financeira e somente leitura por outros sistemas.
+ * Atualizar o codigo nunca instala gatilhos. Acionamentos manuais e instalacao de gatilhos sao explicitos. Fila financeira somente leitura externa.
  */
 function ceValidarInstalacao_(cfg,planilhaVinculada) {
   const c=cfg||CE_CONFIG,perfil=ceTxt_(c.PERFIL_INSTALACAO),
@@ -786,7 +786,7 @@ function ceConfirmar_(dados,p) {ceAssert_(dados.confirmado===true,'Marque a conf
 function ceEtiqueta_(teste,producao) {return CE_CONFIG.AMBIENTE==='PRODUCAO'?producao:teste;}
 function ceResultado_(p) {return {ok:true,previa:p,token:ceToken_(p),
   aviso:ceEtiqueta_('TESTE: fila financeira interna, sem publicacao comercial.',
-    'PRODUCAO ASSISTIDA: conferir documentos antes da confirmacao. Fila financeira interna para leitura; publicacao de saldos bloqueada.')};}
+    'TESTES LIVRES: conferir antes de confirmar. F/G pode ser enviado manualmente ou por gatilho instalado; fila financeira nao e enviada.')};}
 function ceStatus_(texto) {return ceNorm_(texto).includes('CEV3');}
 function ceSomar_(lista,fn) {return ceQtd_(lista.reduce((s,x)=>s+fn(x),0));}
 function ceMesmos_(a,b,msg) {ceAssert_(ceStable_(a)===ceStable_(b),msg);}
