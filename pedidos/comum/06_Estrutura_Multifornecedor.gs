@@ -259,7 +259,7 @@ function pedEstrPlanejarMontagem_(ss,cfg,catalogo,mapeamento,contagens){
     a4:a4,jn:jn,pr:pr,contar:contar,h:h,o:o,
     validacao:{skuAntes:Object.keys(skus).length,quantidadesPreenchidas:0}};
 }
-function pedEstrObterPlano_(){
+function pedEstrObterPlano_(tipo){
   const ss=SpreadsheetApp.getActiveSpreadsheet(),cfg=pedConfiguracao_();
   if(!ss||ss.getId()!==cfg.idMontagem)
     pedEstrErr_('Apps Script deve ser executado a partir da planilha de montagem.');
@@ -269,13 +269,16 @@ function pedEstrObterPlano_(){
   const catalogo=pedEstrCatalogo_(range.getDisplayValues(),range.getValues());
   const mapa=pedEstrMapeamento_(ss,catalogo);
   const contagens=pedEstrPlanejarContagem_(ss,catalogo,mapa);
-  const montagem=pedEstrPlanejarMontagem_(ss,cfg,catalogo,mapa,contagens);
+  const montagem=tipo==='CONTAGEM'?null:
+    pedEstrPlanejarMontagem_(ss,cfg,catalogo,mapa,contagens);
+  if(tipo==='MONTAGEM'&&(contagens.criar||contagens.adicionados))
+    pedEstrErr_('Abas de contagem incompletas: execute Atualizar abas de contagem primeiro.');
   const assinatura=Utilities.base64Encode(Utilities.computeDigest(
     Utilities.DigestAlgorithm.SHA_256,JSON.stringify({
       ativos:catalogo.ativos, mapa:mapa.mapa,
       contagens:contagens.planos.map(function(p){return [p.aba,p.linhas,p.mudou];}),
-      montagem:[montagem.a4,montagem.jn,montagem.pr,
-        montagem.contar,montagem.h,montagem.o,montagem.realocados]
+      montagem:montagem?[montagem.a4,montagem.jn,montagem.pr,
+        montagem.contar,montagem.h,montagem.o,montagem.realocados]:null
     })));
   return {ss:ss,cfg:cfg,catalogo:catalogo,mapa:mapa,
     contagens:contagens,montagem:montagem,assinatura:assinatura};
@@ -289,14 +292,14 @@ function pedEstrResumo_(p,tipo) {
     ' | Abas a atualizar: '+p.contagens.alterar+
     '\nSKUs a incluir nas contagens: '+p.contagens.adicionados+
     ' | Remocoes seguras: '+p.contagens.removidos+
-    '\nMontagem: '+p.montagem.add+' novos, '+p.montagem.remove+
-    ' retirados, '+p.montagem.realocados+' reposicionados'+
+    '\nMontagem: '+(p.montagem?p.montagem.add+' novos, '+p.montagem.remove+
+    ' retirados, '+p.montagem.realocados+' reposicionados':'nao alterada')+
     '\nAvisos de cadastro: '+p.catalogo.avisos.length+
     '\n\nAcao selecionada: '+tipo+
     '\nNenhum historico, pedido salvo, gatilho ou saldo externo sera alterado.';
 }
 function pedPreviaEstruturaMultifornecedor(){
-  const p=pedEstrObterPlano_(),out={
+  const p=pedEstrObterPlano_('COMPLETO'),out={
     status:'SOMENTE_PREVIA',fornecedor:p.cfg.idFornecedor,
     ativos:p.catalogo.ativos.length,inativos:p.catalogo.inativos,
     familias:p.catalogo.ordem.length,
@@ -306,6 +309,16 @@ function pedPreviaEstruturaMultifornecedor(){
     novosPedido:p.montagem.add,inativosPedido:p.montagem.remove,
     reposicionadosPedido:p.montagem.realocados,
     avisos:p.catalogo.avisos.slice(0,30),dadosAlterados:0};
+  Logger.log(JSON.stringify(out,null,2));return out;
+}
+function pedPreviaAbasContagem(){
+  const p=pedEstrObterPlano_('CONTAGEM'),out={
+    status:'SOMENTE_PREVIA',fornecedor:p.cfg.idFornecedor,
+    ativos:p.catalogo.ativos.length,familias:p.catalogo.ordem.length,
+    abasNovas:p.contagens.criar,abasAtualizaveis:p.contagens.alterar,
+    adicionadosContagem:p.contagens.adicionados,
+    removidosContagem:p.contagens.removidos,
+    dadosAlterados:0};
   Logger.log(JSON.stringify(out,null,2));return out;
 }
 function pedEstrAplicarMapa_(p){
@@ -365,14 +378,14 @@ function pedEstrAplicarMontagem_(p){
       pedEstrErr_('Conferencia de SKU falhou na linha '+(i+ini)+'.');
 }
 function pedEstrExecutar_(tipo){
-  const preview=pedEstrObterPlano_(),ui=SpreadsheetApp.getUi();
+  const preview=pedEstrObterPlano_(tipo),ui=SpreadsheetApp.getUi();
   if(ui.alert('Atualizacao padronizada de pedidos',
     pedEstrResumo_(preview,tipo)+'\n\nConfirmar?',ui.ButtonSet.YES_NO)!==ui.Button.YES)
     return {status:'CANCELADO',dadosAlterados:0};
   const lock=LockService.getDocumentLock()||LockService.getScriptLock();
   if(!lock.tryLock(30000))pedEstrErr_('Outra atualizacao esta em andamento.');
   try {
-    const p=pedEstrObterPlano_();
+    const p=pedEstrObterPlano_(tipo);
     if(p.assinatura!==preview.assinatura)
       pedEstrErr_('Cadastro ou estrutura mudou durante a confirmacao. Gere nova previa.');
     // Todas as validacoes de modelo legado e itens com contagem ja ocorreram
