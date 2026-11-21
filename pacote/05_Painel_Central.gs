@@ -37,7 +37,9 @@ function cePainelDados() {
     nfs:c.nfs.lista.map(n=>{const m=ceMeta_(n.status).registro;return {id:n.chave,numero:n.numero,cnpj:n.cnpj,total:n.total,status:ceStatusNfPainel_(m,transitosPorChave.get(n.chave)||[])};}),
     fila:c.fila.lista.filter(r=>ceTxt_(r.id).startsWith('CEV3|')).map(r=>({numero:r.numero,total:r.total,parcelas:r.parcelas,status:r.status,vencimentos:r.vencimentos})),
     fornecedores:c.fornecedores.lista.map(r=>({nome:r.nome,cnpj:r.cnpj,ativo:r.ativo,fonteAtiva:c.fontes.lista.some(f=>f.cnpj===r.cnpj&&ceNorm_(f.ativo)==='SIM')})),
-    fontesSaldos:c.fontes.lista.filter(f=>ceNorm_(f.ativo)==='SIM').map(f=>({id:f.id,nome:f.id}))};
+    fontesSaldos:c.fontes.lista.filter(f=>ceNorm_(f.ativo)==='SIM').map(f=>({id:f.id,nome:f.id})),
+    modoTestesLivres:CE_CONFIG.MODO_TESTES_LIVRES===true,
+    arquivamentoDisponivel:typeof previaArquivamentoXmlMensalV3==='function'};
 }
 function cePainelDetalhe(d) {
   const c=ceContexto_();
@@ -80,11 +82,25 @@ function ceConfirmarOperacao(req) {
 }
 function ceManutencao(req) {
   ceAssert_(req&&req.confirmado===true,'Confirme a operação de teste.');
+  if(req.acao==='INSTALAR_F135')return instalarSincronizacaoAutomaticaF13_5();
+  if(req.acao==='REMOVER_F135')return desinstalarSincronizacaoAutomaticaF13_5();
+  if(req.acao==='EXECUTAR_F135')return f135SincronizacaoAgendada();
+  if(req.acao==='INSTALAR_ARQUIVAMENTO'){
+    ceAssert_(typeof instalarGatilhoArquivamentoXmlMensalV3==='function',
+      'Instale primeiro o módulo opcional de arquivamento.');
+    return instalarGatilhoArquivamentoXmlMensalV3();
+  }
+  if(req.acao==='REMOVER_ARQUIVAMENTO'){
+    ceAssert_(typeof desinstalarGatilhoArquivamentoXmlMensalV3==='function',
+      'Instale primeiro o módulo opcional de arquivamento.');
+    return desinstalarGatilhoArquivamentoXmlMensalV3();
+  }
   if(req.acao==='SINCRONIZAR')
     return ['PRE_PRODUCAO','PRODUCAO_ASSISTIDA'].includes(CE_CONFIG.PERFIL_INSTALACAO)?
       ceSincronizarHistoricosManualV3(req.confirmado===true):f135SincronizacaoAgendada();
   return ceLock_(()=>{const c=ceContexto_();
     switch(req.acao){case 'XML':return ceImportarXmls_(c,true);
+      case 'XML_AUTO':return ceImportarXmlsAutomaticamente_(c);
       case 'RETOMAR':return ceRetomar_(c);case 'SALDOS':return ceAtualizarSaldos_(c);case 'TRANSITO':return ceAtualizarTransitoNf_(c);case 'TRIAGEM':ceAtualizarTriagem_(c);return {atualizado:true};
       default:throw new Error('Ação de manutenção desconhecida.');}
   });
@@ -111,7 +127,9 @@ function ceHtmlPainel_() {
     ['Resumo','Pedidos','Notas e recebimentos','Operações','Saldos','Financeiro','Diagnósticos']:
     ['Resumo','Pedidos','Notas e recebimentos','Simulações','Saldos','Financeiro','Diagnósticos']).forEach(p=>{const b=button(nav,p,()=>{page=p;selection=null;render();},true);if(page===p)b.classList.add('active');});
     const root=$('main');root.textContent='';add(root,el('h2',page));add(root,el('div',data&&data.ambiente==='PRODUCAO'?
-      'PRODUÇÃO ASSISTIDA: saldos pendentes conhecidos entram como pedidos novos nas montagens dos fornecedores, seguem para os históricos e são importados manualmente. Pedidos, NFs e recebimentos exigem conferência; automações permanecem desativadas; F/G só por prévia e confirmação manual no painel. A fila financeira fica disponível para leitura na origem.':
+      data.modoTestesLivres?
+      'TESTES LIVRES: todos os registros atuais são de ensaio. Pedidos, XMLs e movimentações têm validação normal; automação só roda depois de instalar o gatilho manualmente. F/G pode ser enviado manualmente ou no ciclo F135, se ativado. Não enviar informações financeiras externamente.':
+      'PRODUÇÃO ASSISTIDA: históricos e operações manuais. Publicação automática e gatilhos desativados.':
       'Ambiente de teste. Aprovações, movimentações e fila financeira ficam na Consolidadora. A publicação comercial permanece bloqueada; a fila financeira é consultada na própria Consolidadora. As montagens de fornecedores só recebem saldos pela sincronização manual LAB explicitamente confirmada.','notice'));
     if(!data)return;
     if(page==='Resumo')summary(root);else if(page==='Pedidos')orders(root);else if(page==='Notas e recebimentos')notes(root);else if(page==='Saldos')balances(root);else if(page==='Financeiro')finance(root);else if(page==='Simulações'||page==='Operações')simulacoes(root);else diagnosis(root);
@@ -119,7 +137,9 @@ function ceHtmlPainel_() {
   function maintenance(a,label){if(!confirm(label+(data&&data.ambiente==='PRODUCAO'?' na produção assistida?':' no ambiente de teste?')))return;setBusy(true);google.script.run.withSuccessHandler(r=>{setBusy(false);msg(JSON.stringify(r,null,2));load();}).withFailureHandler(fail).ceManutencao({acao:a,confirmado:true});}
   function summary(root){const grid=add(root,el('div',undefined,'grid'));Object.entries(data.resumo).forEach(([k,v])=>{const c=add(grid,el('div',undefined,'card'));add(c,el('span',v,'metric'));add(c,el('span',k));});
     const c=add(root,el('div',undefined,'card'));add(c,el('h3','Fornecedores'));table(c,['Fornecedor','CNPJ','Ativo','Fonte de pedidos'],data.fornecedores.map(f=>[f.nome,f.cnpj,f.ativo,f.fonteAtiva?'Configurada':'Ainda não configurada']));add(c,el('p','Novos fornecedores e fontes de pedidos são cadastrados na única aba Fornecedores. A importação prepara os dados; a aprovação continua sendo uma decisão explícita.','muted'));
-    const row=add(root,el('div',undefined,'actions'));button(row,'Sincronizar pedidos',()=>maintenance('SINCRONIZAR','Sincronizar históricos'));button(row,'Importar XMLs',()=>maintenance('XML','Importar XMLs e dados de cobrança'),true);button(row,'Retomar operações',()=>maintenance('RETOMAR','Retomar registros incompletos e conciliar'),true);
+    const row=add(root,el('div',undefined,'actions'));button(row,'Sincronizar pedidos',()=>maintenance('SINCRONIZAR','Sincronizar históricos'));button(row,'Importar XMLs',()=>maintenance('XML','Importar XMLs e dados de cobrança'),true);
+    if(data.modoTestesLivres)button(row,'Importar apenas XMLs novos (agora)',()=>maintenance('XML_AUTO','Conferir e importar automaticamente XMLs novos agora'),true);
+    button(row,'Retomar operações',()=>maintenance('RETOMAR','Retomar registros incompletos e conciliar'),true);
   }
   function choose(root,items,kind){const s=select([{value:'',text:'Selecione...'}].concat(items),selection&&selection.id);add(root,s);s.onchange=()=>{invalidate();if(!s.value)return;setBusy(true);google.script.run.withSuccessHandler(r=>{selection={id:s.value,detail:r};setBusy(false);render();}).withFailureHandler(fail).cePainelDetalhe({tipo:kind,id:s.value});};}
   function operator(root,d){const row=add(root,el('div',undefined,'row'));return {responsavel:field(row,'Responsável',d.responsavel),documento:field(row,'Evidência / documento',d.documento)};}
@@ -279,6 +299,38 @@ function ceHtmlPainel_() {
     button(c,'Executar testes internos',()=>{setBusy(true);google.script.run.withSuccessHandler(r=>{setBusy(false);$('diag').textContent=JSON.stringify(r,null,2);}).withFailureHandler(fail).testarRegrasConsolidadoraV3();},true);
     button(c,'Diagnosticar gatilhos F13.5 (somente leitura)',()=>{setBusy(true);google.script.run.withSuccessHandler(r=>{setBusy(false);$('diag').textContent=JSON.stringify(r,null,2);}).withFailureHandler(fail).diagnosticarSincronizacaoAutomaticaF13_5();},true);
     add(c,el('pre')).id='diag';
+    if(data.modoTestesLivres){
+      const a=add(root,el('div',undefined,'card'));add(a,el('h3','Controle de automações — TESTES LIVRES'));
+      add(a,el('p','Instalar gatilho habilita ciclos periódicos de pedidos, XMLs novos e atualização F/G. Nenhuma automação é instalada por apenas atualizar o código. Você pode testar o mesmo ciclo imediatamente pelo botão abaixo, ou desinstalá-lo depois.','notice'));
+      const controls=add(a,el('div',undefined,'actions'));
+      button(controls,'Executar ciclo completo F135 agora',()=>maintenance('EXECUTAR_F135','Executar agora a sincronização de pedidos, XMLs novos e saldos F/G'),true);
+      button(controls,'Instalar gatilho automático F135',()=>maintenance('INSTALAR_F135','INSTALAR gatilho a cada 15 minutos'),true);
+      button(controls,'Desinstalar gatilho F135',()=>maintenance('REMOVER_F135','REMOVER gatilho automático'),true);
+      if(data.arquivamentoDisponivel){
+        const area=add(root,el('div',undefined,'card'));add(area,el('h3','Arquivamento XML — módulo opcional'));
+        add(area,el('p','Esta função movimenta arquivos do Drive somente após a prévia e confirmação, sem apagar o XML. Para executar, use o token retornado na prévia.','notice'));
+        const arquivarToken=field(area,'Token da prévia de arquivamento','');
+        const acts=add(area,el('div',undefined,'actions'));
+        button(acts,'Gerar prévia de arquivamento',()=>{setBusy(true);
+          google.script.run.withSuccessHandler(r=>{setBusy(false);
+            arquivarToken.value=r.token||'';
+            $('diag').textContent=JSON.stringify({
+              competenciaAtual:r.competenciaAtual,aptos:r.aptos,
+              duplicadosParaArquivar:r.duplicadosParaArquivar,
+              planejados:r.planejados,analises:r.analises,token:r.token
+            },null,2);
+          }).withFailureHandler(fail).previaArquivamentoXmlMensalV3();
+        },true);
+        button(acts,'Confirmar arquivamento manual',()=>{
+          if(!arquivarToken.value||!confirm('Mover os XMLs de TESTE listados na prévia para as pastas mensais?'))return;
+          setBusy(true);
+          google.script.run.withSuccessHandler(r=>{setBusy(false);msg(JSON.stringify(r,null,2));load();})
+            .withFailureHandler(fail).confirmarArquivamentoXmlMensalV3({confirmado:true,token:arquivarToken.value});
+        },true);
+        button(acts,'Instalar gatilho mensal XML',()=>maintenance('INSTALAR_ARQUIVAMENTO','INSTALAR arquivamento mensal automático'),true);
+        button(acts,'Desinstalar gatilho mensal XML',()=>maintenance('REMOVER_ARQUIVAMENTO','REMOVER arquivamento mensal automático'),true);
+      }
+    }
     const row=add(root,el('div',undefined,'actions'));button(row,'Atualizar triagem F12',()=>maintenance('TRIAGEM','Atualizar a triagem F12'),true);button(row,'Atualizar visão de trânsito NF',()=>maintenance('TRANSITO','Atualizar trânsito das notas já importadas'),true);button(row,'Recalcular saldos locais',()=>maintenance('SALDOS','Recalcular saldos internos'),true);button(row,'Retomar operações',()=>maintenance('RETOMAR','Retomar operações e conciliar fila'),true);
   }
 
@@ -430,7 +482,8 @@ function ceSimulacaoDados() {
     .filter(l=>l.itens.length>0&&l.itens.every(i=>i.codigo&&i.unidade&&i.qtd>0));
   const nfs=c.nfs.lista.filter(n=>{
     const m=ceMeta_(n.status).registro;return m&&m.ambiente===CE_CONFIG.AMBIENTE&&
-      (CE_CONFIG.AMBIENTE==='PRODUCAO'?m.simulado!==true:m.simulado===true);
+      (CE_CONFIG.MODO_TESTES_LIVRES===true?true:
+        CE_CONFIG.AMBIENTE==='PRODUCAO'?m.simulado!==true:m.simulado===true);
   }).map(n=>{
     const d=ceRegistroNf_(c,n.chave,false),fat=d.reg.faturamento,sugestoes=fat?null:ceSugerirVinculosNf_(c,n.chave);
     return {chave:n.chave,numero:n.numero,cnpj:n.cnpj,data:n.data,
