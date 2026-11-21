@@ -1,14 +1,16 @@
-# Consolidadora — referência V3.1.2
+# Consolidadora — referência V3.1.3
 
-A referência para continuar o desenvolvimento é a V3.1.2 com quatro projetos de Apps Script separados: Consolidadora central, montagem EuroRoma, montagem Círculo e financeiro LAB. Consulte **[Estado atual V3.1.2](docs/ESTADO_ATUAL_V312.md)** para módulos, segurança, integração e testes.
+A referência de trabalho é a **V3.1.3**, com quatro projetos Apps Script separados: Consolidadora central, montagem EuroRoma, montagem Círculo e financeiro LAB. A versão 3.1.3 atualizou o Painel Central e os controles de saldos e homologação; a documentação anterior da V3.1.2 permanece no [estado anterior](docs/ESTADO_ATUAL_V312.md).
 
-**Todos os dados e fluxos permanecem TESTES.** O perfil `PRODUCAO_ASSISTIDA` do código não significa que exista operação comercial em andamento. O merge no GitHub não instala, ativa nem modifica Apps Scripts e planilhas. O fluxo financeiro é por leitura da fila interna, sem envio externo.
+**[Botões do Painel Central, funções sem botão e sincronização manual de saldos F/G](docs/PAINEL_CENTRAL_V313_BOTOES_E_SALDOS.md)** — inventário completo, instalação e limites de segurança.
 
-Para validar alterações, confira a [GitHub Action de regressão](.github/workflows/regressao-v3.yml). Testes antigos que dependem do LAB V3.0.5 não devem ser usados como critério de prontidão da V3.1.2.
+**Todos os dados e fluxos permanecem TESTES.** O perfil `PRODUCAO_ASSISTIDA` não significa que a operação comercial tenha iniciado. O merge no GitHub não instala Apps Scripts nem movimenta qualquer saldo por si só. Após instalar os cinco módulos alterados da Consolidadora, executar o diagnóstico e os testes em memória; os controles de envio F/G exigem prévia e confirmação humana e atualizam exclusivamente as colunas F/G das montagens permitidas. `PUBLICAR_SALDOS=false` e a ausência de gatilhos automáticos permanecem.
+
+Para validar alterações, consulte também a [GitHub Action de regressão](.github/workflows/regressao-v3.yml). Testes antigos do LAB V3.0.5 não substituem a validação da V3.1.3.
 
 ---
 
-## Histórico de desenvolvimento — V3.0.5 LAB e implantação inicial
+## Histórico de desenvolvimento — V3.1.2 / V3.0.5 LAB e implantação inicial
 
 _O texto abaixo foi preservado como registro histórico e não substitui o estado atual V3.1.2._
 
