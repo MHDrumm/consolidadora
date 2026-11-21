@@ -1,3 +1,17 @@
+# Consolidadora — referência V3.1.2
+
+A referência para continuar o desenvolvimento é a V3.1.2 com quatro projetos de Apps Script separados: Consolidadora central, montagem EuroRoma, montagem Círculo e financeiro LAB. Consulte **[Estado atual V3.1.2](docs/ESTADO_ATUAL_V312.md)** para módulos, segurança, integração e testes.
+
+**Todos os dados e fluxos permanecem TESTES.** O perfil `PRODUCAO_ASSISTIDA` do código não significa que exista operação comercial em andamento. O merge no GitHub não instala, ativa nem modifica Apps Scripts e planilhas. O fluxo financeiro é por leitura da fila interna, sem envio externo.
+
+Para validar alterações, confira a [GitHub Action de regressão](.github/workflows/regressao-v3.yml). Testes antigos que dependem do LAB V3.0.5 não devem ser usados como critério de prontidão da V3.1.2.
+
+---
+
+## Histórico de desenvolvimento — V3.0.5 LAB e implantação inicial
+
+_O texto abaixo foi preservado como registro histórico e não substitui o estado atual V3.1.2._
+
 > **Branch de implantação assistida:** o pacote nesta branch é a **V3.1.2**. A fila financeira nasce na importação do XML e só é lida por outro sistema, sem envio pela Consolidadora. Consulte [contrato da fila financeira](docs/CONTRATO_FILA_FINANCEIRA_SOMENTE_LEITURA_V312.md). A descrição histórica V3.0.5 abaixo refere-se ao ambiente LAB e à branch `main`; nenhum Apps Script instalado foi atualizado por esta alteração.\n\n# Consolidadora V3
 
 Projeto Google Apps Script de controle de pedidos, notas fiscais, recebimentos e saldos por fornecedor. A versão **V3.0.5** opera exclusivamente em **TESTE**.
