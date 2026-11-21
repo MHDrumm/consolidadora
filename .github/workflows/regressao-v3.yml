@@ -1,0 +1,42 @@
+name: Validacao de regressao - Consolidadora V3
+
+on:
+  push:
+    branches:
+      - integracao/candidata-main-20261120
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  testes-locais:
+    name: Node 22 - testes isolados e sintaxe dos scripts
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verificar sintaxe de todos os arquivos Apps Script
+        shell: bash
+        run: |
+          set -euo pipefail
+          while IFS= read -r -d '' f; do
+            echo "Verificando: $f"
+            node --check < "$f"
+          done < <(find pacote pedidos/comum financeiro/laboratorio -type f -name '*.gs' -print0)
+      - name: Executar testes de regressao offline
+        shell: bash
+        run: |
+          set -euo pipefail
+          node --test testes/*.cjs pedidos/comum/testes_unificados.cjs pedidos/comum/testes_estrutura_familias.cjs financeiro/laboratorio/testes/*.cjs
+      - name: Testes Python isolados - SEFAZ e Drive sem rede
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m unittest discover -s integracoes/sefaz/testes -p 'test_*.py' -v
