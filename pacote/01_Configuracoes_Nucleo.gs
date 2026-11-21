@@ -1,9 +1,9 @@
-/** Controle de estoques e recebimentos — V3.1.2 — 19/11/2026.
- * Seis módulos, uma interface. Produção assistida usa operações manuais, sem integrações externas.
+/** Controle de estoques e recebimentos — V3.1.3 — 20/11/2026.
+ * Seis módulos, uma interface. Produção assistida usa operações manuais; F/G somente por confirmação explícita.
  * Não há efeitos colaterais ao carregar o código. Os dados antigos são preservados.
  */
 const CE_CONFIG = Object.freeze({
-  VERSAO: '3.1.2', AMBIENTE: 'PRODUCAO',
+  VERSAO: '3.1.3', AMBIENTE: 'PRODUCAO',
   // Perfil controla os IDs e as operacoes permitidas.
   // Nunca copiar esta configuracao para LAB nem trocar os IDs sem atualizar as validacoes.
   PERFIL_INSTALACAO: 'PRODUCAO_ASSISTIDA',
@@ -21,6 +21,9 @@ const CE_CONFIG = Object.freeze({
     'EUROROMA|Pedido_2026-10-28_11-30-34','EUROROMA|Pedido_2026-10-30_12-59-52',
     'EUROROMA|Pedido_2026-11-05_12-23-19'
   ],
+  // Somente via botões no Painel, após prévia assinada e confirmação humana.
+  // Grava exclusivamente F/G nas montagens já autorizadas, jamais outros dados.
+  GRAVAR_SALDOS_MONTAGENS_ASSISTIDO: true,
   GRAVAR_SALDOS_LAB: false, SINCRONIZAR_SALDOS_LAB_AUTOMATICO: false,
   IMPORTAR_XMLS_AUTOMATICO: false,
   PUBLICAR_SALDOS: false
@@ -31,7 +34,7 @@ const CE_CONFIG = Object.freeze({
  * PRODUCAO_ASSISTIDA: Consolidadora propria, pedidos e historicos reais
  * dos dois fornecedores e a pasta Entrada XML original acordada.
  * LAB: planilha separada. PRE_PRODUCAO: perfil legado de testes.
- * Nenhum gatilho automatico ou atualizacao de F/G e habilitado.
+ * Nenhum gatilho automatico. F/G somente pela operacao assistida manual autorizada.
  */
 const CE_ISOLAMENTO = Object.freeze({
   LAB_PLANILHA: '15E_t21P8x_EBHQD3Qjm7D0aQvElaowhszVTjoee13m0',
