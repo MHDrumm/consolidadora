@@ -98,9 +98,13 @@ function cePlanejarPedido_(c,dados) {
   ceAssert_(ceTxt_(lote.numeroLoja),'Pedido sem número da loja vinculado ao histórico.');
   const oficial=ceTxt_(dados.oficial);ceAssert_(oficial,'Informe o pedido oficial do fornecedor.');
   const itens=c.itens.lista.filter(r=>r.lote===lote.id),entradas=dados.itens||[];
-  ceAssert_(itens.length>0&&itens.length<=CE_CONFIG.MAX_ITENS_OPERACAO&&itens.length===Number(lote.itens)&&entradas.length===itens.length,'A revisão deve abranger exatamente todos os itens do lote.');
+  ceAssert_(itens.length<=CE_CONFIG.MAX_ITENS_HOMOLOGACAO_PEDIDO,
+    'Pedido excede o limite de '+CE_CONFIG.MAX_ITENS_HOMOLOGACAO_PEDIDO+' linhas para homologação.');
+  ceAssert_(itens.length>0&&itens.length===Number(lote.itens)&&entradas.length===itens.length,
+    'A revisão deve abranger exatamente todos os itens do lote.');
+  const itensPorId=new Map(itens.map(item=>[item.id,item]));
   const ids=new Set();const linhas=entradas.map(e=>{
-    ceAssert_(!ids.has(e.id),'Item repetido na revisão.');ids.add(e.id);const r=itens.find(x=>x.id===e.id);ceAssert_(r,'Item estranho ao lote.');
+    ceAssert_(!ids.has(e.id),'Item repetido na revisão.');ids.add(e.id);const r=itensPorId.get(e.id);ceAssert_(r,'Item estranho ao lote.');
     ceAssert_(ceCnpj_(r.cnpj)===ceCnpj_(lote.cnpj),'CNPJ do item difere do lote.');
     const codigo=ceTxt_(e.codigo),unidade=ceNorm_(e.unidade),qtd=ceNum_(e.qtd),justificativa=ceTxt_(e.justificativa);
     ceAssert_(cat.has(codigo+'|'+unidade),'Código/unidade não ativos no cadastro: '+codigo+'/'+unidade);

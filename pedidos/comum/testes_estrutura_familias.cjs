@@ -20,7 +20,7 @@ function fakeSheet(title,initial,config={}){
   let cells=Array.from({length:maxRows},()=>Array(maxColumns).fill(''));
   let formulas=Array.from({length:maxRows},()=>Array(maxColumns).fill(''));
   (initial||[]).forEach((r,i)=>r.forEach((v,j)=>{cells[i][j]=v;}));
-  return {getName(){return title;},getLastRow(){
+  return {getName(){return title;},getSheetId(){return config.sheetId||1;},getLastRow(){
     for(let i=maxRows-1;i>=0;i--)if(cells[i].some(v=>v!==''&&v!==null)||
       formulas[i].some(Boolean))return i+1;
     return 0;
@@ -30,6 +30,13 @@ function fakeSheet(title,initial,config={}){
     return {getValues(){return cut(cells);},getDisplayValues(){
       return cut(cells).map(r=>r.map(v=>String(v)));},
       getFormulasR1C1(){return cut(formulas);},
+      getFormulas(){return cut(formulas);},
+      getMergedRanges(){return (config.merges||[]).map(([a,b])=>
+        ({getRow:()=>a,getLastRow:()=>b}));},
+      setFormulas(v){v.forEach((r,i)=>r.forEach((x,j)=>{
+        formulas[row+i-1][col+j-1]=x;
+        cells[row+i-1][col+j-1]='';
+      }));},
       setValues(v){v.forEach((r,i)=>r.forEach((x,j)=>{cells[row+i-1][col+j-1]=x;}));},
       setFormulasR1C1(v){v.forEach((r,i)=>r.forEach((x,j)=>{formulas[row+i-1][col+j-1]=x;}));}
     };
@@ -142,7 +149,18 @@ test('Formula sugerida é parametrizada por unidade por pacote, nao por forneced
   const f=ctx.pedEstrFormulaSugerido_();
   assert.match(f,/RC\[3\]/);
   assert.match(f,/ROUNDUP/);
+  assert.match(f,/IF\(OR\(RC\[2\]="PT";RC\[3\]="";RC\[3\]<=1\);1;RC\[3\]\)/);
   assert.doesNotMatch(f,/EUROROMA|CIRCULO/);
+});
+test('Montagem escreve parâmetros vivos J:N, com consulta exata pelo SKU da linha',()=>{
+  const formulas=ctx.pedEstrFormulasCadastro_(37);
+  assert.equal(formulas.length,5);
+  ['I','H','J','K','L'].forEach((col,i)=>{
+    assert.ok(formulas[i].includes('Cadastro!$'+col+'$2:$'+col));
+    assert.ok(formulas[i].includes('MATCH($Q37;Cadastro!$A$2:$A;0)'));
+    assert.ok(formulas[i].includes('ISBLANK'));
+  });
+  assert.match(code,/getRange\(ini,10,cap,5\)\.setFormulas\(/);
 });
 test('Montagem rejeita pedidos com quantidade preenchida antes de reorganizar',()=>{
   const c=cat([row('X1','SIM','Amigurumi')]);
@@ -164,4 +182,98 @@ test('Modulo e menu nao usam ramificacoes por fornecedor ou gatilhos',()=>{
   assert.doesNotMatch(code,/openById\s*\(/);
   assert.match(menu,/pedAtualizarAbasContagem/);
   assert.match(menu,/pedAtualizarEstruturaCompleta/);
+});
+
+test('Resumo atualiza totais e links por família, preservando mesclas e indicadores de saldo',()=>{
+  const resumo=fakeSheet('Resumo',[],{merges:[[6,6]]});
+  resumo.cells[3].splice(4,4,'FAMÍLIA','SKUs','CONTADOS','NO PEDIDO');
+  resumo.cells[4][4]='Brilho';
+  resumo.cells[5][4]='Orientação em área mesclada';
+  resumo.cells[6][4]='Família antiga';
+  resumo.cells[7][4]='Outra informação';
+  resumo.cells[20][0]='Publicação';
+  resumo.cells[20][1]='DESATIVADA';
+  resumo.formulas[4].splice(5,3,'=COUNTIF(...)','=SUMPRODUCT(...)','=COUNTIFS(...)');
+  resumo.formulas[6].splice(5,3,'=COUNTIF(...)','=SUMPRODUCT(...)','=COUNTIFS(...)');
+  const brilhantes=fakeSheet('BRILHO',[],{sheetId:123});
+  const natural=fakeSheet('Natural',[],{sheetId:456});
+  const ss=fakeSpreadsheet([resumo,brilhantes,natural]);
+  const cfg={primeiraLinha:11,ultimaLinha:310};
+  const familias=[{familia:'Natural',aba:'Natural'},{familia:'Brilho',aba:'BRILHO'}];
+  const plano=ctx.pedEstrPlanejarResumo_(ss,cfg,{planos:familias});
+  assert.deepEqual(canon(plano.linhas.map(x=>[x.linha,x.familia])),[[5,'Brilho'],[7,'Natural']]);
+  ctx.pedEstrAplicarResumo_(ss,plano);
+  assert.match(resumo.formulas[4][1],/COUNTA\(Pedido!\$Q\$11:INDEX\(Pedido!\$Q:\$Q;/);
+  assert.match(resumo.formulas[4][1],/MATCH\("Última linha de itens";/);
+  assert.equal(resumo.formulas[4][4],'=HYPERLINK("#gid=123";"Brilho")');
+  assert.equal(resumo.formulas[6][4],'=HYPERLINK("#gid=456";"Natural")');
+  assert.match(resumo.formulas[6][6],/ISNUMBER\(Pedido!\$E\$11:INDEX\(Pedido!\$E:\$E;/);
+  assert.equal(resumo.cells[5][4],'Orientação em área mesclada');
+  assert.equal(resumo.cells[7][4],'Outra informação');
+  assert.equal(resumo.cells[20][1],'DESATIVADA');
+  resumo.cells[4][4]='Brilho';
+  resumo.cells[6][4]='Natural';
+  const depois=ctx.pedEstrPlanejarResumo_(ss,cfg,{planos:[familias[1]]});
+  ctx.pedEstrAplicarResumo_(ss,depois);
+  assert.deepEqual(resumo.formulas[6].slice(4,8),['','','','']);
+});
+
+test('Montagem comporta 327 ativos até a linha 337 e usa o limite da aba de contagem',()=>{
+  const catalogo=cat(Array.from({length:327},(_,i)=>
+    row('ER-'+(i+1),'SIM','Barbante N6',String(i+1))));
+  const contagem=fakeSheet('Barbante N6',[['CONTAGEM'],countHeader],{maxRows:330});
+  const pedido=fakeSheet('Pedido',[],{maxRows:400,maxColumns:18});
+  pedido.cells[9]=['COD FORN','PRODUTO','COR','NOME COR','CONTAGEM',
+    'SALDO FÁBRICA','EM TRANSPORTE','SUGERIDO','QTD PEDIR','UNIDADE',
+    'UN/PACOTE','ESTOQUE MÍN.','ESTOQUE MÁX.','PREÇO UN (R$)',
+    'TOTAL (R$)','COD INTERNO','SKU','FAMÍLIA'];
+  const ss=fakeSpreadsheet([contagem,pedido]);
+  const mapa=ctx.pedEstrMapeamento_(ss,catalogo);
+  const planos=ctx.pedEstrPlanejarContagem_(ss,catalogo,mapa);
+  const montagem=ctx.pedEstrPlanejarMontagem_(ss,
+    {primeiraLinha:11,ultimaLinha:360},catalogo,mapa,planos);
+  assert.equal(montagem.total,327);
+  assert.equal(montagem.cap,350);
+  assert.equal(montagem.pr[326][1],'ER-327');
+  assert.match(montagem.jn[326][0],/MATCH\(\$Q337/);
+  assert.match(montagem.contar[326][0],/R3C6:R330C6/);
+});
+
+test('Limpeza do pedido acompanha o mapa e preserva fórmulas, abas fora do padrão e contagens sem SKU válido',()=>{
+  const cadastro=fakeSheet('Cadastro',[header,
+    row('X1','SIM','Fios'),row('X2','NÃO','Fios'),row('X3','SIM','Fios'),
+    row('L1','SIM','Legado'),row('O1','SIM','Oculto'),row('M1','SIM','Faltante')]);
+  const mapa=fakeSheet('Familias - Contagem',[
+    ['FAMÍLIA','ABA CONTAGEM'],['Fios','Fios renomeados']]);
+  const ok=countSheet('Fios renomeados',[
+    ['001','Produto','1','Cor',0,'X1'],
+    ['002','Produto','2','Cor',9,'X2'],
+    ['003','Produto','3','Cor',3,'X3'],
+    ['004','Produto','4','Cor',4,'desconhecido'],
+    ['005','Produto','5','Cor',5,'L1'],
+    ['006','Produto','6','Cor','recontar','X1']]);
+  ok.formulas[4][4]='=1+2';
+  const legado=fakeSheet('Legado',[['LEGADO'],['COD','COR','CONTAGEM'],['1','Verde',7]]);
+  const oculto=countSheet('Oculto',[['001','Produto','1','Cor',8,'O1']]);
+  const backup=countSheet('Fios',[['001','Produto','1','Cor',10,'X1']]);
+  const limpas=[];
+  [ok,legado,oculto,backup].forEach(s=>{
+    s.isSheetHidden=()=>s===oculto;
+    s.getRangeList=refs=>({clearContent(){
+      refs.forEach(ref=>{
+        limpas.push(s.getName()+'!'+ref);
+        s.cells[Number(ref.slice(1))-1][4]='';
+      });
+    }});
+  });
+  const ss=fakeSpreadsheet([cadastro,mapa,ok,legado,oculto,backup]);
+  const r=ctx.pedEstrLimparContagensSalvas_(ss);
+  assert.deepEqual(limpas,['Fios renomeados!E3','Fios renomeados!E4']);
+  assert.equal(r.celulasLimpas,2);
+  assert.equal(r.avisos.length,4);
+  assert.equal(ok.formulas[4][4],'=1+2');
+  assert.deepEqual(ok.cells.slice(4,8).map(x=>x[4]),[3,4,5,'recontar']);
+  assert.equal(legado.cells[2][2],7);
+  assert.equal(oculto.cells[2][4],8);
+  assert.equal(backup.cells[2][4],10);
 });

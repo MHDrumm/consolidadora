@@ -110,7 +110,10 @@ test('Nenhuma publicação de saldos nem atualização de F/G pelo pacote',()=>{
  assert.match(source,/SALDOS_LIBERADOS:false/);
  assert.doesNotMatch(source,/function atualizarSaldosFabricaTransporte\s*\(/);
  assert.match(source,/getRange\(CONFIG\.PRIMEIRA_LINHA,9,[\s\S]{0,130}\.clearContent\(\)/);
- assert.match(source,/CONTAGENS_PRESERVADAS/);
+ assert.match(source,/const limpezaContagens=pedLimparContagens_\(ss\)/);
+ const {ctx,ss}=fixture(eur);
+ assert.equal(ctx.pedLimparContagens_(ss).celulasLimpas,0);
+ assert.match(ctx.pedLimparContagens_(ss).avisos[0],/indisponível/);
  assert.doesNotMatch(source,/PERMITIR_PUBLICACAO:true/);
 });
 test('Diagnóstico F13.7 lê o cadastro único Fornecedores V3',()=>{

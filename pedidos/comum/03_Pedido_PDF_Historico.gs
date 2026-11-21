@@ -1,6 +1,6 @@
 /** PEDIDOS UNIFICADOS V1 — PDF e histórico A:J / L:M / N:S.
  * Somente salva pedidos depois de confirmar reserva e PDF com assinatura.
- * Não limpa contagens de famílias nem saldos F/G.
+ * Após arquivar, limpa as contagens reconhecidas e preserva os saldos F/G.
  */
 function pedSs_() {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
@@ -261,7 +261,7 @@ function salvarPedido() {
     const basePedido = pedido.getRange(CONFIG.PRIMEIRA_LINHA,1,
       CONFIG.ULTIMA_LINHA-CONFIG.PRIMEIRA_LINHA+1,18).getValues();
     const planejamento = basePedido.filter(r => typeof r[8]==='number' && r[8]>0)
-      .map(r => [r[16]||'',r[17]||'',r[4]||'',r[5]||'',r[6]||'',r[7]||'']);
+      .map(r => [r[16]||'',r[17]||'',r[4]??'',r[5]??'',r[6]??'',r[7]??'']);
     if(planejamento.length !== itens.length)throw new Error('Inconsistência na foto da compra. Recarregue a montagem.');
     const titulo=['COD','COD FORN','PRODUTO','COR','QUANTIDADE','UNIDADE','UN por Pacote','Nome COR','$ UN','$'];
     const linha=indice.getLastRow()+1;
@@ -312,14 +312,14 @@ function salvarPedido() {
     // Limpar somente após o histórico e o índice terem sido gravados.
     pedido.getRange(CONFIG.PRIMEIRA_LINHA,9,
       CONFIG.ULTIMA_LINHA-CONFIG.PRIMEIRA_LINHA+1,1).clearContent();
-    pedLimparContagens_(pedSs_());
+    const limpezaContagens=pedLimparContagens_(ss);
     // F e G nunca são apagadas ao salvar, pois vêm da Consolidadora.
     const seq=Number(pedido.getRange('D5').getValue())||1;
     if(seq<999)pedido.getRange('D5').setValue(seq+1);
     SpreadsheetApp.flush();
     saida=pedEmitir_({status:'SALVO',numero,abaHistorico:nome,linhaIndice:linha,
       itens:itens.length,quantidade,valor:Math.round(valor*100)/100,
-      saldosFabricaTransportePreservados:true,
+      saldosFabricaTransportePreservados:true,limpezaContagens:limpezaContagens,
       nota:'Snapshot de origem; Consolidadora importará exclusivamente do histórico.'});
   } finally {lock.releaseLock();}
   // Conciliação só após liberar o lock: F13.2 utiliza o mesmo LockService.
@@ -333,15 +333,25 @@ function salvarPedido() {
       'Execute apenas conciliarReservasSalvasF13_2() depois de verificar o erro: '+String(err.message||err));
   }
   SpreadsheetApp.getUi().alert('Pedido salvo no histórico',
-    saida.numero+'\n'+saida.itens+' itens.\n'+saida.abaHistorico,
+    saida.numero+'\n'+saida.itens+' itens.\n'+saida.abaHistorico+
+      '\nContagens limpas: '+saida.limpezaContagens.celulasLimpas+
+      (saida.limpezaContagens.avisos.length?'\nContagens para conferir:\n'+
+        saida.limpezaContagens.avisos.slice(0,8).join('\n')+
+        (saida.limpezaContagens.avisos.length>8?'\nVeja o registro completo da execução.':''):''),
     SpreadsheetApp.getUi().ButtonSet.OK);
   return saida;
 }
 
 function pedLimparContagens_(ss){
-  // Conservador: manter contagens físicas até mapear intervalos de cada fornecedor.
-  // Coluna I é limpa no salvamento. NENHUMA outra família é apagada.
-  return {status:'CONTAGENS_PRESERVADAS',fornecedor:CONFIG.ID_FORNECEDOR};
+  try {
+    if(typeof pedEstrLimparContagensSalvas_!=='function')
+      return {celulasLimpas:0,avisos:['Módulo de contagens indisponível.']};
+    return pedEstrLimparContagensSalvas_(ss);
+  } catch(erro) {
+    // O pedido e o índice já foram gravados. Um problema no mapeamento
+    // não deve interromper o fechamento do pedido.
+    return {celulasLimpas:0,avisos:[String(erro.message||erro)]};
+  }
 }
 
 /** Auditoria de leitura: funciona com a montagem vazia depois do último teste. */

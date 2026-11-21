@@ -4,7 +4,7 @@ const here=__dirname;
 const src=fs.readFileSync(here+'/../pacote/05_Painel_Central.gs','utf8');
 const fixture={nf:{chave:'TESTNF',numero:'990001003',cnpj:'07182774000120',total:125,status:'HAS_META'},xml:{estado:'CONCLUIDO'},fat:{estado:'CONCLUIDO'}};
 let items=[];
-const seed={Map,Set,console,CE_CONFIG:{VERSAO:'3.0.0',AMBIENTE:'TESTE'},
+const seed={ceEtiqueta_:teste=>teste,Map,Set,console,CE_CONFIG:{VERSAO:'3.0.0',AMBIENTE:'TESTE'},
  ceContexto_:()=>({lotes:{lista:[]},pedidos:{lista:[]},nfs:{lista:[fixture.nf]},recebimentos:{lista:[]},fila:{lista:[]},fornecedores:{lista:[]},fontes:{lista:[]}}),
  ceMeta_:()=>({registro:{xml:fixture.xml,faturamento:fixture.fat}}),
  ceTransitoNfs_:()=>items,
@@ -25,7 +25,7 @@ items=[item(10,3,'UN'),item(2,1,'CX','I2')];check('UM mistas sem soma',c.cePaine
 fixture.fat={estado:'PREPARADO'};check('FAT em preparo',c.cePainelDados().nfs[0].status,'FATURAMENTO EM PREPARAÇÃO');
 check('legado',c.ceStatusNfPainel_(null,[item(10,0)]),'LEGADO · REIMPORTAR XML');
 const source03=fs.readFileSync(here+'/../pacote/03_Notas_Recebimentos.gs','utf8');
-const c03=vm.createContext({console,CE_CONFIG:{AMBIENTE:'TESTE'}});vm.runInContext(source03,c03);
+const c03=vm.createContext({console,ceEtiqueta_:teste=>teste,CE_CONFIG:{AMBIENTE:'TESTE'}});vm.runInContext(source03,c03);
 c03.ceAssert_=(v,msg)=>{if(!v)throw Error(msg)};
 c03.ceAplicarFaturamento_=()=>({status:'NF_FATURADA_EM_TESTE'});
 c03.cePlanejarRecebimento_=(context,dados)=>({...dados,tipo:'RECEBIMENTO'});

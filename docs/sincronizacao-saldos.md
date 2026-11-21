@@ -53,3 +53,8 @@ Foram realizados **21 testes de execução em memória**, cobrindo idempotência
 ## Limitação de instalação
 
 O pacote altera o código-fonte local entregue, **não o Apps Script da sua conta**. Não há alteração automática no editor Apps Script; a instalação dos módulos acima é necessária para a função funcionar nas planilhas conectadas. A verificação executada até aqui é local, não uma execução real do gatilho no Google Apps Script.
+
+
+### Retomada da gravação de F/G
+
+Antes de gravar um bloco, a rotina registra em notas temporárias os valores anterior e planejado por SKU e célula. Se houver interrupção, gere outra prévia e confirme a sincronização. A rotina reconhece qualquer um desses dois valores e grava o saldo da prévia atual. Valores diferentes, fórmulas ou marcadores de outro SKU continuam bloqueados para conferência. Após a gravação, as notas temporárias são substituídas pelas definitivas ou removidas quando não há cobertura.

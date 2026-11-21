@@ -77,13 +77,14 @@ function fixture(opts={}) {
   const drive={getFolderById:id=>id==='ROOT'?root:id==='ENTRY'?entrada:null,
     getFileById:()=>file};
   const code=source
-    .replace('HABILITADO: false, //','HABILITADO: '+ativo+', //')
+    .replace(/HABILITADO: (?:true|false), \/\//,'HABILITADO: '+ativo+', //')
     .replace("RAIZ_ID: '19bTKlyYiWpedZvyq4ufA4Ou1-BZpNPck'",
       "RAIZ_ID: 'ROOT'")
     .replace("ENTRADA_ID: '1EC43U2jyUUBV9aM2a-TzuV5exoqsNKIF'",
       "ENTRADA_ID: 'ENTRY'");
   assert.notEqual(code,source,'Substituicao das flags e IDs da fixture falhou');
   const ctx={
+    CE_ISOLAMENTO:{LAB_PLANILHA:'15E_t21P8x_EBHQD3Qjm7D0aQvElaowhszVTjoee13m0'},
     CE_CONFIG:{AMBIENTE:'TESTE',PLANILHA_ID:'15E_t21P8x_EBHQD3Qjm7D0aQvElaowhszVTjoee13m0',
       PASTA_XML_ID:'ENTRY',PUBLICAR_SALDOS:false,ENVIAR_FINANCEIRO:false},
     DriveApp:drive,Utilities:{

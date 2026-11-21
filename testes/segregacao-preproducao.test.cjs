@@ -21,7 +21,11 @@ const XML_LAB = '1EC43U2jyUUBV9aM2a-TzuV5exoqsNKIF';
 const XML_PRE = '1PREPRODUCAO_XML_NOVO_ISOLADO_FAKE_123456';
 const ctx = vm.createContext({});
 vm.runInContext(core, ctx);
-const assistida = vm.runInContext('({...CE_CONFIG})', ctx);
+const testesLivres = vm.runInContext('({...CE_CONFIG})', ctx);
+const assistida = {...testesLivres,
+  MODO_TESTES_LIVRES:false, AUTORIZAR_GATILHO:false, IMPORTAR_XMLS_AUTOMATICO:false,
+  SINCRONIZAR_SALDOS_MONTAGENS_AUTOMATICO:false,
+};
 const XML_PRODUCAO = XML_LAB; // A mesma Entrada preexistente, agora sem XMLs de teste na raiz.
 const lab = Object.assign({}, assistida, {
   AMBIENTE:'TESTE', PERFIL_INSTALACAO:'LAB', PLANILHA_ID:LAB,
@@ -55,7 +59,7 @@ test('PRE_PRODUCAO so aceita planilha propria e pasta XML segregada', () => {
 test('PRE_PRODUCAO falha fechada para qualquer flag automatica ou externa', () => {
   for(const flag of ['GRAVAR_SALDOS_LAB','SINCRONIZAR_SALDOS_LAB_AUTOMATICO',
     'IMPORTAR_XMLS_AUTOMATICO','AUTORIZAR_GATILHO']) {
-    assert.throws(()=>valido({...pre,[flag]:true},PRE), /desativados/,flag);
+    assert.throws(()=>valido({...pre,[flag]:true},PRE), /rotinas legadas de escrita F\/G|automatizacoes nao autorizados/,flag);
   }
   assert.equal(Object.prototype.hasOwnProperty.call(pre,'ENVIAR_FINANCEIRO'),false);
   assert.throws(()=>valido({...pre,PUBLICAR_SALDOS:true},PRE), /Publicacao externa de saldos/);
@@ -80,10 +84,13 @@ test('PRE_PRODUCAO rejeita originais de montagens, historicos e historico altern
 
 test('Gatilho automatico bloqueado em PRE_PRODUCAO, inclusive se chamado diretamente', () => {
   assert.equal(ctx.ceGatilhoPermitido_(lab),true);
-  assert.throws(()=>ctx.ceGatilhoPermitido_(pre),/bloqueada fora do LAB/);
+  assert.throws(()=>ctx.ceGatilhoPermitido_(pre),/habilitacao explicita em LAB ou testes livres/);
   const code = (core+'\n'+pedido+'\n'+painel)
     .replace("AMBIENTE: 'PRODUCAO'", "AMBIENTE: 'TESTE'")
     .replace("PERFIL_INSTALACAO: 'PRODUCAO_ASSISTIDA'", "PERFIL_INSTALACAO: 'PRE_PRODUCAO'")
+    .replace('AUTORIZAR_GATILHO: true','AUTORIZAR_GATILHO: false')
+    .replace('IMPORTAR_XMLS_AUTOMATICO: true','IMPORTAR_XMLS_AUTOMATICO: false')
+    .replace('SINCRONIZAR_SALDOS_MONTAGENS_AUTOMATICO: true','SINCRONIZAR_SALDOS_MONTAGENS_AUTOMATICO: false')
     .replace("PASTA_XML_ID: '"+XML_PRODUCAO+"'", "PASTA_XML_ID: '"+XML_PRE+"'");
   const eventos = [];
   const sim = vm.createContext({
@@ -92,8 +99,8 @@ test('Gatilho automatico bloqueado em PRE_PRODUCAO, inclusive se chamado diretam
     Logger:{log:()=>{}}
   });
   vm.runInContext(code,sim);
-  assert.throws(()=>sim.f135SincronizacaoAgendada(),/bloqueada fora do LAB/);
-  assert.throws(()=>sim.instalarSincronizacaoAutomaticaF13_5(),/bloqueada fora do LAB/);
+  assert.throws(()=>sim.f135SincronizacaoAgendada(),/habilitacao explicita em LAB ou testes livres/);
+  assert.throws(()=>sim.instalarSincronizacaoAutomaticaF13_5(),/habilitacao explicita em LAB ou testes livres/);
   assert.deepEqual(eventos,[],'O bloqueio precisa ocorrer antes de abrir lock/servicos');
   assert.throws(()=>sim.ceSincronizarHistoricosManualV3(),/Confirme a sincronizacao manual/);
   sim.ceContexto_=()=>({fontes:{lista:[]}});
@@ -134,9 +141,10 @@ test('PRODUCAO_ASSISTIDA usa planilha propria, Entrada XML original e automacoes
   assert.throws(()=>valido({...assistida,AMBIENTE:'TESTE'},PRE),/incompativeis/);
   for(const flag of ['GRAVAR_SALDOS_LAB','SINCRONIZAR_SALDOS_LAB_AUTOMATICO',
     'IMPORTAR_XMLS_AUTOMATICO','AUTORIZAR_GATILHO','PUBLICAR_SALDOS']){
-    assert.throws(()=>valido({...assistida,[flag]:true},PRE),/Publicacao externa de saldos|desativados|bloqueadas/,flag);
+    assert.throws(()=>valido({...assistida,[flag]:true},PRE),/Publicacao externa de saldos|rotinas legadas de escrita F\/G|automatizacoes nao autorizados/,flag);
   }
-  assert.throws(()=>ctx.ceGatilhoPermitido_(assistida),/bloqueada fora do LAB/);
+  assert.throws(()=>ctx.ceGatilhoPermitido_(assistida),/habilitacao explicita em LAB ou testes livres/);
+  assert.equal(ctx.ceGatilhoPermitido_(testesLivres),true);
 });
 
 test('PRODUCAO_ASSISTIDA autoriza somente pares reais de montagem e historico',()=>{

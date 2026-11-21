@@ -32,8 +32,10 @@ Não instalar junto do `Codigo.gs`, F13.2, F13.3, F13.4 ou F13.8 antigos que dup
 | Prefixo | `ER` | `CI` |
 | Montagem | `1IHgGRuZN3Q9afTybkw6Dd0MhtqpClVsGwtxxAVcdVGU` | `17ZNpWUT5izJCFNVZ04KXy64Rai59wnK6U5A2PKiZ-I0` |
 | Histórico | `1NgD6YhE3F3IADNzN3Ruv5O9DPajw8CELMDsfFYbXFAY` | `1f1L_n5didFvVQNQV3XLTZan0gP8HE8blagIjl7JFi4w` |
-| Última linha | `310` | `2294` |
+| Última linha | `360` | `2294` |
 | Pasta PDF/XLSX | `1M5y3UQKO8eGF9IfO-7qwrTzOsMch9Dr9` | `1Ah36Uhgsxl4BK_hDLkSVEy4nIfrJ1qEz` |
+
+Ao salvar um pedido, após gravar a aba de histórico e o Índice, o script limpa `Pedido!I` e as contagens digitadas dos SKUs reconhecidos nas abas padronizadas da montagem, inclusive zero. A rotina usa a família do Cadastro e o mapa `Familias - Contagem` quando presente. Abas ocultas, ausentes ou legadas, fórmulas e células sem SKU confirmado ficam preservadas e são sinalizadas no retorno. O histórico conserva a foto dos itens pedidos e os saldos F/G permanecem na montagem.
 
 ## Estrutura padronizada de cadastro, contagens e montagem (módulo 06)
 
@@ -52,6 +54,8 @@ Não instalar junto do `Codigo.gs`, F13.2, F13.3, F13.4 ou F13.8 antigos que dup
 2. **Atualizar montagem com ativos**: somente Pedido; exige contagens com todos os SKUs ativos e nenhuma quantidade de pedido preenchida.
 3. **Atualizar estrutura completa**: atualiza contagens e montagem, nessa ordem; exige Pedido livre de quantidades e F/G vazias.
 
+A atualização completa também reconstrói os totais de Pedido no Resumo (B5:B12) e a lista de famílias (E:H). Os totais de Pedido, Pedido PDF e Resumo nas montagens padronizadas leem a linha final em `Configurações → Última linha de itens`. A capacidade da planilha comporta o catálogo, e a Consolidadora homologa até 350 linhas por pedido. Os nomes levam às abas de contagem atuais, inclusive quando foram recriadas com outro ID. Os indicadores de saldos e os demais blocos do Resumo ficam preservados. O Resumo deve manter o cabeçalho de famílias em E4:H4.
+
 Cada ação tem prévia interna, exibe resumo e pede confirmação. Funções explícitas somente leitura: pedPreviaAbasContagem() e pedPreviaEstruturaMultifornecedor().
 
 **Proteções e semântica:**
@@ -60,7 +64,7 @@ Cada ação tem prévia interna, exibe resumo e pede confirmação. Funções ex
 - Se um item deixa de estar ativo ou muda de família **mas possui contagem preenchida** na aba antiga, a atualização é bloqueada para conferência/arquivamento; não existe descarte automático dessas contagens.
 - Abas legadas cujo cabeçalho não tenha o contrato posicional A:F são recusadas, sem adivinhar a variante de cada SKU. Variações de título como CÓD COR, TAMANHO (MM) e CONTAGEM (UN AVULSAS) são aceitas quando a contagem está em E e o SKU em F. A migração das abas antigas é uma etapa separada, com backup e conferência.
 - A atualização reconstrói A:D, E, H, J:R do Pedido a partir do Cadastro, contagem por família/SKU e fórmulas ligadas ao próprio SKU. **F/G (saldos externos) e I (pedido manual) não são tocadas**; qualquer F/G preenchida bloqueia reorganizar o Pedido.
-- A coluna H (Sugerido) conserva a fórmula atual do mesmo SKU. Para um SKU novo, o modelo padrão usa Cadastro!H (UN/PACOTE) como fator de compra: com fator maior que 1, arredonda a quantidade sugerida para pacotes. Conferir a unidade e o fator antes de executar em novo fornecedor.
+- As colunas J:N consultam o Cadastro por SKU para atualizar unidade, embalagem, mínimo, máximo e preço. A coluna H usa a mesma unidade em contagem, fábrica, transporte e limites quando a compra é em PT. Nessa unidade, o campo UN/PACOTE é informativo e o resultado já indica quantos pacotes pedir. Para outras unidades, a montagem conserva a fórmula existente por SKU e usa o fator de embalagem da regra padrão em itens novos.
 - As colunas de descrição/preço da montagem e das contagens passam a ser **valores atualizados na sincronização manual**, não necessariamente fórmulas permanentes de busca ao Cadastro. Executar a atualização novamente depois de alterar o Cadastro.
 - Se os produtos ativos excederem a capacidade do Pedido configurada no fornecedor, a atualização é bloqueada. Ajustar capacidade e layout PDF mediante revisão separada.
 - Não altera histórico, PDF, numeração, acionadores, Consolidadora, movimentação, financeiro nem publicação de saldos.

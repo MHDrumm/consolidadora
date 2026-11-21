@@ -84,8 +84,10 @@ test('Consolidadora tem os IDs, flags e 13 tabelas do perfil assistido',()=>{
  assert.equal(cfg.PASTA_XML_ID,XML_ENTRADA);
  assert.equal(cfg.PASTA_XML_ID,isol.PRODUCAO_ASSISTIDA_XML);
  assert.equal(Object.keys(vm.runInContext('CE_TABELAS',c)).length,13);
- for(const k of ['AUTORIZAR_GATILHO','IMPORTAR_XMLS_AUTOMATICO',
-  'PUBLICAR_SALDOS','GRAVAR_SALDOS_LAB',
+ for(const k of ['MODO_TESTES_LIVRES','AUTORIZAR_GATILHO','IMPORTAR_XMLS_AUTOMATICO',
+  'PERMITIR_XML_FICTICIO','SINCRONIZAR_SALDOS_MONTAGENS_AUTOMATICO'])
+  assert.equal(cfg[k],true,k);
+ for(const k of ['PUBLICAR_SALDOS','GRAVAR_SALDOS_LAB',
   'SINCRONIZAR_SALDOS_LAB_AUTOMATICO'])
   assert.equal(cfg[k],false,k);
 });
@@ -131,15 +133,16 @@ test('Historico incompleto nao entra na V3, CONCLUIDO entra',()=>{
  assert.equal(vm.runInContext("ceHistoricoLiberado_('CEV3|HISTORICO|CONCLUIDO','Pedido_1')",c),true);
  assert.throws(()=>vm.runInContext("ceHistoricoLiberado_('','Pedido_1')",c),/Historico nao foi concluido/);
 });
-test('NF homologacao SEFAZ ou simulada nao entra na producao',()=>{
+test('Perfil assistido distingue XML fiscal e envelope de simulacao',()=>{
  const c=v3();
  function ide(tpAmb){return {getChildren:()=>[{getName:()=> 'tpAmb',getText:()=>tpAmb}]};}
  c.ideMock=ide('1');
  assert.equal(vm.runInContext('ceValidarAmbienteFiscal_(ideMock,false)',c),true);
  c.ideMock=ide('2');
- assert.throws(()=>vm.runInContext('ceValidarAmbienteFiscal_(ideMock,false)',c),/tpAmb=1/);
+ assert.equal(vm.runInContext('ceValidarAmbienteFiscal_(ideMock,true)',c),true);
+ assert.throws(()=>vm.runInContext('ceValidarAmbienteFiscal_(ideMock,false)',c),/formato ficticio CEV3/);
  c.ideMock=ide('1');
- assert.throws(()=>vm.runInContext('ceValidarAmbienteFiscal_(ideMock,true)',c),/tpAmb=1/);
+ assert.throws(()=>vm.runInContext('ceValidarAmbienteFiscal_(ideMock,true)',c),/formato ficticio CEV3/);
 });
 test('Gatilhos e menus nao duplicados entre modulos do mesmo projeto',()=>{
  assert.equal((central.match(/^function onOpen\s*\(/gm)||[]).length,1);
@@ -147,10 +150,10 @@ test('Gatilhos e menus nao duplicados entre modulos do mesmo projeto',()=>{
  assert.equal((pedido.match(/^function f132AoEditarPedido\s*\(/gm)||[]).length,1);
  assert.match(source('pedidos/comum/03_Pedido_PDF_Historico.gs'),/pedPDFConferido_\(pedPastaPDF_\(ss\),numero,prova\.hash\)/);
 });
-test('Suite interna central de 38 verificacoes aprovada sem alterar arquivos',()=>{
+test('Suite interna central de 46 verificacoes aprovada sem alterar arquivos',()=>{
  const c=v3(),r=vm.runInContext('testarRegrasConsolidadoraV3()',c);
- assert.equal(r.total,38);
- assert.equal(r.aprovados,38);
+ assert.equal(r.total,46);
+ assert.equal(r.aprovados,46);
  assert.equal(r.falhas.length,0);
  assert.equal(r.dadosAlterados,0);
 });

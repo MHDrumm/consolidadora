@@ -1,4 +1,4 @@
-name: Regressao da candidata V3.1.2
+name: Regressao da Consolidadora
 
 on:
   pull_request:
@@ -10,7 +10,7 @@ permissions:
 
 jobs:
   node-regressao:
-    name: Node 22 - contratos assistidos e sintaxe
+    name: Node 22 - regressao e sintaxe
     runs-on: ubuntu-latest
     timeout-minutes: 12
     steps:
@@ -26,23 +26,11 @@ jobs:
             echo "Verificando: $f"
             node --check < "$f"
           done < <(find pacote pedidos/comum financeiro/laboratorio -type f -name '*.gs' -print0)
-      - name: Regressao offline do perfil assistido
+      - name: Regressao offline dos perfis e modulos
         shell: bash
         run: |
           set -euo pipefail
-          node --test \
-            testes/arquivamento_xml_mensal.test.cjs \
-            testes/atualizacao-transito.cjs \
-            testes/contrato-integrado-pedidos-v3-producao.test.cjs \
-            testes/financeiro-fila-interna-v312.test.cjs \
-            testes/g2_recuperacao_interrupcao.test.cjs \
-            testes/recebimento-unificado.cjs \
-            testes/segregacao-preproducao.test.cjs \
-            testes/selecao-pedidos.cjs \
-            testes/transito.cjs \
-            pedidos/comum/testes_unificados.cjs \
-            pedidos/comum/testes_estrutura_familias.cjs \
-            financeiro/laboratorio/testes/*.cjs
+          node --test testes/*.cjs pedidos/comum/testes*.cjs financeiro/laboratorio/testes/*.cjs
 
   python-offline:
     name: Python 3 - simulacoes fiscais e Drive sem rede

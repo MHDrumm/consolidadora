@@ -20,7 +20,7 @@ const PED_ESTRUTURA_ = Object.freeze({
   ABA_CADASTRO:'Cadastro', ABA_PEDIDO:'Pedido', ABA_MAPA:'Familias - Contagem',
   PRIMEIRA_CONTAGEM:3, CABECALHO_PEDIDO:10,
   CABECALHOS_CONTAGEM:['CÓD FORNECEDOR','PRODUTO / APRESENTAÇÃO',
-    'COR / TAMANHO','NOME DA COR','CONTAGEM (UN)','SKU'],
+    'COR / TAMANHO','NOME DA COR','CONTAGEM','SKU'],
   COLUNAS_PEDIDO:['COD FORN','PRODUTO','COR','NOME COR','CONTAGEM',
     'SALDO FÁBRICA','EM TRANSPORTE','SUGERIDO','QTD PEDIR','UNIDADE',
     'UN/PACOTE','ESTOQUE MÍN.','ESTOQUE MÁX.','PREÇO UN (R$)',
@@ -120,6 +120,58 @@ function pedEstrContagemFormatoValido_(cab) {
     n[1].indexOf('PRODUTO')===0 && !!n[2] && !!n[3] &&
     n[4].indexOf('CONTAGEM')===0 && n[5]==='SKU';
 }
+/** Limpa apenas entradas de contagem associadas a um SKU da família. */
+function pedEstrLimparContagensSalvas_(ss){
+  const cadastro=ss.getSheetByName(PED_ESTRUTURA_.ABA_CADASTRO);
+  if(!cadastro||cadastro.getLastRow()<2)pedEstrErr_('Cadastro indisponível para limpar contagens.');
+  const familias=Object.create(null),ordem=[],skus=new Map();
+  const dados=cadastro.getRange(1,1,cadastro.getLastRow(),5).getDisplayValues();
+  if(pedEstrNorm_(dados[0][0])!=='SKU'||pedEstrNorm_(dados[0][4])!=='FAMILIA')
+    pedEstrErr_('Cabeçalho do Cadastro incompatível com a limpeza de contagens.');
+  dados.slice(1).forEach(function(r){
+    const sku=pedEstrTexto_(r[0]),nome=pedEstrTexto_(r[4]),chave=pedEstrChave_(nome);
+    if(!sku||!chave)return;
+    if(!familias[chave]){familias[chave]={nome:nome};ordem.push(chave);}
+    skus.set(sku,skus.has(sku)?null:chave);
+  });
+  const {mapa}=pedEstrMapeamento_(ss,{familias,ordem});
+  const avisos=[];
+  let celulasLimpas=0;
+  ordem.forEach(function(chave){
+    const nome=mapa[chave],aba=ss.getSheetByName(nome);
+    try {
+      if(!aba||aba.isSheetHidden()||aba.getMaxColumns()<6||aba.getLastRow()<2||
+        !pedEstrContagemFormatoValido_(aba.getRange(2,1,1,6).getDisplayValues()[0])){
+        avisos.push(nome+': aba ausente, oculta ou fora do padrão.');
+        return;
+      }
+      const quantidade=aba.getLastRow()-2;
+      if(!quantidade)return;
+      const valores=aba.getRange(3,5,quantidade,2).getValues();
+      const formulas=aba.getRange(3,5,quantidade,1).getFormulas();
+      const alvos=[];
+      let preservadas=0;
+      valores.forEach(function(r,i){
+        const valor=r[0],sku=pedEstrTexto_(r[1]);
+        if(!pedEstrContemValor_(valor)&&!formulas[i][0])return;
+        if(formulas[i][0]||skus.get(sku)!==chave||
+          typeof valor!=='number'||!Number.isFinite(valor)||valor<0){
+          preservadas++;
+          return;
+        }
+        alvos.push('E'+(i+3));
+      });
+      if(alvos.length){
+        aba.getRangeList(alvos).clearContent();
+        celulasLimpas+=alvos.length;
+      }
+      if(preservadas)avisos.push(nome+': '+preservadas+' célula(s) preservada(s) para conferência.');
+    } catch(erro) {
+      avisos.push(nome+': falha ao limpar. '+String(erro.message||erro));
+    }
+  });
+  return {celulasLimpas,avisos};
+}
 function pedEstrPlanejarContagem_(ss,catalogo,mapeamento){
   const planos=[],indiceGlobal=Object.create(null);
   catalogo.ordem.forEach(function(chave){
@@ -177,7 +229,7 @@ function pedEstrPlanejarContagem_(ss,catalogo,mapeamento){
       linhas:gravar,quantidadeAtivos:fam.itens.length,
       adicionados:ausentes,removidos:removidos,
       mudou:mudou,linhasNecessarias:Math.max(3,limite+2),
-      alcanceFormula:Math.max(1000,limite+2,aba?aba.getMaxRows():0)});
+      alcanceFormula:Math.max(3,limite+2,aba?aba.getMaxRows():0)});
   });
   return {planos:planos,
     criar:planos.filter(function(p){return !p.existente;}).length,
@@ -190,13 +242,21 @@ function pedEstrFormulaContagem_(aba,limite) {
   return '=IF(RC17="";"";IFNA(IF(INDEX('+e+';MATCH(RC17;'+f+';0))="";"";'+
     'INDEX('+e+';MATCH(RC17;'+f+';0)));""))';
 }
+function pedEstrFormulasCadastro_(linha) {
+  const sku='$Q'+linha;
+  // Colunas J:N do Pedido correspondem a I, H, J, K e L do Cadastro.
+  return ['I','H','J','K','L'].map(function(coluna){
+    const ref='INDEX(Cadastro!$'+coluna+'$2:$'+coluna+';MATCH('+sku+';Cadastro!$A$2:$A;0))';
+    return '=IF('+sku+'="";"";IFNA(IF(ISBLANK('+ref+');"";'+ref+');""))';
+  });
+}
 function pedEstrFormulaSugerido_() {
-  // Estoques e contagem sempre em unidades; K indica unidades por pacote.
-  // Se K for maior que 1, sugerir numero de pacotes arredondando para cima.
+  // Para PT, contagem, saldos e limites ja estao em pacotes.
+  // Nas demais unidades, a embalagem pode definir o multiplo de compra.
   return '=IF(OR(RC[4]="";RC[5]="";RC[-3]="";RC[-2]="";RC[-1]="";'+
     'RC[5]<RC[4]);"";IF(SUM(RC[-3]:RC[-1])<RC[4];'+
     'ROUNDUP(MAX(0;RC[5]-SUM(RC[-3]:RC[-1]))/'+
-    'IF(OR(RC[3]="";RC[3]<=1);1;RC[3]);0);0))';
+    'IF(OR(RC[2]="PT";RC[3]="";RC[3]<=1);1;RC[3]);0);0))';
 }
 function pedEstrFormulaTotal_() {
   return '=IF(OR(RC[-6]="";RC[-1]="");"";RC[-6]*RC[-1])';
@@ -234,19 +294,18 @@ function pedEstrPlanejarMontagem_(ss,cfg,catalogo,mapeamento,contagens){
           '. Nao reposicionar dados de saldo.');
     }
   }
-  // Formula H e O acompanham o SKU; para SKUs novos usa regra parametrizada
-  // pelos dados padronizados (unidades por pacote em Cadastro!H).
+  // Preserva regras especificas de H/O por SKU. A sugestao em PT usa pacotes em toda a linha.
   const contar=[],a4=[],jn=[],pr=[],h=[],o=[];
   const alcances=Object.create(null);
   contagens.planos.forEach(function(p){alcances[p.aba]=p.alcanceFormula;});
-  catalogo.ativos.forEach(function(it){
+  catalogo.ativos.forEach(function(it,indice){
     const n=mapeamento.mapa[pedEstrChave_(it.familia)];
     contar.push([pedEstrFormulaContagem_(n,alcances[n])]);
     a4.push([it.fornecedor,it.produto,it.cor,it.nomeCor]);
-    jn.push([it.unidade,it.unPacote,it.min,it.max,it.preco]);
+    jn.push(pedEstrFormulasCadastro_(ini+indice));
     pr.push([it.interno,it.sku,it.familia]);
     const old=skus[it.sku],hExist=old===undefined?'':f[old][7];
-    h.push([hExist||pedEstrFormulaSugerido_()]);
+    h.push([pedEstrNorm_(it.unidade)==='PT'?pedEstrFormulaSugerido_():hExist||pedEstrFormulaSugerido_()]);
     const oExist=old===undefined?'':f[old][14];
     o.push([oExist||pedEstrFormulaTotal_()]);
   });
@@ -263,6 +322,87 @@ function pedEstrPlanejarMontagem_(ss,cfg,catalogo,mapeamento,contagens){
     a4:a4,jn:jn,pr:pr,contar:contar,h:h,o:o,
     validacao:{skuAntes:Object.keys(skus).length,quantidadesPreenchidas:0}};
 }
+function pedEstrPlanejarResumo_(ss,cfg,contagens){
+  const aba=ss.getSheetByName('Resumo');
+  if(!aba||aba.getMaxColumns()<8)
+    pedEstrErr_('Aba Resumo ausente ou sem o layout A:H.');
+  const cab=aba.getRange(4,5,1,4).getDisplayValues()[0].map(pedEstrNorm_);
+  if(!pedEstrIgual_(cab,['FAMILIA','SKUS','CONTADOS','NOPEDIDO']))
+    pedEstrErr_('Cabeçalho de famílias do Resumo incompatível em E4:H4.');
+  const destino=aba.getRange(5,5,Math.max(1,aba.getLastRow()-4),4);
+  const valores=destino.getDisplayValues(),formulas=destino.getFormulas();
+  const reservadas=new Set();
+  aba.getRange(5,5,aba.getMaxRows()-4,4).getMergedRanges().forEach(function(merge){
+    for(let linha=merge.getRow();linha<=merge.getLastRow();linha++)reservadas.add(linha);
+  });
+  const familias=new Map(contagens.planos.map(p=>[pedEstrChave_(p.familia),p]));
+  const ordem=[],vagas=[],linhasAntigas=[];
+  valores.forEach(function(row,i){
+    const linha=i+5;
+    if(reservadas.has(linha))return;
+    const f=formulas[i];
+    const eraFamilia=/^=COUNTIF\(/i.test(f[1])&&
+      /^=SUMPRODUCT\(/i.test(f[2])&&/^=COUNTIFS\(/i.test(f[3]);
+    if(eraFamilia){
+      linhasAntigas.push(linha);
+      const chave=pedEstrChave_(row[0]);
+      if(familias.has(chave)){ordem.push(familias.get(chave));familias.delete(chave);}
+    }else if(row.some(pedEstrContemValor_)||f.some(Boolean))return;
+    vagas.push(linha);
+  });
+  ordem.push(...familias.values());
+  let proxima=valores.length+5;
+  while(vagas.length<ordem.length){
+    if(!reservadas.has(proxima))vagas.push(proxima);
+    proxima++;
+  }
+  return {aba:aba,linhasAntigas:linhasAntigas,linhas:ordem.map((p,i)=>
+    ({linha:vagas[i],familia:p.familia,aba:p.aba})),
+    inicio:cfg.primeiraLinha};
+}
+function pedEstrAplicarResumo_(ss,plano){
+  const sh=plano.aba;
+  const ultima=Math.max(4,...plano.linhas.map(x=>x.linha));
+  if(ultima>sh.getMaxRows())sh.insertRowsAfter(sh.getMaxRows(),ultima-sh.getMaxRows());
+  // O mesmo rótulo que o núcleo lê em Configurações controla a faixa aberta.
+  const limite=`INDEX('Configurações'!$B$1:$B$45;MATCH("Última linha de itens";'Configurações'!$A$1:$A$45;0))`;
+  const faixa=col=>'Pedido!$'+col+'$'+plano.inicio+
+    ':INDEX(Pedido!$'+col+':$'+col+';'+limite+')';
+  const sku=faixa('Q'),contagem=faixa('E'),pedido=faixa('I'),familia=faixa('R');
+  const sugestao=faixa('H'),preco=faixa('N'),total=faixa('O');
+  const indicadores=[
+    '=COUNTA('+sku+')',
+    '=COUNT('+contagem+')',
+    '=B5-B6',
+    '=COUNTIF('+sugestao+';">0")',
+    '=COUNTIF('+pedido+';">0")',
+    '=SUM('+pedido+')',
+    '=SUM('+total+')',
+    '=B9-COUNTIFS('+pedido+';">0";'+preco+';">0")'
+  ];
+  const linhas=new Map(plano.linhasAntigas.map(n=>[n,['','','','']]));
+  plano.linhas.forEach(function(item){
+    const aba=ss.getSheetByName(item.aba);
+    if(!aba)pedEstrErr_('Aba de contagem não encontrada para o Resumo: '+item.aba);
+    const ref='$E'+item.linha;
+    // COUNTIF interpreta asteriscos e interrogações; o critério deve ser literal.
+    const criterio='"="&SUBSTITUTE(SUBSTITUTE(SUBSTITUTE('+ref+';"~";"~~");"*";"~*");"?";"~?")';
+    linhas.set(item.linha,[
+      '=HYPERLINK("#gid='+aba.getSheetId()+'";"'+item.familia.replace(/"/g,'""')+'")',
+      '=COUNTIF('+familia+';'+criterio+')',
+      '=SUMPRODUCT(('+familia+'='+ref+')*ISNUMBER('+contagem+'))',
+      '=COUNTIFS('+familia+';'+criterio+';'+pedido+';">0")'
+    ]);
+  });
+  sh.getRange(5,2,indicadores.length,1).setFormulas(indicadores.map(f=>[f]));
+  const atualizacoes=[...linhas].sort((a,b)=>a[0]-b[0]);
+  for(let i=0;i<atualizacoes.length;){
+    const inicio=atualizacoes[i][0],bloco=[];
+    do{bloco.push(atualizacoes[i][1]);i++;}
+    while(i<atualizacoes.length&&atualizacoes[i][0]===inicio+bloco.length);
+    sh.getRange(inicio,5,bloco.length,4).setFormulas(bloco);
+  }
+}
 function pedEstrObterPlano_(tipo){
   const ss=SpreadsheetApp.getActiveSpreadsheet(),cfg=pedConfiguracao_();
   if(!ss||ss.getId()!==cfg.idMontagem)
@@ -277,15 +417,17 @@ function pedEstrObterPlano_(tipo){
     pedEstrPlanejarMontagem_(ss,cfg,catalogo,mapa,contagens);
   if(tipo==='MONTAGEM'&&(contagens.criar||contagens.adicionados))
     pedEstrErr_('Abas de contagem incompletas: execute Atualizar abas de contagem primeiro.');
+  const resumo=tipo==='COMPLETO'?pedEstrPlanejarResumo_(ss,cfg,contagens):null;
   const assinatura=Utilities.base64Encode(Utilities.computeDigest(
     Utilities.DigestAlgorithm.SHA_256,JSON.stringify({
       ativos:catalogo.ativos, mapa:mapa.mapa,
       contagens:contagens.planos.map(function(p){return [p.aba,p.linhas,p.mudou];}),
-      montagem:montagem?[montagem.a4,montagem.jn,montagem.pr,
-        montagem.contar,montagem.h,montagem.o,montagem.realocados]:null
+      montagem:montagem?[montagem.ini,montagem.cap,montagem.a4,montagem.jn,montagem.pr,
+        montagem.contar,montagem.h,montagem.o,montagem.realocados]:null,
+      resumo:resumo?[resumo.aba.getSheetId(),resumo.linhas,resumo.linhasAntigas]:null
     })));
   return {ss:ss,cfg:cfg,catalogo:catalogo,mapa:mapa,
-    contagens:contagens,montagem:montagem,assinatura:assinatura};
+    contagens:contagens,montagem:montagem,resumo:resumo,assinatura:assinatura};
 }
 function pedEstrResumo_(p,tipo) {
   return 'Fornecedor: '+p.cfg.idFornecedor+
@@ -298,6 +440,7 @@ function pedEstrResumo_(p,tipo) {
     ' | Remocoes seguras: '+p.contagens.removidos+
     '\nMontagem: '+(p.montagem?p.montagem.add+' novos, '+p.montagem.remove+
     ' retirados, '+p.montagem.realocados+' reposicionados':'nao alterada')+
+    (p.resumo?'\nResumo: '+p.resumo.linhas.length+' famílias com links para contagem':'')+
     '\nAvisos de cadastro: '+p.catalogo.avisos.length+
     '\n\nAcao selecionada: '+tipo+
     '\nNenhum historico, pedido salvo, gatilho ou saldo externo sera alterado.';
@@ -312,6 +455,7 @@ function pedPreviaEstruturaMultifornecedor(){
     removidosContagem:p.contagens.removidos,
     novosPedido:p.montagem.add,inativosPedido:p.montagem.remove,
     reposicionadosPedido:p.montagem.realocados,
+    familiasResumo:p.resumo.linhas.length,
     avisos:p.catalogo.avisos.slice(0,30),dadosAlterados:0};
   Logger.log(JSON.stringify(out,null,2));return out;
 }
@@ -370,7 +514,7 @@ function pedEstrBlocoPreencher_(linhas,cap,colunas){
 function pedEstrAplicarMontagem_(p){
   const m=p.montagem,sh=m.pedido,ini=m.ini,cap=m.cap;
   sh.getRange(ini,1,cap,4).setValues(pedEstrBlocoPreencher_(m.a4,cap,4));
-  sh.getRange(ini,10,cap,5).setValues(pedEstrBlocoPreencher_(m.jn,cap,5));
+  sh.getRange(ini,10,cap,5).setFormulas(pedEstrBlocoPreencher_(m.jn,cap,5));
   sh.getRange(ini,16,cap,3).setValues(pedEstrBlocoPreencher_(m.pr,cap,3));
   sh.getRange(ini,5,cap,1).setFormulasR1C1(pedEstrBlocoPreencher_(m.contar,cap,1));
   sh.getRange(ini,8,cap,1).setFormulasR1C1(pedEstrBlocoPreencher_(m.h,cap,1));
@@ -386,7 +530,7 @@ function pedEstrExecutar_(tipo){
   if(ui.alert('Atualizacao padronizada de pedidos',
     pedEstrResumo_(preview,tipo)+'\n\nConfirmar?',ui.ButtonSet.YES_NO)!==ui.Button.YES)
     return {status:'CANCELADO',dadosAlterados:0};
-  const lock=LockService.getDocumentLock()||LockService.getScriptLock();
+  const lock=LockService.getScriptLock();
   if(!lock.tryLock(30000))pedEstrErr_('Outra atualizacao esta em andamento.');
   try {
     const p=pedEstrObterPlano_(tipo);
@@ -397,8 +541,10 @@ function pedEstrExecutar_(tipo){
     // pode exigir reexecucao/conferencia: Apps Script nao faz transacao atomica.
     if(tipo==='CONTAGEM'||tipo==='COMPLETO')pedEstrAplicarContagens_(p);
     if(tipo==='MONTAGEM'||tipo==='COMPLETO')pedEstrAplicarMontagem_(p);
+    if(p.resumo)pedEstrAplicarResumo_(p.ss,p.resumo);
     const out={status:'ATUALIZACAO_CONCLUIDA',fornecedor:p.cfg.idFornecedor,
       tipo:tipo,ativos:p.catalogo.ativos.length,familias:p.catalogo.ordem.length,
+      resumoAtualizado:!!p.resumo,
       historicosAlterados:0,publicacaoSaldos:false,gatilhosCriados:0};
     Logger.log(JSON.stringify(out,null,2));
     ui.alert('Atualizacao concluida',pedEstrResumo_(p,tipo),ui.ButtonSet.OK);
