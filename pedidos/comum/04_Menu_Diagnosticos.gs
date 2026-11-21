@@ -5,7 +5,10 @@ function onOpen(){
   menu.addItem('Ver pedido','verPedido')
     .addItem('Conferir numeração (sem gravar)','diagnosticarNumeracaoPedidoF13_2')
     .addItem('Auditoria do pedido / V3 (sem gravar)','diagnosticarPedidosUnificados')
-    .addItem('Atualizar montagem com ativos do Cadastro','pedAtualizarMontagemAtivos')
+    .addSeparator()
+    .addItem('Atualizar abas de contagem','pedAtualizarAbasContagem')
+    .addItem('Atualizar montagem com ativos','pedAtualizarMontagemAtivos')
+    .addItem('Atualizar estrutura completa','pedAtualizarEstruturaCompleta')
     .addSeparator();
   if(PED_EXPORTACAO_PDF_HABILITADA)menu.addItem('Exportar PDF','gerarPDF');
   if(PED_EXPORTACAO_XLSX_HABILITADA)menu.addItem('Exportar Excel (XLSX)','gerarXLSX');
