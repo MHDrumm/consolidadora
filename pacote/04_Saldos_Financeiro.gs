@@ -105,7 +105,7 @@ function cePreviaSaldos_(c) {
     grupos.set(key,g);
   }
   return {ambiente:CE_CONFIG.AMBIENTE,publicacaoPermitida:false,motivo:ceEtiqueta_('Pedidos desta versão são de teste; nenhuma montagem é alterada.',
-  'Saldos calculados internamente. Envio F/G às montagens permanece desativado durante a implantação assistida.'),saldos:[...grupos.values()]};
+  'Saldos internos calculados. A rotina comercial automática está bloqueada; F/G apenas por envio manual assistido e confirmado no Painel.'),saldos:[...grupos.values()]};
 }
 function publicarSaldosConsolidadoraV3() {
   throw new Error('PUBLICAÇÃO BLOQUEADA: envio para montagens não habilitado nesta instalação. Use a conferência manual.');
@@ -297,7 +297,7 @@ function cePublicacaoPreviaFornecedor_(fonte,ssOrigem,saldos,transitos) {
   if(ceId_(cfg.idMontagem)!==ss.getId())bloqueios.push('ID da montagem em Configurações não coincide.');
   if(ceId_(cfg.historico)!==ceId_(fonte.historico))bloqueios.push('HISTÓRICO DIVERGENTE: montagem e V3 utilizam históricos distintos.');
   if(cfg.consolidadora&&ceId_(cfg.consolidadora)!==ssOrigem.getId())bloqueios.push('Configurações apontam para outra Consolidadora.');
-  if(ceNorm_(cfg.estado)!=='DESATIVADA')bloqueios.push('Estado de publicação inesperado; deve permanecer DESATIVADA no laboratório.');
+  if(ceNorm_(cfg.estado)!=='DESATIVADA')bloqueios.push('Estado de publicação inesperado; deve permanecer DESATIVADA nas montagens.');
   if(CE_CONFIG.AMBIENTE==='TESTE')bloqueios.push('Ambiente LABORATÓRIO: publicação externa não autorizada.');
   if(CE_CONFIG.PUBLICAR_SALDOS!==false)bloqueios.push('Flag de publicação inesperada; interromper a prévia.');
   const cadastro=ss.getSheetByName('Cadastro'),pedido=ss.getSheetByName('Pedido');
@@ -330,7 +330,7 @@ function cePainelPreviaPublicacaoSaldos() {
 }
 /** Deliberadamente indisponivel nesta versão; liberar exige processo de homologação separado. */
 function cePublicarSaldosComerciaisV3() {
-  throw new Error('PUBLICAÇÃO EXTERNA BLOQUEADA: saldos do laboratório não podem ser copiados para montagens comerciais. Execute apenas a prévia.');
+  throw new Error('PUBLICAÇÃO COMERCIAL GENÉRICA BLOQUEADA: utilize somente a sincronização manual assistida F/G no Painel, com prévia e confirmação.');
 }
 
 /**
