@@ -196,6 +196,57 @@ function testarRegrasConsolidadoraV3() {
   });
 
 
+  teste('Revisao homologada exibe decisao final coerente',()=>{
+    ceAssert_(ceDecisaoRevisaoPedido_({estado:'CONCLUIDO'}).includes('HOMOLOGADO'),
+      'Decisao final nao reflete homologacao.');
+    ceAssert_(ceDecisaoRevisaoPedido_({estado:'PREPARADO'})==='SOLICITAR HOMOLOGAÇÃO',
+      'Decisao em preparacao foi tratada como homologada.');
+    ceAssert_(ceDecisaoRevisaoPedido_(null)==='PENDENTE',
+      'Lote sem decisao foi aprovado.');
+  });
+  teste('Marcadores de LAB e producao assistida sao exclusivos',()=>{
+    const lab=ceSaldosLabLerNota_(ceSaldosLabNota_('ER-0001','F',7,'LAB'));
+    const assistido=ceSaldosLabLerNota_(ceSaldosLabNota_('ER-0001','F',7,'ASSISTIDA'));
+    ceAssert_(lab&&assistido&&lab.modo==='LAB'&&assistido.modo==='ASSISTIDA'&&
+      lab.sku===assistido.sku&&lab.numero===assistido.numero,
+      'Marcadores de F/G nao distinguem sua origem.');
+    ceAssert_(ceSaldosLabLerNota_('CEV3|SALDOS_ASSISTIDA|V1|malformada')===null,
+      'Marcador malformado aceito.');
+  });
+  teste('Saldos assistidos exigem perfil correto e confirmacao humana',()=>{
+    const req={confirmado:true,token:ceSaldosLabToken_(simLab)};
+    if(CE_CONFIG.PERFIL_INSTALACAO==='PRODUCAO_ASSISTIDA'){
+      ceSaldosAssistidosPermissao_();
+      ceSaldosAssistidosValidarConfirmacao_(req,simLab);
+      bloqueia(()=>ceSaldosAssistidosValidarConfirmacao_({
+        confirmado:false,token:req.token},simLab));
+    }else bloqueia(()=>ceSaldosAssistidosValidarConfirmacao_(req,simLab));
+  });
+  teste('Saldos assistidos rejeitam previa desatualizada',()=>{
+    const req={confirmado:true,token:'TOKEN_INVALIDO'};
+    bloqueia(()=>ceSaldosAssistidosValidarConfirmacao_(req,simLab));
+    const alterado=JSON.parse(JSON.stringify(simLab));
+    alterado.aprovados[0].tarefas.alteracoes[0].depois[0]=5;
+    bloqueia(()=>ceSaldosAssistidosValidarConfirmacao_({
+      confirmado:true,token:ceSaldosLabToken_(simLab)},alterado));
+  });
+  teste('Saldos assistidos bloqueiam fornecedor incompleto e ausencia de mudancas',()=>{
+    const p=JSON.parse(JSON.stringify(simLab));
+    p.bloqueados.push({fornecedor:'EUROROMA',motivo:'Cadastros divergentes'});
+    bloqueia(()=>ceSaldosAssistidosValidarConfirmacao_({
+      confirmado:true,token:ceSaldosLabToken_(p)},p));
+    const semMudancas=JSON.parse(JSON.stringify(simLab));
+    semMudancas.aprovados[0].tarefas.alteracoes=[];
+    bloqueia(()=>ceSaldosAssistidosValidarConfirmacao_({
+      confirmado:true,token:ceSaldosLabToken_(semMudancas)},semMudancas));
+  });
+  teste('Saldos assistidos rejeitam fornecedor sem allowlist',()=>{
+    const fake={fontes:{lista:[{id:'FORNECEDOR_NAO_AUTORIZADO',
+      ativo:'SIM',cnpj:'12345678901234',
+      montagem:'ID_MONTAGEM_FALSA',historico:'HIST_FALSO'}]}};
+    bloqueia(()=>ceSaldosAssistidosFontes_(fake,'TODOS'));
+  });
+
   const nfXmlTeste={arquivo:'XML_LAB_ANTIGO.xml',
     importado:'2026-11-18T01:00:00.000Z',
     status:ceComMeta_('',{versao:3,tipo:'NF',ambiente:CE_CONFIG.AMBIENTE,
