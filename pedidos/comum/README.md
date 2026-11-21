@@ -1,4 +1,4 @@
-# Pedidos Unificados V1 — EuroRoma e Círculo
+# Pedidos Unificados V1 — motor multifornecedor (montagem e contagem)
 
 **Perfil do GitHub:** `PRODUCAO_ASSISTIDA` preparado em 19/11/2026. Em 20/11/2026 a exportação XLSX da EuroRoma foi executada no Apps Script vinculado à montagem, com a imagem preservada (1 imagem na origem e na cópia, pedido ER-20261120-001, 20 itens, 426 unidades). Isso não comprova por si só a implantação completa dos demais módulos ou do fornecedor Círculo; conferir individualmente.
 
@@ -11,7 +11,7 @@
 | `03_Pedido_PDF_Historico.gs` | PDF SHA-256 e salvamento no histórico A:J, L:M, N:S |
 | `04_Menu_Diagnosticos.gs` | Um único `onOpen` e diagnósticos sem escrita |
 | `05_Exportacao_XLSX.gs` | XLSX comercial individual e combinado com PDF |
-| `06_Atualizar_Montagem_Ativos.gs` | Reconstrói a lista do Pedido com SKUs ativos e religa a coluna E à aba de contagem da família |
+| `06_Estrutura_Multifornecedor.gs` | Atualiza contagens padronizadas por família e reconstrói a montagem por SKU, sem exceções por fornecedor |
 
 Não instalar junto do `Codigo.gs`, F13.2, F13.3, F13.4 ou F13.8 antigos que duplicam funções como `onOpen`, `gerarPDF`, `salvarPedido` ou `f132AoEditarPedido`. O pacote comum substitui o motor antigo, não deve ser anexado lado a lado.
 
@@ -35,19 +35,43 @@ Não instalar junto do `Codigo.gs`, F13.2, F13.3, F13.4 ou F13.8 antigos que dup
 | Última linha | `310` | `2294` |
 | Pasta PDF/XLSX | `1M5y3UQKO8eGF9IfO-7qwrTzOsMch9Dr9` | `1Ah36Uhgsxl4BK_hDLkSVEy4nIfrJ1qEz` |
 
-## Atualizar montagem pelos ativos do Cadastro (módulo 06)
+## Estrutura padronizada de cadastro, contagens e montagem (módulo 06)
 
-No menu **📦 Pedidos EUROROMA/CIRCULO → Atualizar montagem com ativos do Cadastro**:
+**Regra única, independente do fornecedor:**
 
-- O script lê `Cadastro!A:M` e monta somente registros com `ATIVO=SIM`, na ordem cadastrada, dentro de `Pedido!11:últimaLinha`; preserva o cabeçalho, número e a aba `Pedido PDF`.
-- A coluna **E (CONTAGEM)** é refeita por **SKU / família**: na Círculo, o vínculo usa `F=SKU` e `E=CONTAGEM` na aba cujo nome coincide com `Cadastro!E`; na EuroRoma, preserva os modelos de fórmula já existentes por SKU e usa modelo de mesma família/produto/código apenas se inequívoco.
-- Na EuroRoma, além de `Q=SKU` e `E=CONTAGEM`, recompõe `A:D`, `K` e `P` com dados do cadastro. **A fórmula H (Sugerido) também acompanha cada SKU.** Na Círculo, reconstitui por SKU as fórmulas `A:D`, `H`, `J:P` e `R`, preenchendo linhas intermediárias que estavam sem fórmulas, além de manter a fórmula de contagem da família correta. A fórmula de `H` para compra em pacotes (`ROUNDUP`, como Olho Amigurumi) é preservada por SKU, nunca copiada cegamente da primeira linha.
-- **Proteções:** há uma prévia e confirmação antes de qualquer gravação; bloqueia a ação se houver `QTD PEDIR` preenchida, F/G com dados ou fórmulas, SKU duplicado, campos essenciais incompletos ou fórmulas-base H/J/R ausentes. Não muda os valores de contagem das famílias, não altera históricos, não reserva número e não cria gatilho.
-- Se um SKU ativo da Círculo ainda **não constar** da coluna F da respectiva família, a ação é permitida mas informa claramente os SKUs pendentes: a fórmula em E fica corretamente apontada à família e retornará vazio até o SKU ser inserido lá. **Não** converte vazio em contagem zero.
-- Se um SKU novo da EuroRoma não tiver modelo confiável de contagem, o script recusa toda a atualização e informa quais SKUs precisam de mapeamento, em vez de inventar um vínculo. A atualização também recusa uma lista de ativos maior do que a capacidade configurada da aba Pedido.
-- A função somente leitura `pedPreviaAtualizarMontagemAtivos()` está disponível no editor Apps Script. Depois de executar o menu, confira `Pedido!E`, `Q`, a quantidade de produtos e, especialmente, as famílias apontadas como pendentes.
+| Fonte | Contrato |
+| --- | --- |
+| Cadastro (A:M) | SKU A, código interno B, código fornecedor C, produto D, família E, código de cor F, nome da cor G, unidades/pacote H, unidade I, mínimo J, máximo K, preço L, ativo M |
+| Aba de contagem por família | Linha 1 título, linha 2 cabeçalho: A Código fornecedor, B Produto, C Cor/variante, D Nome da cor, E Contagem, F SKU; dados a partir da linha 3 |
+| Pedido | Cabeçalho em A10:R10; itens da primeira à última linha configurada, SKU na coluna Q, família na R, contagem na E, quantidade pedida na I |
+| Mapeamento opcional | Aba "Familias - Contagem": colunas A FAMÍLIA e B ABA CONTAGEM. Na ausência de mapa, o nome da aba é o nome da família. A primeira atualização das contagens cria/popula esse mapa com as famílias faltantes. |
 
-**Diagnóstico do cadastro em 20/11/2026, anterior à instalação do módulo:** EuroRoma 300 ativos; Círculo 1.884 ativos. Na Círculo, **15 SKUs ativos da família Mais Bebe** não aparecem na coluna F da aba de contagem correspondente. Não foram inseridos automaticamente pelo módulo. O cadastro, montagens e contagens não foram editados pelo desenvolvimento deste código.
+**Menu:**
+
+1. **Atualizar abas de contagem**: somente as contagens; pode ser executada mesmo que exista um pedido em montagem com quantidades.
+2. **Atualizar montagem com ativos**: somente Pedido; exige contagens com todos os SKUs ativos e nenhuma quantidade de pedido preenchida.
+3. **Atualizar estrutura completa**: atualiza contagens e montagem, nessa ordem; exige Pedido livre de quantidades e F/G vazias.
+
+Cada ação tem prévia interna, exibe resumo e pede confirmação. Funções explícitas somente leitura: pedPreviaAbasContagem() e pedPreviaEstruturaMultifornecedor().
+
+**Proteções e semântica:**
+
+- A **contagem acompanha o SKU**, inclusive a quantidade zero. Reordenação ou inserção não perde quantidades por posição de linha.
+- Se um item deixa de estar ativo ou muda de família **mas possui contagem preenchida** na aba antiga, a atualização é bloqueada para conferência/arquivamento; não existe descarte automático dessas contagens.
+- Abas legadas cujo cabeçalho não respeite A:F são recusadas, sem tentativa de adivinhar qual bloco/variante representa cada SKU. A migração das abas antigas é uma etapa separada, com backup e conferência.
+- A atualização reconstrói A:D, E, H, J:R do Pedido a partir do Cadastro, contagem por família/SKU e fórmulas ligadas ao próprio SKU. **F/G (saldos externos) e I (pedido manual) não são tocadas**; qualquer F/G preenchida bloqueia reorganizar o Pedido.
+- A coluna H (Sugerido) conserva a fórmula atual do mesmo SKU. Para um SKU novo, o modelo padrão usa Cadastro!H (UN/PACOTE) como fator de compra: com fator maior que 1, arredonda a quantidade sugerida para pacotes. Conferir a unidade e o fator antes de executar em novo fornecedor.
+- As colunas de descrição/preço da montagem e das contagens passam a ser **valores atualizados na sincronização manual**, não necessariamente fórmulas permanentes de busca ao Cadastro. Executar a atualização novamente depois de alterar o Cadastro.
+- Se os produtos ativos excederem a capacidade do Pedido configurada no fornecedor, a atualização é bloqueada. Ajustar capacidade e layout PDF mediante revisão separada.
+- Não altera histórico, PDF, numeração, acionadores, Consolidadora, movimentação, financeiro nem publicação de saldos.
+- O Google Apps Script **não oferece transação atômica entre várias abas**. Há validação antes de gravar e verificação depois; uma falha de conexão durante a escrita exige inspeção do resultado antes de repetir.
+
+**Migração e situação dos exemplos em 20/11/2026:**
+
+- **Círculo:** as abas de contagem já seguem A:F em grande parte; havia 1.884 SKUs ativos e 15 faltantes em "Mais Bebe". O módulo é capaz de incluir esses SKUs sem atribuir contagem fictícia.
+- **EuroRoma:** o catálogo contém 300 SKUs ativos, porém algumas contagens estão em blocos A:C/E:G e em layouts por cor sem SKU, como "NATURAL" e "Barbante N6". O módulo novo **bloqueia a atualização** dessas abas até serem convertidas para A:F com SKU explícito e histórico de contagens preservado.
+- **Novos fornecedores:** o módulo 06 não contém CNPJ, prefixo, nome de produto nem exceções de marca. O núcleo de autorização 01_Config_Nucleo.gs ainda verifica uma lista fechada de montagens no perfil PRODUCAO_ASSISTIDA; para adicionar fornecedores novos, essa autorização deve evoluir para conferência dinâmica do cadastro Fornecedores da Consolidadora, em alteração separada e testada.
+- PRODUCAO_ASSISTIDA designa o perfil técnico do pacote. **Todos os registros continuam sendo dados de testes** enquanto a operação real não for formalmente iniciada.
 
 ## Procedimento para atualizar os Apps Scripts
 
@@ -55,7 +79,7 @@ No menu **📦 Pedidos EUROROMA/CIRCULO → Atualizar montagem com ativos do Cad
 2. Substituir os scripts legados pelos seis arquivos desta pasta, sem alterar a lógica da função de reserva `f132AoEditarPedido`. Manter **somente um** `onOpen`, fornecido por `04_Menu_Diagnosticos.gs`.
 3. Verificar que o **único acionador instalável** continua sendo `f132AoEditarPedido` em cada montagem. Se a função associada ao acionador existente for diferente, não criar acionador duplicado: revisar a associação antes de habilitar o salvamento.
 4. Executar `diagnosticarGatilhosPedidosUnificados()` e `diagnosticarMultifornecedorF13_7()`; ambos são somente leitura. Fornecedor da Consolidadora intencionalmente inativo durante implantação é **pendência**, não erro crítico de identidade.
-5. Confirmar menu `📦 Pedidos EUROROMA/CIRCULO`, opções PDF/XLSX e salvamento. Não criar pedido fictício para testar em produção; o primeiro pedido de saldos pendentes conhecido percorrerá o fluxo real.
+5. Confirmar menu `📦 Pedidos EUROROMA/CIRCULO`, opções PDF/XLSX e salvamento. Todas as operações desta fase permanecem testes; não classificar pedidos simulados como comerciais até o início formal da operação.
 6. Depois da instalação central, importar o pedido pela Consolidadora a partir do **histórico** do fornecedor. Sem gatilho `f135` ativo e sem envio financeiro externo.
 
 A numeração dos pedidos, históricos e XMLs foi homologada em LAB. A exportação XLSX da EuroRoma foi exercitada com sucesso em 20/11/2026; conferir separadamente o restante do pacote instalado e a montagem Círculo. Em caso de incompatibilidade entre o projeto instalado e esta versão, parar e revisar antes de emitir o primeiro pedido comercial.
@@ -69,6 +93,6 @@ A numeração dos pedidos, históricos e XMLs foi homologada em LAB. A exportaç
 
 ## Testes e verificação
 
-Executar `node pedidos/comum/testes_unificados.cjs` em checkout do repositório; o arquivo não pertence ao Apps Script. Esta suíte verifica em memória o núcleo, o perfil de produção, os vínculos de fontes, as opções do menu e a exigência de PDF anterior ao salvamento. Para o módulo 06, execute também `node --test pedidos/comum/testes_montagem_ativos.cjs` para os casos de cadastro, fórmulas de famílias e preservação de H por SKU. **Não** substitui execução no Apps Script real, permissões do Drive, PDF renderizado e integridade dos gatilhos.
+Executar `node pedidos/comum/testes_unificados.cjs` em checkout do repositório; o arquivo não pertence ao Apps Script. Esta suíte verifica em memória o núcleo, o perfil de produção, os vínculos de fontes, as opções do menu e a exigência de PDF anterior ao salvamento. Para o módulo 06, execute também `node --test pedidos/comum/testes_estrutura_familias.cjs` para os casos de catálogo ativo, mapeamento opcional, proteção de contagens e fórmulas genéricas por SKU. **Não** substitui execução no Apps Script real, permissões do Drive, PDF renderizado e integridade dos gatilhos.
 
 **Nenhum dado do LAB anterior deve ser tratado como pedido comercial real.**
