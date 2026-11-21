@@ -112,9 +112,13 @@ function pedEstrMapeamento_(ss,catalogo) {
   return {aba:aba,mapa:mapa,novas:novas};
 }
 function pedEstrContagemFormatoValido_(cab) {
-  return cab.length>=6 && [0,1,2,3,4,5].every(function(i){
-    return pedEstrNorm_(cab[i])===pedEstrNorm_(PED_ESTRUTURA_.CABECALHOS_CONTAGEM[i]);
-  });
+  // A estrutura e posicional; aceita rotulos semanticamente equivalentes
+  // como COD COR/TAMANHO, COR/NOME DA COR e CONTAGEM (UN AVULSAS).
+  // Nunca aceita aba sem SKU em F ou contagem em E.
+  const n=cab.map(pedEstrNorm_);
+  return n.length>=6 && n[0]==='CODFORNECEDOR' &&
+    n[1].indexOf('PRODUTO')===0 && !!n[2] && !!n[3] &&
+    n[4].indexOf('CONTAGEM')===0 && n[5]==='SKU';
 }
 function pedEstrPlanejarContagem_(ss,catalogo,mapeamento){
   const planos=[],indiceGlobal=Object.create(null);
