@@ -358,13 +358,16 @@ function pedEstrPlanejarResumo_(ss,cfg,contagens){
   }
   return {aba:aba,linhasAntigas:linhasAntigas,linhas:ordem.map((p,i)=>
     ({linha:vagas[i],familia:p.familia,aba:p.aba})),
-    inicio:cfg.primeiraLinha,fim:cfg.ultimaLinha};
+    inicio:cfg.primeiraLinha};
 }
 function pedEstrAplicarResumo_(ss,plano){
   const sh=plano.aba;
   const ultima=Math.max(4,...plano.linhas.map(x=>x.linha));
   if(ultima>sh.getMaxRows())sh.insertRowsAfter(sh.getMaxRows(),ultima-sh.getMaxRows());
-  const faixa=col=>'Pedido!$'+col+'$'+plano.inicio+':$'+col+'$'+plano.fim;
+  // O mesmo rótulo que o núcleo lê em Configurações controla a faixa aberta.
+  const limite=`INDEX('Configurações'!$B$1:$B$45;MATCH("Última linha de itens";'Configurações'!$A$1:$A$45;0))`;
+  const faixa=col=>'Pedido!$'+col+'$'+plano.inicio+
+    ':INDEX(Pedido!$'+col+':$'+col+';'+limite+')';
   const sku=faixa('Q'),contagem=faixa('E'),pedido=faixa('I'),familia=faixa('R');
   const sugestao=faixa('H'),preco=faixa('N'),total=faixa('O');
   const indicadores=[
@@ -419,7 +422,7 @@ function pedEstrObterPlano_(tipo){
     Utilities.DigestAlgorithm.SHA_256,JSON.stringify({
       ativos:catalogo.ativos, mapa:mapa.mapa,
       contagens:contagens.planos.map(function(p){return [p.aba,p.linhas,p.mudou];}),
-      montagem:montagem?[montagem.a4,montagem.jn,montagem.pr,
+      montagem:montagem?[montagem.ini,montagem.cap,montagem.a4,montagem.jn,montagem.pr,
         montagem.contar,montagem.h,montagem.o,montagem.realocados]:null,
       resumo:resumo?[resumo.aba.getSheetId(),resumo.linhas,resumo.linhasAntigas]:null
     })));

@@ -203,10 +203,11 @@ test('Resumo atualiza totais e links por família, preservando mesclas e indicad
   const plano=ctx.pedEstrPlanejarResumo_(ss,cfg,{planos:familias});
   assert.deepEqual(canon(plano.linhas.map(x=>[x.linha,x.familia])),[[5,'Brilho'],[7,'Natural']]);
   ctx.pedEstrAplicarResumo_(ss,plano);
-  assert.equal(resumo.formulas[4][1],'=COUNTA(Pedido!$Q$11:$Q$310)');
+  assert.match(resumo.formulas[4][1],/COUNTA\(Pedido!\$Q\$11:INDEX\(Pedido!\$Q:\$Q;/);
+  assert.match(resumo.formulas[4][1],/MATCH\("Última linha de itens";/);
   assert.equal(resumo.formulas[4][4],'=HYPERLINK("#gid=123";"Brilho")');
   assert.equal(resumo.formulas[6][4],'=HYPERLINK("#gid=456";"Natural")');
-  assert.match(resumo.formulas[6][6],/ISNUMBER\(Pedido!\$E\$11:\$E\$310\)/);
+  assert.match(resumo.formulas[6][6],/ISNUMBER\(Pedido!\$E\$11:INDEX\(Pedido!\$E:\$E;/);
   assert.equal(resumo.cells[5][4],'Orientação em área mesclada');
   assert.equal(resumo.cells[7][4],'Outra informação');
   assert.equal(resumo.cells[20][1],'DESATIVADA');

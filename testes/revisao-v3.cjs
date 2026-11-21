@@ -231,3 +231,46 @@ test('Montagem grava histórico de teste, publica marcador após índice e limpa
   assert.equal(resposta.limpezaContagens.celulasLimpas,2);
   assert.deepEqual(eventos, ['reserva','pdf','PREPARADO','flush','indice','flush','CONCLUIDO','flush','limpeza','contagens','flush','liberar','conciliar']);
 });
+
+test('A homologação aceita 327 itens e mantém o limite de NF independente', () => {
+  const crypto=require('node:crypto'), zlib=require('node:zlib');
+  const ctx=carregar('pacote',{Utilities:{
+    DigestAlgorithm:{SHA_256:'sha256'},Charset:{UTF_8:'UTF-8'},
+    computeDigest:(alg,texto)=>[...crypto.createHash(alg).update(texto).digest()],
+    newBlob:texto=>({getBytes:()=>Buffer.from(texto)}),
+    gzip:blob=>({getBytes:()=>zlib.gzipSync(blob.getBytes())}),
+    base64Encode:dados=>Buffer.from(dados).toString('base64'),
+    base64Decode:texto=>Buffer.from(texto,'base64'),
+    ungzip:blob=>({getDataAsString:()=>zlib.gunzipSync(blob.getBytes()).toString('utf8')})
+  }});
+  const cnpj='07182774000120', id='EUROROMA|Pedido_2026-11-21_15-00-00';
+  ctx.ceFornecedor_=()=>({fonte:{historico:'H'},cadastro:{id:cnpj}});
+  const lote={id,cnpj,historico:'H',numeroLoja:'ER-20261121-001',data:'2026-11-21',obs:'',itens:327};
+  const itens=Array.from({length:351},(_,i)=>({
+    id:id+'|'+(i+2),lote:id,cnpj,linha:i+2,codigoHistorico:'621/'+(i+101),
+    unidade:'UN',qtd:1,produto:'Barbante EuroRoma N6 600 g '+(i+1),nomeCor:'Cor '+(i+1)
+  }));
+  ctx.ceCatalogo_=()=>new Set(itens.map(r=>r.codigoHistorico+'|UN'));
+  const c={lotes:{idx:new Map([[id,lote]])},revisoes:{idx:new Map()},itens:{lista:itens.slice(0,327),idx:new Map(itens.map(r=>[r.id,r]))},pedidos:{idx:new Map()}};
+  const dados={lote:id,oficial:'PEDIDO TESTE',responsavel:'Operador Teste',documento:'Documento de teste',
+    itens:itens.slice(0,327).map(r=>({id:r.id,codigo:r.codigoHistorico,unidade:r.unidade,qtd:r.qtd}))};
+  const plano=ctx.cePlanejarPedido_(c,dados);
+  assert.equal(plano.linhas.length,327);
+  const gravacoes=[];
+  ctx.cePut_=(t,p)=>{t.idx.set(p.id,p);gravacoes.push(p);};
+  ctx.ceCell_=(_t,r,k,v)=>r[k]=v;
+  ctx.ceAtualizarSaldos_=()=>{};
+  ctx.ceAtualizarTriagem_=()=>{};
+  const resultado=ctx.ceAplicarPedido_(c,plano,null);
+  assert.equal(resultado.itens,327);
+  assert.equal(gravacoes.length,327);
+  assert.match(lote.obs,/CEV3_GZIP/);
+  lote.itens=350;
+  c.itens.lista=itens.slice(0,350);
+  dados.itens=c.itens.lista.map(r=>({id:r.id,codigo:r.codigoHistorico,unidade:r.unidade,qtd:r.qtd}));
+  assert.equal(ctx.cePlanejarPedido_(c,dados).linhas.length,350);
+  lote.itens=351;
+  c.itens.lista=itens;
+  assert.throws(()=>ctx.cePlanejarPedido_(c,dados),/350 linhas/);
+  assert.equal(runInContext('CE_CONFIG.MAX_ITENS_OPERACAO',ctx),300);
+});

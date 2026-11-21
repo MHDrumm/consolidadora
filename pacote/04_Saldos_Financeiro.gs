@@ -408,8 +408,19 @@ function ceSaldosLabNota_(sku,col,numero,modo) {
   return 'CEV3|SALDOS_'+origem+'|V1|'+sku+'|'+col+'|'+numero;
 }
 function ceSaldosLabLerNota_(nota) {
-  const m=ceTxt_(nota).match(/^CEV3\|SALDOS_(LAB|ASSISTIDA)\|V1\|([^|]+)\|(F|G)\|([0-9]+(?:\.[0-9]+)?)$/);
-  return m?{modo:m[1],sku:m[2],col:m[3],numero:Number(m[4])}:null;
+  const texto=ceTxt_(nota);
+  const m=texto.match(/^CEV3\|SALDOS_(LAB|ASSISTIDA)\|V1\|([^|]+)\|(F|G)\|([0-9]+(?:\.[0-9]+)?)$/);
+  if(m)return {modo:m[1],sku:m[2],col:m[3],numero:Number(m[4])};
+  const p=texto.match(/^CEV3\|SALDOS_(LAB|ASSISTIDA)\|V2\|([^|]+)\|(F|G)\|(.*)$/);
+  if(!p)return null;
+  try {
+    const par=JSON.parse(p[4]);
+    if(!Array.isArray(par)||par.length!==2||
+      !par.every(x=>x===''||Number.isFinite(x)&&x>=0))return null;
+    return {modo:p[1],sku:p[2],col:p[3],pendente:true,antes:par[0],depois:par[1]};
+  } catch(err) {
+    return null;
+  }
 }
 function ceSaldosLabDiferenca_(a,b) {
   return typeof a==='number'&&typeof b==='number'?Math.abs(a-b)>0.000001:a!==b;
@@ -495,7 +506,7 @@ function ceSaldosLabAlteracoes_(ctx,modo) {
     const linha=ini+j,l=cobertos.get(linha),dest=itensPorLinha.get(linha);
     const atual=values[j],oldNote=notes[j],formula=formulas[j];
     const esperado=l?[l.fabrica,l.transporte]:[null,null];
-    const novo=atual.slice(),nNotas=oldNote.slice();
+    const novo=atual.slice(),nNotas=oldNote.slice(),pendentes=oldNote.slice();
     let mudou=false;
     for(let k=0;k<2;k++) {
       const campo=k===0?'F':'G',marcado=ceSaldosLabLerNota_(oldNote[k]);
@@ -504,7 +515,9 @@ function ceSaldosLabAlteracoes_(ctx,modo) {
       ceAssert_(!marcado||marcado.modo===autor&&dest&&marcado.sku===dest.sku&&marcado.col===campo,
         'Marcador de outro SKU/coluna em '+campo+linha);
       ceAssert_(!ceTxt_(formula[k]),'Formula inserida em coluna gerenciada: '+campo+linha);
-      if(marcado)ceAssert_(!ceSaldosLabDiferenca_(atual[k],marcado.numero),
+      if(marcado)ceAssert_(marcado.pendente?
+        !ceSaldosLabDiferenca_(atual[k],marcado.antes)||!ceSaldosLabDiferenca_(atual[k],marcado.depois):
+        !ceSaldosLabDiferenca_(atual[k],marcado.numero),
         'Valor alterado manualmente apos sincronizacao em '+campo+linha);
       if(l) {
         if(!marcado) {
@@ -521,8 +534,13 @@ function ceSaldosLabAlteracoes_(ctx,modo) {
         // Uma origem que perdeu cobertura nao pode continuar exibindo saldo antigo.
         if(novo[k]!==''||nNotas[k]!==''){novo[k]='';nNotas[k]='';mudou=true;}
       }
+      if(ceSaldosLabDiferenca_(atual[k],novo[k])||oldNote[k]!==nNotas[k]){
+        pendentes[k]='CEV3|SALDOS_'+autor+'|V2|'+dest.sku+'|'+campo+'|'+
+          JSON.stringify([atual[k]??'',novo[k]]);
+      }
     }
-    if(mudou)alteracoes.push({linha,antes:atual,notasAntes:oldNote,depois:novo,notasDepois:nNotas});
+    if(mudou)alteracoes.push({linha,antes:atual,notasAntes:oldNote,depois:novo,
+      notasPendentes:pendentes,notasDepois:nNotas});
   }
   return {alteracoes,gerenciados:cobertos.size,semCobertura:plano.contagem.SEM_COBERTURA||0,
     pendentesConciliacao:plano.pendencias.length};
@@ -618,22 +636,34 @@ function ceSaldosLabAplicar_(item,origem,modo) {
   if(assistido)ceSaldosAssistidosPermissao_();
   else ceAssert_(CE_CONFIG.GRAVAR_SALDOS_LAB===true,'Gravação de saldos nas montagens bloqueada nesta revisão.');
   const {ctx,tarefas}=item;
-  // O preflight de todas as alterações já foi calculado. Revalidar cada linha
-  // antes de escrever; a planilha de um fornecedor nunca é destino de outro.
-  for(const t of tarefas.alteracoes){
-    const r=ctx.pedido.getRange(t.linha,6,1,2);
-    ceAssert_(ceStable_(r.getValues()[0])===ceStable_(t.antes)&&
-      ceStable_(r.getNotes()[0])===ceStable_(t.notasAntes),
-      'Dados mudaram durante a prévia: '+ctx.alvo.fornecedor+
+  // Cada bloco persiste as notas de retomada antes de escrever os saldos.
+  // A nota pendente aceita os valores anterior e planejado de cada célula.
+  const tamanhoBloco=50;
+  for(let inicio=0;inicio<tarefas.alteracoes.length;inicio+=tamanhoBloco){
+    const linhas=tarefas.alteracoes.slice(inicio,inicio+tamanhoBloco).map(t=>
+      ({t,r:ctx.pedido.getRange(t.linha,6,1,2)}));
+    const conferir=(r,t,valores,notas)=>ceAssert_(
+      ceStable_(r.getValues()[0])===ceStable_(valores)&&
+      ceStable_(r.getNotes()[0])===ceStable_(notas)&&
+      r.getFormulas()[0].every(f=>!f),
+      'Dados mudaram durante a sincronização: '+ctx.alvo.fornecedor+
       ' Pedido F'+t.linha+':G'+t.linha);
-    r.setValues([t.depois]);r.setNotes([t.notasDepois]);
-  }
-  SpreadsheetApp.flush();
-  for(const t of tarefas.alteracoes){
-    const r=ctx.pedido.getRange(t.linha,6,1,2);
-    ceAssert_(ceStable_(r.getValues()[0])===ceStable_(t.depois)&&
-      ceStable_(r.getNotes()[0])===ceStable_(t.notasDepois),
-      'Gravação LAB não confirmada em '+ctx.alvo.fornecedor+' linha '+t.linha);
+    linhas.forEach(({t,r})=>{
+      conferir(r,t,t.antes,t.notasAntes);
+      r.setNotes([t.notasPendentes]);
+    });
+    SpreadsheetApp.flush();
+    linhas.forEach(({t,r})=>{
+      conferir(r,t,t.antes,t.notasPendentes);
+      r.setValues([t.depois]);
+    });
+    SpreadsheetApp.flush();
+    linhas.forEach(({t,r})=>{
+      conferir(r,t,t.depois,t.notasPendentes);
+      r.setNotes([t.notasDepois]);
+    });
+    SpreadsheetApp.flush();
+    linhas.forEach(({t,r})=>conferir(r,t,t.depois,t.notasDepois));
   }
   if(!assistido)ceSaldosLabAtualizarIndicadores_(ctx,origem);
   return {fornecedor:ctx.alvo.fornecedor,destino:ctx.alvo.montagem,
