@@ -101,6 +101,22 @@ test('Bloqueia produto inativo com contagem registrada',()=>{
     ['','','','',7,'X2']])]);
   assert.throws(()=>ctx.pedEstrPlanejarContagem_(ss,c,ctx.pedEstrMapeamento_(ss,c)),/inativos/);
 });
+test('Aceita variacoes genericas do cabecalho com SKU F e contagem E',()=>{
+  const c=cat([row('X1','SIM','Naturais')]);
+  const naturais=countSheet('Naturais',[]);
+  naturais.cells[1]=['CÓD FORNECEDOR','PRODUTO / APRESENTAÇÃO',
+    'CÓD COR','NOME DA COR','CONTAGEM (UN)','SKU'];
+  const ss=fakeSpreadsheet([naturais]);
+  const plan=ctx.pedEstrPlanejarContagem_(ss,c,ctx.pedEstrMapeamento_(ss,c));
+  assert.equal(plan.planos[0].familia,'Naturais');
+  const olho=countSheet('Olho Amigurumi',[]);
+  olho.cells[1]=['CÓD FORNECEDOR','PRODUTO / APRESENTAÇÃO',
+    'TAMANHO (MM)','COR','CONTAGEM (UN AVULSAS)','SKU'];
+  const c2=cat([row('X2','SIM','Olho Amigurumi')]);
+  const ss2=fakeSpreadsheet([olho]);
+  const p2=ctx.pedEstrPlanejarContagem_(ss2,c2,ctx.pedEstrMapeamento_(ss2,c2));
+  assert.equal(p2.planos[0].adicionados,1);
+});
 test('Bloqueia abas de contagem legadas antes de escrever',()=>{
   const c=cat([row('X1','SIM','Amigurumi')]);
   const old=fakeSheet('Amigurumi',[['AMIGURUMI'],['Cod Cor','Cor','Contagem']]);
