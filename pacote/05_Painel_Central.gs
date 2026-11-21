@@ -36,13 +36,14 @@ function cePainelDados() {
     lotes:c.lotes.lista.map(l=>({id:l.id,fornecedor:l.fornecedor,numero:l.numeroLoja,status:ceTriagem_(c,l).status,itens:l.itens})),
     nfs:c.nfs.lista.map(n=>{const m=ceMeta_(n.status).registro;return {id:n.chave,numero:n.numero,cnpj:n.cnpj,total:n.total,status:ceStatusNfPainel_(m,transitosPorChave.get(n.chave)||[])};}),
     fila:c.fila.lista.filter(r=>ceTxt_(r.id).startsWith('CEV3|')).map(r=>({numero:r.numero,total:r.total,parcelas:r.parcelas,status:r.status,vencimentos:r.vencimentos})),
-    fornecedores:c.fornecedores.lista.map(r=>({nome:r.nome,cnpj:r.cnpj,ativo:r.ativo,fonteAtiva:c.fontes.lista.some(f=>f.cnpj===r.cnpj&&ceNorm_(f.ativo)==='SIM')}))};
+    fornecedores:c.fornecedores.lista.map(r=>({nome:r.nome,cnpj:r.cnpj,ativo:r.ativo,fonteAtiva:c.fontes.lista.some(f=>f.cnpj===r.cnpj&&ceNorm_(f.ativo)==='SIM')})),
+    fontesSaldos:c.fontes.lista.filter(f=>ceNorm_(f.ativo)==='SIM').map(f=>({id:f.id,nome:f.id}))};
 }
 function cePainelDetalhe(d) {
   const c=ceContexto_();
   if(d.tipo==='PEDIDO') {
     const l=c.lotes.idx.get(d.id);ceAssert_(l,'Lote não encontrado.');const rv=c.revisoes.idx.get(l.id)||{},reg=ceMeta_(l.obs).registro;
-    return {tipo:'PEDIDO',lote:l.id,fornecedor:l.fornecedor,numero:l.numeroLoja,triagem:ceTriagem_(c,l),oficial:rv.oficial||l.oficial||'',documento:rv.documento||'',responsavel:rv.responsavel||'',aprovado:!!reg,
+    return {tipo:'PEDIDO',lote:l.id,fornecedor:l.fornecedor,numero:l.numeroLoja,triagem:ceTriagem_(c,l),oficial:rv.oficial||l.oficial||'',documento:rv.documento||'',responsavel:rv.responsavel||'',aprovado:!!reg,homologado:!!(reg&&reg.estado==='CONCLUIDO'),
       itens:c.itens.lista.filter(i=>i.lote===l.id).map(i=>({id:i.id,produto:i.produto,cor:i.nomeCor,codigoHistorico:i.codigoHistorico,unidadeHistorica:i.unidade,qtdHistorica:i.qtd,
         codigo:i.codigoConfirmado||i.codigoHistorico||i.codigoSugerido,unidade:i.unidadeConfirmada||i.unidade,qtd:i.qtdConfirmada||i.qtd,justificativa:'',resolvido:false}))};
   }
@@ -94,10 +95,10 @@ function ceHtmlPainel_() {
   *{box-sizing:border-box}body{font:14px system-ui,sans-serif;margin:0;background:#f4f6f7;color:#203137}header{padding:19px 24px;background:#143e43;color:#fff;display:flex;justify-content:space-between;align-items:center}h1{font-size:21px;margin:0}header span{font-size:12px;border:1px solid #72a9a4;padding:5px 10px;border-radius:15px}.shell{display:grid;grid-template-columns:165px 1fr;min-height:690px}nav{background:white;padding:18px 10px;border-right:1px solid #dde4e5}nav button{display:block;width:100%;text-align:left;margin-bottom:7px;background:transparent;color:#24494c}nav button.active{background:#dcecea}main{padding:22px;min-width:0}button{border:0;border-radius:7px;padding:10px 14px;cursor:pointer;background:#196f69;color:white;font-weight:600}button.secondary{background:#e3e9eb;color:#25494d}button:disabled{opacity:.45;cursor:wait}h2{font-size:20px;margin:0 0 15px}h3{font-size:15px;margin:16px 0 9px}.card{background:#fff;border:1px solid #dce4e5;border-radius:10px;padding:17px;margin-bottom:15px}.notice{border-left:4px solid #cc9f49;background:#fff8e7;padding:12px 15px;margin-bottom:16px;line-height:1.5}.row{display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap}.field{display:flex;flex-direction:column;gap:6px;min-width:150px;flex:1;margin:7px 0}label,.muted{font-size:12px;color:#536a70}input,select,textarea{width:100%;border:1px solid #bdcbce;border-radius:6px;padding:9px;font:inherit;background:#fff}input[type=checkbox]{width:auto}table{border-collapse:collapse;width:100%;font-size:12px}th,td{padding:10px 8px;text-align:left;border-bottom:1px solid #e3e9eb;vertical-align:top}th{background:#eef4f3;font-weight:600}.scroll{overflow:auto}table input{min-width:95px}table select{min-width:145px}.metric{font-size:28px;display:block;color:#196f69}.grid{display:grid;grid-template-columns:repeat(5,1fr);gap:10px}pre{white-space:pre-wrap;overflow-wrap:anywhere;font:12px ui-monospace,monospace}.error{color:#a12d32;background:#ffeded}.success{background:#e4f3ed;color:#1a5644}#message{padding:0 22px 18px 187px}#message:empty{padding:0}.actions{margin-top:14px;display:flex;gap:10px;flex-wrap:wrap}a{color:#196f69}.pill{font-size:11px;background:#edf2f2;padding:4px 6px;border-radius:4px}.small{font-size:11px}details{margin:12px 0}
   </style></head><body><header><h1>Controle de estoques e recebimentos</h1><span>${CE_CONFIG.AMBIENTE==='PRODUCAO'?'PRODUÇÃO ASSISTIDA':'TESTE'} · V3</span></header><div class="shell"><nav id="nav"></nav><main id="main"></main></div><div id="message" role="status" aria-live="polite"></div>
   <script>
-  let data=null,page='Resumo',selection=null,preview=null,build=null,action='',busy=false,ultimoResultadoSaldos='',ultimoTokenSaldos='';
+  let data=null,page='Resumo',selection=null,preview=null,build=null,action='',busy=false,ultimoResultadoSaldos='',ultimoTokenSaldos='',ultimoTokenAssistido='',ultimoFornecedorAssistido='';
   const $=id=>document.getElementById(id),el=(tag,text,cls)=>{const x=document.createElement(tag);if(text!==undefined)x.textContent=text;if(cls)x.className=cls;return x;};
   function add(p,x){p.appendChild(x);return x;}function msg(text,error){const box=$('message');box.textContent='';add(box,el('div',text,error?'card error':'card success'));}
-  function setBusy(v){busy=v;document.querySelectorAll('button,input,select,textarea').forEach(x=>x.disabled=v);if(!v&&$('confirm'))$('confirm').disabled=!preview;if(!v&&$('sincronizarSaldosLab'))$('sincronizarSaldosLab').disabled=!ultimoTokenSaldos;}
+  function setBusy(v){busy=v;document.querySelectorAll('button,input,select,textarea').forEach(x=>x.disabled=v);if(!v&&$('confirm'))$('confirm').disabled=!preview;if(!v&&$('sincronizarSaldosLab'))$('sincronizarSaldosLab').disabled=!ultimoTokenSaldos;if(!v&&$('sincronizarSaldosAssistido'))$('sincronizarSaldosAssistido').disabled=!ultimoTokenAssistido;}
   function fail(e){setBusy(false);msg(e.message||String(e),true);}
   function invalidate(){preview=null;if($('confirm'))$('confirm').disabled=true;if($('preview'))$('preview').textContent='';}
   function button(p,text,fn,secondary){const b=add(p,el('button',text,secondary?'secondary':''));b.onclick=fn;return b;}
@@ -106,7 +107,7 @@ function ceHtmlPainel_() {
   function select(items,value){const s=el('select');items.forEach(o=>{const opt=add(s,el('option',o.text));opt.value=o.value;});s.value=value||'';s.onchange=invalidate;return s;}
   function number(v){const i=el('input');i.type='number';i.min='0';i.step='0.000001';i.value=String(v);i.oninput=invalidate;return i;}
   function load(){setBusy(true);google.script.run.withSuccessHandler(r=>{data=r;setBusy(false);render();}).withFailureHandler(fail).cePainelDados();}
-  function render(){invalidate();ultimoTokenSaldos='';const nav=$('nav');nav.textContent='';(data&&data.ambiente==='PRODUCAO'?
+  function render(){invalidate();ultimoTokenSaldos='';ultimoTokenAssistido='';const nav=$('nav');nav.textContent='';(data&&data.ambiente==='PRODUCAO'?
     ['Resumo','Pedidos','Notas e recebimentos','Operações','Saldos','Financeiro','Diagnósticos']:
     ['Resumo','Pedidos','Notas e recebimentos','Simulações','Saldos','Financeiro','Diagnósticos']).forEach(p=>{const b=button(nav,p,()=>{page=p;selection=null;render();},true);if(page===p)b.classList.add('active');});
     const root=$('main');root.textContent='';add(root,el('h2',page));add(root,el('div',data&&data.ambiente==='PRODUCAO'?
@@ -127,13 +128,17 @@ function ceHtmlPainel_() {
       google.script.run.withSuccessHandler(r=>{setBusy(false);invalidate();msg(JSON.stringify(r,null,2));selection=null;load();}).withFailureHandler(fail).ceConfirmarOperacao(req);
     });b.id='confirm';b.disabled=true;const details=add(root,el('details'));add(details,el('summary','Prévia e protocolo'));add(details,el('pre')).id='preview';details.open=true;
   }
-  function orders(root){choose(root,data.lotes.map(l=>({value:l.id,text:(l.numero||l.id)+' · '+l.fornecedor+' · '+l.status})),'PEDIDO');
+  function orders(root){
+    const acoes=add(root,el('div',undefined,'actions'));
+    button(acoes,'Atualizar situação das homologações',()=>maintenance('TRIAGEM','Revisar e corrigir situação dos pedidos já homologados'),true);
+    button(acoes,'Conferir / enviar saldos aos Pedidos',()=>{page='Saldos';selection=null;render();},true);
+    choose(root,data.lotes.map(l=>({value:l.id,text:(l.numero||l.id)+' · '+l.fornecedor+' · '+l.status})),'PEDIDO');
     if(!selection||selection.detail.tipo!=='PEDIDO')return;const d=selection.detail,c=add(root,el('div',undefined,'card'));add(c,el('h3',d.fornecedor+' · '+(d.numero||'sem número')));add(c,el('p',d.triagem.status,'pill'));if(d.triagem.motivos.length)add(c,el('p',d.triagem.motivos.join(' · '),'muted'));
     const op=operator(c,d),oficial=field(c,'Número oficial do fornecedor',d.oficial),inputs=[];
     table(c,['Produto / cor','Histórico','Código confirmado','UM','Quantidade','Resolução de divergência','Justificativa'],d.itens.map(i=>{
       const cod=el('input');cod.value=i.codigo||'';cod.oninput=invalidate;const um=el('input');um.value=i.unidade||'';um.oninput=invalidate;const q=number(i.qtd),ck=el('input');ck.type='checkbox';ck.onchange=invalidate;const j=el('input');j.placeholder='Obrigatória se houver diferença';j.oninput=invalidate;
       inputs.push({id:i.id,cod,um,q,ck,j});return [i.produto+' / '+i.cor,(i.codigoHistorico||'sem código')+' · '+(i.unidadeHistorica||'sem UM')+' · '+i.qtdHistorica,cod,um,q,ck,j];
-    }));if(d.aprovado){add(c,el('p','Existe uma decisão registrada. Use Retomar operações se ela estiver incompleta. Não crie outra aprovação para este lote.','notice'));return;}
+    }));if(d.aprovado){add(c,el('p',d.homologado?'Pedido homologado e liberado. Não é necessário homologar novamente.':'Existe uma decisão em preparação. Use Retomar operações para concluir a aprovação; não crie outra.','notice'));return;}
     decision(c,'PEDIDO',()=>({lote:d.lote,oficial:oficial.value,responsavel:op.responsavel.value,documento:op.documento.value,itens:inputs.map(x=>({id:x.id,codigo:x.cod.value,unidade:x.um.value,qtd:Number(x.q.value),resolvido:x.ck.checked,justificativa:x.j.value}))}));
   }
   function notes(root){choose(root,data.nfs.map(n=>({value:n.id,text:'NF '+n.numero+' · '+n.cnpj+' · '+n.status})),'NF');
@@ -188,6 +193,45 @@ function ceHtmlPainel_() {
         .withFailureHandler(e=>{target.textContent='';fail(e);})
         .cePainelPreviaPublicacaoSaldos();
     },true);
+    button(actions,'Recalcular saldos internos por pedido',()=>maintenance('SALDOS','Recalcular saldos derivados de pedidos e FAT/REC'),true);
+    if(data&&data.ambiente==='PRODUCAO'){
+      const assistido=add(root,el('div',undefined,'card'));
+      add(assistido,el('h3','Saldos da Consolidadora → montagens de Pedidos (F/G)'));
+      add(assistido,el('p','Atualização MANUAL de TESTES: somente as colunas F (Saldo Fábrica) e G (Em Transporte) das montagens autorizadas. Não muda quantidade pedida, não cria pedidos, não fatura, não recebe NF e não ativa automações. É necessária prévia assinada e uma confirmação por clique.','notice'));
+      const opcoes=[{value:'TODOS',text:'Todos os fornecedores ativos'}].concat((data.fontesSaldos||[]).map(f=>({value:f.id,text:f.nome})));
+      const fonte=select(opcoes,'TODOS');
+      add(assistido,el('p','Selecione os fornecedores cujos saldos serão enviados para as respectivas abas Pedido.','muted'));add(assistido,fonte);
+      fonte.onchange=()=>{ultimoTokenAssistido='';ultimoFornecedorAssistido='';if($('sincronizarSaldosAssistido'))$('sincronizarSaldosAssistido').disabled=true;};
+      const controles=add(assistido,el('div',undefined,'actions'));
+      button(controles,'1. Gerar prévia de envio F/G',()=>{
+        ultimoTokenAssistido='';ultimoFornecedorAssistido='';
+        const target=$('publicacaoPrevia');target.textContent='Validando os fornecedores, códigos e alterações das colunas F/G...';
+        setBusy(true);
+        google.script.run.withSuccessHandler(r=>{
+          ultimoTokenAssistido=r.token||'';
+          ultimoFornecedorAssistido=ultimoTokenAssistido?fonte.value:'';
+          ultimoResultadoSaldos=JSON.stringify(r,null,2);target.textContent=ultimoResultadoSaldos;
+          setBusy(false);
+          if(!ultimoTokenAssistido)msg('Prévia bloqueada ou não há diferença autorizada em F/G. Nenhum dado foi gravado.',true);
+        }).withFailureHandler(e=>{ultimoTokenAssistido='';target.textContent='';fail(e);})
+          .cePainelPreviaSaldosMontagensAssistida({fornecedor:fonte.value});
+      });
+      const b=button(controles,'2. Atualizar F/G nas montagens de Pedidos',()=>{
+        if(!ultimoTokenAssistido||!ultimoFornecedorAssistido||fonte.value!==ultimoFornecedorAssistido){
+          msg('Gere nova prévia do fornecedor escolhido antes de confirmar.',true);return;
+        }
+        if(!confirm('Confirmar a gravação de TESTE em F/G das montagens selecionadas? Somente os saldos calculados na Consolidadora serão transferidos. Esta operação não tem desfazer automático.'))return;
+        const token=ultimoTokenAssistido,fornecedor=ultimoFornecedorAssistido;
+        ultimoTokenAssistido='';ultimoFornecedorAssistido='';
+        setBusy(true);
+        google.script.run.withSuccessHandler(r=>{
+          ultimoResultadoSaldos=JSON.stringify(r,null,2);
+          setBusy(false);msg(ultimoResultadoSaldos,r.resultado!=='SINCRONIZADO');load();
+        }).withFailureHandler(fail).cePainelSincronizarSaldosMontagensAssistida({
+          confirmado:true,token,fornecedor});
+      });
+      b.id='sincronizarSaldosAssistido';b.disabled=true;
+    }
     if(data&&data.ambiente!=='PRODUCAO'){
     button(actions,'Prévia de saldos — fornecedores autorizados (TESTE)',()=>{
       ultimoTokenSaldos='';
