@@ -7,7 +7,7 @@
     "03_Pedido_PDF_Historico.gs",
     "04_Menu_Diagnosticos.gs",
     "05_Exportacao_XLSX.gs",
-    "06_Atualizar_Montagem_Ativos.gs"
+    "06_Estrutura_Multifornecedor.gs"
   ],
   "fontes": {
     "circulo": "F13.8 + F13.7 enviados pelo usuário",
@@ -34,9 +34,18 @@
   "atualizacao_montagem": {
     "manual": true,
     "origem": "Cadastro ATIVO=SIM",
-    "destino": "Pedido!A:R (colunas selecionadas)",
-    "contagem": "aba da familia",
-    "sobrescreve_quantidades": false,
-    "cria_gatilhos": false
-  }
+    "contagem": "formato único A:F, quantidade E, SKU F",
+    "mapeamentoFamilias": "Familias - Contagem (opcional)",
+    "destinoPedido": "Pedido!A:R — SKU Q, contagem E",
+    "acoesMenu": [
+      "pedAtualizarAbasContagem",
+      "pedAtualizarMontagemAtivos",
+      "pedAtualizarEstruturaCompleta"
+    ],
+    "sobrescreveQuantidadesPedido": false,
+    "apagaContagemInativo": false,
+    "criaGatilhos": false,
+    "exigeMigracaoLayoutLegado": true
+  },
+  "situacaoOperacional": "DADOS DE TESTE ATE INICIO FORMAL DA OPERACAO"
 }
