@@ -58,7 +58,7 @@ Cada ação tem prévia interna, exibe resumo e pede confirmação. Funções ex
 
 - A **contagem acompanha o SKU**, inclusive a quantidade zero. Reordenação ou inserção não perde quantidades por posição de linha.
 - Se um item deixa de estar ativo ou muda de família **mas possui contagem preenchida** na aba antiga, a atualização é bloqueada para conferência/arquivamento; não existe descarte automático dessas contagens.
-- Abas legadas cujo cabeçalho não respeite A:F são recusadas, sem tentativa de adivinhar qual bloco/variante representa cada SKU. A migração das abas antigas é uma etapa separada, com backup e conferência.
+- Abas legadas cujo cabeçalho não tenha o contrato posicional A:F são recusadas, sem adivinhar a variante de cada SKU. Variações de título como CÓD COR, TAMANHO (MM) e CONTAGEM (UN AVULSAS) são aceitas quando a contagem está em E e o SKU em F. A migração das abas antigas é uma etapa separada, com backup e conferência.
 - A atualização reconstrói A:D, E, H, J:R do Pedido a partir do Cadastro, contagem por família/SKU e fórmulas ligadas ao próprio SKU. **F/G (saldos externos) e I (pedido manual) não são tocadas**; qualquer F/G preenchida bloqueia reorganizar o Pedido.
 - A coluna H (Sugerido) conserva a fórmula atual do mesmo SKU. Para um SKU novo, o modelo padrão usa Cadastro!H (UN/PACOTE) como fator de compra: com fator maior que 1, arredonda a quantidade sugerida para pacotes. Conferir a unidade e o fator antes de executar em novo fornecedor.
 - As colunas de descrição/preço da montagem e das contagens passam a ser **valores atualizados na sincronização manual**, não necessariamente fórmulas permanentes de busca ao Cadastro. Executar a atualização novamente depois de alterar o Cadastro.
@@ -68,7 +68,7 @@ Cada ação tem prévia interna, exibe resumo e pede confirmação. Funções ex
 
 **Migração e situação dos exemplos em 20/11/2026:**
 
-- **Círculo:** as abas de contagem já seguem A:F em grande parte; havia 1.884 SKUs ativos e 15 faltantes em "Mais Bebe". O módulo é capaz de incluir esses SKUs sem atribuir contagem fictícia.
+- **Círculo:** as 26 famílias verificadas usam a mesma posição de colunas A:F (contagem em E e SKU em F). Duas famílias têm títulos próprios em C/D/E (Naturais e Olho Amigurumi), aceitos pela validação sem exceções por família. Havia 1.884 SKUs ativos e 15 faltantes em "Mais Bebe"; a atualização incluirá essas linhas com contagem vazia.
 - **EuroRoma:** o catálogo contém 300 SKUs ativos, porém algumas contagens estão em blocos A:C/E:G e em layouts por cor sem SKU, como "NATURAL" e "Barbante N6". O módulo novo **bloqueia a atualização** dessas abas até serem convertidas para A:F com SKU explícito e histórico de contagens preservado.
 - **Novos fornecedores:** o módulo 06 não contém CNPJ, prefixo, nome de produto nem exceções de marca. O núcleo de autorização 01_Config_Nucleo.gs ainda verifica uma lista fechada de montagens no perfil PRODUCAO_ASSISTIDA; para adicionar fornecedores novos, essa autorização deve evoluir para conferência dinâmica do cadastro Fornecedores da Consolidadora, em alteração separada e testada.
 - PRODUCAO_ASSISTIDA designa o perfil técnico do pacote. **Todos os registros continuam sendo dados de testes** enquanto a operação real não for formalmente iniciada.
