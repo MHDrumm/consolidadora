@@ -4,12 +4,12 @@ const {join} = require('node:path');
 const {createContext, runInContext} = require('node:vm');
 const test = require('node:test');
 
-function carregar(pasta, globals = {}) {
+function carregar(pasta, globals = {}, configurar = s=>s) {
   const dir = join(__dirname, '..', pasta);
   const fonte = readdirSync(dir).filter(nome => nome.endsWith('.gs')).sort()
     .map(nome => readFileSync(join(dir, nome), 'utf8')).join('\n');
   const ctx = createContext(globals);
-  runInContext(fonte, ctx);
+  runInContext(configurar(fonte), ctx);
   return ctx;
 }
 
@@ -47,7 +47,7 @@ test('Contenção evita efeitos, confirma flush sob lock e libera em falha', () 
   assert.deepEqual(eventos, ['tentar', 'liberar']);
 });
 
-test('Gatilho e painel importam o histórico concluído e o legado uma única vez', () => {
+test('Gatilho e painel importam o histórico concluído uma única vez e rejeitam o legado', () => {
   const cnpj = '07182774000120';
   const cabecalho = ['COD','COD FORN','PRODUTO','COR','QUANTIDADE','UNIDADE','UN POR PACOTE','NOME COR','$ UN','$'];
   const valores = [cabecalho, ['SKU','120/100','Barbante','100',4,'UN',1,'Cru',10,40]];
@@ -61,8 +61,10 @@ test('Gatilho e painel importam o histórico concluído e o legado uma única ve
     }
   }));
   const indice = {getLastRow: () => 6, getRange: () => ({getDisplayValues: () => [['ER-20261116-001'], ['ER-20261116-002'], ['']]})};
+  let incluirLegado = true;
   const ctx = carregar('pacote', {
-    SpreadsheetApp: {openById: () => ({getSheets: () => abas, getSheetByName: () => indice}), flush() {}},
+    Logger:{log() {}},
+    SpreadsheetApp: {openById: () => ({getSheets: () => incluirLegado ? abas : abas.slice(0,2), getSheetByName: () => indice}), flush() {}},
     LockService: {getScriptLock: () => ({tryLock: () => true, releaseLock() {}})}
   });
   const c = {fontes: {lista: [{id: 'EUROROMA', nome: 'EuroRoma', cnpj, ativo: 'SIM', montagem: 'M', historico: 'H'}]},
@@ -71,15 +73,18 @@ test('Gatilho e painel importam o histórico concluído e o legado uma única ve
   ctx.ceFornecedor_ = () => ({cadastro: true});
   ctx.ceCatalogo_ = () => new Set(['120/100|UN']);
   ctx.cePut_ = (t, r) => t.idx.set(r.id, r);
+  assert.throws(()=>ctx.f135SincronizacaoAgendada(), /Historico nao foi concluido/);
+  assert.equal(c.itens.idx.size, 0);
+  incluirLegado = false;
   const primeira = ctx.f135SincronizacaoAgendada();
-  assert.equal(primeira.lotesNovos, 2);
+  assert.equal(primeira.lotesNovos, 1);
   assert.equal(primeira.homologacoes, 0);
   assert.equal(primeira.historicosEmPreparacao, 1);
-  assert.equal(c.itens.idx.size, 2);
+  assert.equal(c.itens.idx.size, 1);
   assert.equal(c.lotes.idx.has('EUROROMA|' + abas[0].getName()), false);
   const segunda = ctx.ceManutencao({acao: 'SINCRONIZAR', confirmado: true});
   assert.equal(segunda.lotesNovos, 0);
-  assert.equal(segunda.itensExistentes, 2);
+  assert.equal(segunda.itensExistentes, 1);
 });
 
 test('XML bloqueia DTD antes do parser e mantém importação manual', () => {
@@ -87,14 +92,17 @@ test('XML bloqueia DTD antes do parser e mantém importação manual', () => {
   assert.throws(() => ctx.ceLerXml_('<!DOCTYPE x><x/>', 'x.xml'), /DTD/);
 });
 
-test('Integrações de escrita e exportação ficam bloqueadas antes de abrir serviços', () => {
+test('Publicação assistida exige confirmação e exportação fica bloqueada no LAB', () => {
   const ctx = carregar('pacote');
   assert.throws(() => ctx.ceSaldosLabAplicar_({}, 'PAINEL'), /bloqueada/);
-  assert.throws(() => ctx.publicarSaldosConsolidadoraV3(), /BLOQUEAD[OA]/);
+  assert.throws(() => ctx.ceSaldosAssistidosValidarConfirmacao_(undefined,{}), /Confirmação humana/);
+  ctx.ceSaldosLabToken_ = () => 'token-da-previa';
+  assert.throws(() => ctx.ceSaldosAssistidosValidarConfirmacao_({confirmado:true,token:'errado'},
+    {destinos:[{}],aprovados:[{}],bloqueados:[]}), /Prévia expirada/);
   assert.equal(typeof ctx.enviarFinanceiroConsolidadoraV3,'undefined');
-  const fornecedor = carregar('pedidos/comum');
+  const fornecedor = carregar('pedidos/comum', {}, s=>s.replace("const PED_PERFIL_INSTALACAO = 'PRODUCAO_ASSISTIDA'","const PED_PERFIL_INSTALACAO = 'LAB'"));
   for (const nome of ['gerarPDF', 'gerarXLSX', 'gerarPDFeXLSX']) {
-    assert.throws(() => fornecedor[nome](), /bloqueada/);
+    assert.throws(() => fornecedor[nome](), /desativada fora do perfil/);
   }
 });
 
@@ -136,7 +144,7 @@ test('Importação manual de XML fictício retoma falha e rejeita chave divergen
     SpreadsheetApp: {flush() {}}
   });
   const tabela = () => ({idx:new Map(), lista:[]});
-  const c = {nfs:tabela(), nfItens:tabela(), parcelas:tabela(), movimentos:tabela()};
+  const c = {nfs:tabela(), nfItens:tabela(), parcelas:tabela(), movimentos:tabela(), fila:tabela()};
   const {createHash} = require('node:crypto');
   ctx.ceHash_ = v => createHash('sha256').update(ctx.ceStable_(v)).digest('hex');
   ctx.ceContexto_ = () => c;
@@ -206,10 +214,16 @@ test('Montagem grava histórico de teste, publica marcador após índice e limpa
   ctx.pedNumero_ = () => 'CI-20261116-002';
   ctx.pedValidarReservaF13_4_ = () => eventos.push('reserva');
   ctx.pedSnapshot_ = () => [['SKU','120/100','Barbante','100',4,'UN',1,'Cru',10,40]];
-  ctx.pedPastaPDF_ = () => assert.fail('O salvamento tentou acessar exportação');
+  ctx.pedAssinaturaPedidoF13_4_ = () => ({hash:'fixture'});
+  ctx.pedPastaPDF_ = () => 'PASTA';
+  ctx.pedPDFConferido_ = (pasta, numero, hash) => {
+    assert.deepEqual([pasta,numero,hash],['PASTA','CI-20261116-002','fixture']);
+    eventos.push('pdf');
+  };
+  ctx.pedLimparContagens_ = () => eventos.push('contagens');
   ctx.pedEmitir_ = payload => payload;
   ctx.conciliarReservasSalvasF13_2 = () => eventos.push('conciliar');
   const resposta = ctx.salvarPedido();
   assert.equal(resposta.numero, 'CI-20261116-002');
-  assert.deepEqual(eventos, ['reserva','PREPARADO','flush','indice','flush','CONCLUIDO','flush','limpeza','flush','liberar','conciliar']);
+  assert.deepEqual(eventos, ['reserva','pdf','PREPARADO','flush','indice','flush','CONCLUIDO','flush','limpeza','contagens','flush','liberar','conciliar']);
 });

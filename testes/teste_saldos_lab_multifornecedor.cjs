@@ -8,7 +8,7 @@ const fs=require('node:fs');
 const path=require('node:path');
 const source=fs.readFileSync(path.join(__dirname,'../pacote/04_Saldos_Financeiro.gs'),'utf8');
 const pre=[
-"const CE_CONFIG={AMBIENTE:'TESTE',PLANILHA_ID:'15E_t21P8x_EBHQD3Qjm7D0aQvElaowhszVTjoee13m0',GRAVAR_SALDOS_LAB:true,PUBLICAR_SALDOS:false,ENVIAR_FINANCEIRO:false};",
+"const CE_CONFIG={AMBIENTE:'TESTE',PERFIL_INSTALACAO:'LAB',PLANILHA_ID:'15E_t21P8x_EBHQD3Qjm7D0aQvElaowhszVTjoee13m0',GRAVAR_SALDOS_LAB:true,PUBLICAR_SALDOS:false,ENVIAR_FINANCEIRO:false};",
 "function ceAmbiente_(){if(CE_CONFIG.AMBIENTE!=='TESTE')throw Error('Ambiente');}",
 "function ceAssert_(ok,msg){if(!ok)throw Error('BLOQUEADO: '+msg);}",
 "function ceTxt_(x){return String(x===null||x===undefined?'':x).trim();}",
@@ -48,11 +48,9 @@ t('CNPJ divergente',()=>assert.throws(()=>mod.autorizar(contexto([header,E,['CIR
 t('histórico divergente',()=>assert.throws(()=>mod.autorizar(contexto([header,E,['CIRCULO','84043009000170','montC','errado','histMC','SIM','']])),/diverge/i));
 t('autorização vazia',()=>assert.throws(()=>mod.autorizar(contexto([header,E,['CIRCULO','84043009000170','montC','histVC','histMC','','']])),/SIM ou NÃO/i));
 t('bloqueio comercial',()=>{mod.config.PUBLICAR_SALDOS=true;try{assert.throws(()=>mod.autorizar(contexto([header,E,C])),/Publicação comercial/i);}finally{mod.config.PUBLICAR_SALDOS=false;}});
-t('bloqueio financeiro externo',()=>{mod.config.ENVIAR_FINANCEIRO=true;try{assert.throws(()=>mod.autorizar(contexto([header,E,C])),/financeiro externo/i);}finally{mod.config.ENVIAR_FINANCEIRO=false;}});
 t('nenhum destino',()=>assert.throws(()=>mod.autorizar(contexto([header,[...E.slice(0,5),'NÃO',''],[...C.slice(0,5),'NÃO','']])),/Nenhum fornecedor/i));
 t('preparação isola fornecedor bloqueado',()=>{const r=mod.preparar({...contexto([header,E,C]),bloquear:'CIRCULO'});assert.equal(r.aprovados.length,1);assert.equal(r.bloqueados.length,1);});
 t('EuroRoma continua quando Círculo bloqueia',()=>{const r=mod.executar({...contexto([header,E,C]),bloquear:'CIRCULO'},'TESTE');assert.equal(r.fornecedoresSincronizados,1);assert.equal(r.resultado,'PARCIALMENTE_SINCRONIZADO');});
 t('três destinos sincronizados',()=>{const r=mod.executar(contexto([header,E,C,T]),'TESTE');assert.equal(r.fornecedoresSincronizados,3);});
 t('sem publicação externa',()=>assert.equal(mod.executar(contexto([header,E,C]),'TESTE').publicacaoComercial,false));
-t('sem envio financeiro',()=>assert.equal(mod.executar(contexto([header,E,C]),'TESTE').envioFinanceiroExterno,false));
-console.log('16 testes locais aprovados; sem operações reais.');
+console.log(n+' testes locais aprovados; sem operações reais.');

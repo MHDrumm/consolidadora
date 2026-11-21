@@ -33,7 +33,7 @@ pedido.rows[10][5]=3;pedido.rows[10][6]=0;pedido.rows[202][5]=0;pedido.rows[202]
 for(const r of [10,202])for(const k of [5,6])pedido.notes[r][k]='TESTE: saldo aplicado manualmente na etapa anterior';
 const ctx={
   console,Logger:{log:()=>{}},SpreadsheetApp:{openById:id=>{assert.strictEqual(id,uid);return book;},flush:()=>{}},
-  CE_CONFIG:{AMBIENTE:'TESTE',PLANILHA_ID:v3,GRAVAR_SALDOS_LAB:true,PUBLICAR_SALDOS:false,ENVIAR_FINANCEIRO:false},
+  CE_CONFIG:{AMBIENTE:'TESTE',PERFIL_INSTALACAO:'LAB',PLANILHA_ID:v3,GRAVAR_SALDOS_LAB:true,PUBLICAR_SALDOS:false,ENVIAR_FINANCEIRO:false},
   ceTxt_:x=>x===null||x===undefined?'':String(x).trim(),
   ceNorm_:x=>x===null||x===undefined?'':String(x).trim().normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase().replace(/\s+/g,' '),
   ceCnpj_:x=>String(x).replace(/\D/g,'').padStart(14,'0'),

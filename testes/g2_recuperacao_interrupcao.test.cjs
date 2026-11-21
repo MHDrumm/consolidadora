@@ -45,6 +45,7 @@ function ensaioPedido(ponto) {
     'cePedidoBase_','ceMesmos_','ceCell_','ceComMeta_','cePut_',
     'ceAtualizarSaldos_','ceAtualizarTriagem_','ceEtiqueta_'];
   const aplicar=new Function(...deps,corpo(modPedido,'ceAplicarPedido_','ceTriagem_')+
+    corpo(modPedido,'ceDecisaoRevisaoPedido_','ceAtualizarTriagem_')+
     '\nreturn ceAplicarPedido_;')(
       {AMBIENTE:'TESTE'},err,meta,hash,()=>momento,()=>({fonte:{}}),
       ()=>new Set(['SKU|UN']),()=> 'original',

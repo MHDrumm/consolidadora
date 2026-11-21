@@ -142,7 +142,18 @@ test('Formula sugerida é parametrizada por unidade por pacote, nao por forneced
   const f=ctx.pedEstrFormulaSugerido_();
   assert.match(f,/RC\[3\]/);
   assert.match(f,/ROUNDUP/);
+  assert.match(f,/IF\(OR\(RC\[2\]="PT";RC\[3\]="";RC\[3\]<=1\);1;RC\[3\]\)/);
   assert.doesNotMatch(f,/EUROROMA|CIRCULO/);
+});
+test('Montagem escreve parâmetros vivos J:N, com consulta exata pelo SKU da linha',()=>{
+  const formulas=ctx.pedEstrFormulasCadastro_(37);
+  assert.equal(formulas.length,5);
+  ['I','H','J','K','L'].forEach((col,i)=>{
+    assert.ok(formulas[i].includes('Cadastro!$'+col+'$2:$'+col));
+    assert.ok(formulas[i].includes('MATCH($Q37;Cadastro!$A$2:$A;0)'));
+    assert.ok(formulas[i].includes('ISBLANK'));
+  });
+  assert.match(code,/getRange\(ini,10,cap,5\)\.setFormulas\(/);
 });
 test('Montagem rejeita pedidos com quantidade preenchida antes de reorganizar',()=>{
   const c=cat([row('X1','SIM','Amigurumi')]);

@@ -20,7 +20,7 @@ const PED_ESTRUTURA_ = Object.freeze({
   ABA_CADASTRO:'Cadastro', ABA_PEDIDO:'Pedido', ABA_MAPA:'Familias - Contagem',
   PRIMEIRA_CONTAGEM:3, CABECALHO_PEDIDO:10,
   CABECALHOS_CONTAGEM:['CÓD FORNECEDOR','PRODUTO / APRESENTAÇÃO',
-    'COR / TAMANHO','NOME DA COR','CONTAGEM (UN)','SKU'],
+    'COR / TAMANHO','NOME DA COR','CONTAGEM','SKU'],
   COLUNAS_PEDIDO:['COD FORN','PRODUTO','COR','NOME COR','CONTAGEM',
     'SALDO FÁBRICA','EM TRANSPORTE','SUGERIDO','QTD PEDIR','UNIDADE',
     'UN/PACOTE','ESTOQUE MÍN.','ESTOQUE MÁX.','PREÇO UN (R$)',
@@ -190,13 +190,21 @@ function pedEstrFormulaContagem_(aba,limite) {
   return '=IF(RC17="";"";IFNA(IF(INDEX('+e+';MATCH(RC17;'+f+';0))="";"";'+
     'INDEX('+e+';MATCH(RC17;'+f+';0)));""))';
 }
+function pedEstrFormulasCadastro_(linha) {
+  const sku='$Q'+linha;
+  // Colunas J:N do Pedido correspondem a I, H, J, K e L do Cadastro.
+  return ['I','H','J','K','L'].map(function(coluna){
+    const ref='INDEX(Cadastro!$'+coluna+'$2:$'+coluna+';MATCH('+sku+';Cadastro!$A$2:$A;0))';
+    return '=IF('+sku+'="";"";IFNA(IF(ISBLANK('+ref+');"";'+ref+');""))';
+  });
+}
 function pedEstrFormulaSugerido_() {
-  // Estoques e contagem sempre em unidades; K indica unidades por pacote.
-  // Se K for maior que 1, sugerir numero de pacotes arredondando para cima.
+  // Para PT, contagem, saldos e limites ja estao em pacotes.
+  // Nas demais unidades, a embalagem pode definir o multiplo de compra.
   return '=IF(OR(RC[4]="";RC[5]="";RC[-3]="";RC[-2]="";RC[-1]="";'+
     'RC[5]<RC[4]);"";IF(SUM(RC[-3]:RC[-1])<RC[4];'+
     'ROUNDUP(MAX(0;RC[5]-SUM(RC[-3]:RC[-1]))/'+
-    'IF(OR(RC[3]="";RC[3]<=1);1;RC[3]);0);0))';
+    'IF(OR(RC[2]="PT";RC[3]="";RC[3]<=1);1;RC[3]);0);0))';
 }
 function pedEstrFormulaTotal_() {
   return '=IF(OR(RC[-6]="";RC[-1]="");"";RC[-6]*RC[-1])';
@@ -234,19 +242,18 @@ function pedEstrPlanejarMontagem_(ss,cfg,catalogo,mapeamento,contagens){
           '. Nao reposicionar dados de saldo.');
     }
   }
-  // Formula H e O acompanham o SKU; para SKUs novos usa regra parametrizada
-  // pelos dados padronizados (unidades por pacote em Cadastro!H).
+  // Preserva regras especificas de H/O por SKU. A sugestao em PT usa pacotes em toda a linha.
   const contar=[],a4=[],jn=[],pr=[],h=[],o=[];
   const alcances=Object.create(null);
   contagens.planos.forEach(function(p){alcances[p.aba]=p.alcanceFormula;});
-  catalogo.ativos.forEach(function(it){
+  catalogo.ativos.forEach(function(it,indice){
     const n=mapeamento.mapa[pedEstrChave_(it.familia)];
     contar.push([pedEstrFormulaContagem_(n,alcances[n])]);
     a4.push([it.fornecedor,it.produto,it.cor,it.nomeCor]);
-    jn.push([it.unidade,it.unPacote,it.min,it.max,it.preco]);
+    jn.push(pedEstrFormulasCadastro_(ini+indice));
     pr.push([it.interno,it.sku,it.familia]);
     const old=skus[it.sku],hExist=old===undefined?'':f[old][7];
-    h.push([hExist||pedEstrFormulaSugerido_()]);
+    h.push([pedEstrNorm_(it.unidade)==='PT'?pedEstrFormulaSugerido_():hExist||pedEstrFormulaSugerido_()]);
     const oExist=old===undefined?'':f[old][14];
     o.push([oExist||pedEstrFormulaTotal_()]);
   });
@@ -370,7 +377,7 @@ function pedEstrBlocoPreencher_(linhas,cap,colunas){
 function pedEstrAplicarMontagem_(p){
   const m=p.montagem,sh=m.pedido,ini=m.ini,cap=m.cap;
   sh.getRange(ini,1,cap,4).setValues(pedEstrBlocoPreencher_(m.a4,cap,4));
-  sh.getRange(ini,10,cap,5).setValues(pedEstrBlocoPreencher_(m.jn,cap,5));
+  sh.getRange(ini,10,cap,5).setFormulas(pedEstrBlocoPreencher_(m.jn,cap,5));
   sh.getRange(ini,16,cap,3).setValues(pedEstrBlocoPreencher_(m.pr,cap,3));
   sh.getRange(ini,5,cap,1).setFormulasR1C1(pedEstrBlocoPreencher_(m.contar,cap,1));
   sh.getRange(ini,8,cap,1).setFormulasR1C1(pedEstrBlocoPreencher_(m.h,cap,1));
