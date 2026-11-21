@@ -1,5 +1,5 @@
 /**
- * MODULO OPCIONAL - ARQUIVAMENTO MENSAL DE XMLs (NAO INSTALAR AINDA)
+ * MODULO OPCIONAL - ARQUIVAMENTO MENSAL XML (TESTES LIVRES, INSTALACAO MANUAL)
  * V3.0.5 LAB - nao altera o gatilho f135SincronizacaoAgendada.
  *
  * Requer os modulos 01/03 da Consolidadora V3, inclusive ceContexto_,
@@ -7,7 +7,7 @@
  * Somente TESTE. Nao cria pastas nem move arquivos em PREVIA.
  */
 const CE_ARQUIVAMENTO_XML = Object.freeze({
-  HABILITADO: false, // ALTERAR APENAS APOS VALIDAR EM COPIA DO LAB
+  HABILITADO: true, // Disponivel em TESTES LIVRES; gatilho so e instalado por comando explicito.
   RAIZ_ID: '19bTKlyYiWpedZvyq4ufA4Ou1-BZpNPck', // XML Recebidos
   ENTRADA_ID: '1EC43U2jyUUBV9aM2a-TzuV5exoqsNKIF', // Entrada
   FUSO: 'America/Sao_Paulo',
@@ -23,11 +23,14 @@ const CE_ARQ_MESES = Object.freeze([
 ]);
 
 function ceArqXmlGuarda_() {
-  ceAssert_(CE_CONFIG.AMBIENTE === 'TESTE' &&
-    CE_CONFIG.PLANILHA_ID === '15E_t21P8x_EBHQD3Qjm7D0aQvElaowhszVTjoee13m0' &&
+  ceAssert_((CE_CONFIG.AMBIENTE === 'TESTE'&&
+      CE_CONFIG.PLANILHA_ID === CE_ISOLAMENTO.LAB_PLANILHA||
+      CE_CONFIG.MODO_TESTES_LIVRES === true&&
+      CE_CONFIG.PERFIL_INSTALACAO === 'PRODUCAO_ASSISTIDA'&&
+      CE_CONFIG.PLANILHA_ID === CE_ISOLAMENTO.PRODUCAO_ASSISTIDA_PLANILHA)&&
     CE_CONFIG.PASTA_XML_ID === CE_ARQUIVAMENTO_XML.ENTRADA_ID &&
     CE_CONFIG.PUBLICAR_SALDOS === false,
-    'Arquivamento opcional permitido somente na V3 TESTE autorizada.');
+    'Arquivamento requer LAB ou TESTES LIVRES com pastas de origem autorizadas.');
   const raiz = DriveApp.getFolderById(CE_ARQUIVAMENTO_XML.RAIZ_ID);
   const entrada = DriveApp.getFolderById(CE_ARQUIVAMENTO_XML.ENTRADA_ID);
   const pais = entrada.getParents(), ids = [];
@@ -131,7 +134,7 @@ function ceArqXmlAnalisarArquivo_(c,f,raiz,competenciaAtual,cache) {
   try {
     const blob=f.getBlob(),doc=ceLerXml_(blob.getDataAsString('UTF-8'),nome);
     const nf=c.nfs.idx.get(doc.nf.chave),meta=nf&&ceMeta_(nf.status).registro;
-    if(!nf||!meta||meta.tipo!=='NF'||meta.ambiente!=='TESTE'||
+    if(!nf||!meta||meta.tipo!=='NF'||meta.ambiente!==CE_CONFIG.AMBIENTE||
       !meta.xml||meta.xml.estado!=='CONCLUIDO')
       return Object.assign(base,{situacao:'AGUARDANDO_IMPORTACAO'});
     ceAssert_(nf.arquivo===nome&&nf.chave===doc.nf.chave&&
@@ -197,7 +200,7 @@ function ceArqXmlPlano_(c, agora) {
   const lote=candidatos.slice(0,CE_ARQUIVAMENTO_XML.MAX_MOVER);
   const token=ceHash_([CE_CONFIG.AMBIENTE,competenciaAtual,pastas.entrada.getId(),
     analises.map(a=>[a.id,a.nome,a.situacao,a.docHash||'',a.sha256||'',a.modificado||'',a.destino||'',a.copiasDestino||0,a.nomeDiferente||false,a.motivo||''])]);
-  return {ambiente:'TESTE',modo:'PREVIA_SEM_MOVIMENTACAO',
+  return {ambiente:CE_CONFIG.AMBIENTE,dadosDeTeste:true,modo:'PREVIA_SEM_MOVIMENTACAO',
     competenciaAtual, origem:pastas.entrada.getId(), raiz:pastas.raiz.getId(),
     habilitado:CE_ARQUIVAMENTO_XML.HABILITADO, inspecionados:vistos,
     maisArquivos, aptos:aptos.length,duplicadosParaArquivar:duplicados.length,
@@ -336,7 +339,7 @@ function ceArqXmlExecutar_(plano,automatico) {
     }
   }
   const relatorio=ceArqXmlRelatorioMensal_(plano,movidos,bloqueados,automatico);
-  return {ambiente:'TESTE',origem:automatico?'GATILHO_MENSAL':'CONFIRMACAO_MANUAL',
+  return {ambiente:CE_CONFIG.AMBIENTE,dadosDeTeste:true,origem:automatico?'GATILHO_MENSAL':'CONFIRMACAO_MANUAL',
     movidos,bloqueados,quantidade:movidos.length,
     restantes:plano.candidatos-movidos.length,maisArquivos:plano.maisArquivos,
     relatorio,publicacaoComercial:false};
@@ -357,7 +360,7 @@ function arquivarXmlsMensalmenteV3() {
     const dia=Utilities.formatDate(new Date(),CE_ARQUIVAMENTO_XML.FUSO,'d');
     if (dia!=='1') return {resultado:'FORA_DO_DIA_MENSAL',movidos:0};
     if (!CE_ARQUIVAMENTO_XML.HABILITADO)
-      return {resultado:'DESATIVADO',movidos:0,ambiente:'TESTE'};
+      return {resultado:'DESATIVADO',movidos:0,ambiente:CE_CONFIG.AMBIENTE};
     const p=ceArqXmlPlano_(ceContexto_(),new Date());
     return ceArqXmlExecutar_(p,true);
   });
@@ -379,7 +382,7 @@ function instalarGatilhoArquivamentoXmlMensalV3() {
       .timeBased().onMonthDay(CE_ARQUIVAMENTO_XML.DIA_MENSAL)
       .atHour(CE_ARQUIVAMENTO_XML.HORA_MENSAL)
       .inTimezone(CE_ARQUIVAMENTO_XML.FUSO).create();
-  return {gatilhos:1,intervalo:'DIA 1 - MENSAL',ambiente:'TESTE'};
+  return {gatilhos:1,intervalo:'DIA 1 - MENSAL',ambiente:CE_CONFIG.AMBIENTE,dadosDeTeste:true};
 }
 function desinstalarGatilhoArquivamentoXmlMensalV3() {
   const ts=ScriptApp.getProjectTriggers().filter(t=>
