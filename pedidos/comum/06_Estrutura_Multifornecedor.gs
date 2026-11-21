@@ -120,6 +120,58 @@ function pedEstrContagemFormatoValido_(cab) {
     n[1].indexOf('PRODUTO')===0 && !!n[2] && !!n[3] &&
     n[4].indexOf('CONTAGEM')===0 && n[5]==='SKU';
 }
+/** Limpa apenas entradas de contagem associadas a um SKU da família. */
+function pedEstrLimparContagensSalvas_(ss){
+  const cadastro=ss.getSheetByName(PED_ESTRUTURA_.ABA_CADASTRO);
+  if(!cadastro||cadastro.getLastRow()<2)pedEstrErr_('Cadastro indisponível para limpar contagens.');
+  const familias=Object.create(null),ordem=[],skus=new Map();
+  const dados=cadastro.getRange(1,1,cadastro.getLastRow(),5).getDisplayValues();
+  if(pedEstrNorm_(dados[0][0])!=='SKU'||pedEstrNorm_(dados[0][4])!=='FAMILIA')
+    pedEstrErr_('Cabeçalho do Cadastro incompatível com a limpeza de contagens.');
+  dados.slice(1).forEach(function(r){
+    const sku=pedEstrTexto_(r[0]),nome=pedEstrTexto_(r[4]),chave=pedEstrChave_(nome);
+    if(!sku||!chave)return;
+    if(!familias[chave]){familias[chave]={nome:nome};ordem.push(chave);}
+    skus.set(sku,skus.has(sku)?null:chave);
+  });
+  const {mapa}=pedEstrMapeamento_(ss,{familias,ordem});
+  const avisos=[];
+  let celulasLimpas=0;
+  ordem.forEach(function(chave){
+    const nome=mapa[chave],aba=ss.getSheetByName(nome);
+    try {
+      if(!aba||aba.isSheetHidden()||aba.getMaxColumns()<6||aba.getLastRow()<2||
+        !pedEstrContagemFormatoValido_(aba.getRange(2,1,1,6).getDisplayValues()[0])){
+        avisos.push(nome+': aba ausente, oculta ou fora do padrão.');
+        return;
+      }
+      const quantidade=aba.getLastRow()-2;
+      if(!quantidade)return;
+      const valores=aba.getRange(3,5,quantidade,2).getValues();
+      const formulas=aba.getRange(3,5,quantidade,1).getFormulas();
+      const alvos=[];
+      let preservadas=0;
+      valores.forEach(function(r,i){
+        const valor=r[0],sku=pedEstrTexto_(r[1]);
+        if(!pedEstrContemValor_(valor)&&!formulas[i][0])return;
+        if(formulas[i][0]||skus.get(sku)!==chave||
+          typeof valor!=='number'||!Number.isFinite(valor)||valor<0){
+          preservadas++;
+          return;
+        }
+        alvos.push('E'+(i+3));
+      });
+      if(alvos.length){
+        aba.getRangeList(alvos).clearContent();
+        celulasLimpas+=alvos.length;
+      }
+      if(preservadas)avisos.push(nome+': '+preservadas+' célula(s) preservada(s) para conferência.');
+    } catch(erro) {
+      avisos.push(nome+': falha ao limpar. '+String(erro.message||erro));
+    }
+  });
+  return {celulasLimpas,avisos};
+}
 function pedEstrPlanejarContagem_(ss,catalogo,mapeamento){
   const planos=[],indiceGlobal=Object.create(null);
   catalogo.ordem.forEach(function(chave){
@@ -475,7 +527,7 @@ function pedEstrExecutar_(tipo){
   if(ui.alert('Atualizacao padronizada de pedidos',
     pedEstrResumo_(preview,tipo)+'\n\nConfirmar?',ui.ButtonSet.YES_NO)!==ui.Button.YES)
     return {status:'CANCELADO',dadosAlterados:0};
-  const lock=LockService.getDocumentLock()||LockService.getScriptLock();
+  const lock=LockService.getScriptLock();
   if(!lock.tryLock(30000))pedEstrErr_('Outra atualizacao esta em andamento.');
   try {
     const p=pedEstrObterPlano_(tipo);

@@ -220,10 +220,14 @@ test('Montagem grava histórico de teste, publica marcador após índice e limpa
     assert.deepEqual([pasta,numero,hash],['PASTA','CI-20261116-002','fixture']);
     eventos.push('pdf');
   };
-  ctx.pedLimparContagens_ = () => eventos.push('contagens');
+  ctx.pedLimparContagens_ = () => {
+    eventos.push('contagens');
+    return {celulasLimpas:2,avisos:[]};
+  };
   ctx.pedEmitir_ = payload => payload;
   ctx.conciliarReservasSalvasF13_2 = () => eventos.push('conciliar');
   const resposta = ctx.salvarPedido();
   assert.equal(resposta.numero, 'CI-20261116-002');
+  assert.equal(resposta.limpezaContagens.celulasLimpas,2);
   assert.deepEqual(eventos, ['reserva','pdf','PREPARADO','flush','indice','flush','CONCLUIDO','flush','limpeza','contagens','flush','liberar','conciliar']);
 });

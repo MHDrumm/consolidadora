@@ -35,6 +35,8 @@ Não instalar junto do `Codigo.gs`, F13.2, F13.3, F13.4 ou F13.8 antigos que dup
 | Última linha | `360` | `2294` |
 | Pasta PDF/XLSX | `1M5y3UQKO8eGF9IfO-7qwrTzOsMch9Dr9` | `1Ah36Uhgsxl4BK_hDLkSVEy4nIfrJ1qEz` |
 
+Ao salvar um pedido, após gravar a aba de histórico e o Índice, o script limpa `Pedido!I` e as contagens digitadas dos SKUs reconhecidos nas abas padronizadas da montagem, inclusive zero. A rotina usa a família do Cadastro e o mapa `Familias - Contagem` quando presente. Abas ocultas, ausentes ou legadas, fórmulas e células sem SKU confirmado ficam preservadas e são sinalizadas no retorno. O histórico conserva a foto dos itens pedidos e os saldos F/G permanecem na montagem.
+
 ## Estrutura padronizada de cadastro, contagens e montagem (módulo 06)
 
 **Regra única, independente do fornecedor:**

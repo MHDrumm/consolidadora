@@ -237,3 +237,42 @@ test('Montagem comporta 327 ativos até a linha 337 e usa o limite da aba de con
   assert.match(montagem.jn[326][0],/MATCH\(\$Q337/);
   assert.match(montagem.contar[326][0],/R3C6:R330C6/);
 });
+
+test('Limpeza do pedido acompanha o mapa e preserva fórmulas, abas fora do padrão e contagens sem SKU válido',()=>{
+  const cadastro=fakeSheet('Cadastro',[header,
+    row('X1','SIM','Fios'),row('X2','NÃO','Fios'),row('X3','SIM','Fios'),
+    row('L1','SIM','Legado'),row('O1','SIM','Oculto'),row('M1','SIM','Faltante')]);
+  const mapa=fakeSheet('Familias - Contagem',[
+    ['FAMÍLIA','ABA CONTAGEM'],['Fios','Fios renomeados']]);
+  const ok=countSheet('Fios renomeados',[
+    ['001','Produto','1','Cor',0,'X1'],
+    ['002','Produto','2','Cor',9,'X2'],
+    ['003','Produto','3','Cor',3,'X3'],
+    ['004','Produto','4','Cor',4,'desconhecido'],
+    ['005','Produto','5','Cor',5,'L1'],
+    ['006','Produto','6','Cor','recontar','X1']]);
+  ok.formulas[4][4]='=1+2';
+  const legado=fakeSheet('Legado',[['LEGADO'],['COD','COR','CONTAGEM'],['1','Verde',7]]);
+  const oculto=countSheet('Oculto',[['001','Produto','1','Cor',8,'O1']]);
+  const backup=countSheet('Fios',[['001','Produto','1','Cor',10,'X1']]);
+  const limpas=[];
+  [ok,legado,oculto,backup].forEach(s=>{
+    s.isSheetHidden=()=>s===oculto;
+    s.getRangeList=refs=>({clearContent(){
+      refs.forEach(ref=>{
+        limpas.push(s.getName()+'!'+ref);
+        s.cells[Number(ref.slice(1))-1][4]='';
+      });
+    }});
+  });
+  const ss=fakeSpreadsheet([cadastro,mapa,ok,legado,oculto,backup]);
+  const r=ctx.pedEstrLimparContagensSalvas_(ss);
+  assert.deepEqual(limpas,['Fios renomeados!E3','Fios renomeados!E4']);
+  assert.equal(r.celulasLimpas,2);
+  assert.equal(r.avisos.length,4);
+  assert.equal(ok.formulas[4][4],'=1+2');
+  assert.deepEqual(ok.cells.slice(4,8).map(x=>x[4]),[3,4,5,'recontar']);
+  assert.equal(legado.cells[2][2],7);
+  assert.equal(oculto.cells[2][4],8);
+  assert.equal(backup.cells[2][4],10);
+});
