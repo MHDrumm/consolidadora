@@ -40,17 +40,24 @@ function diagnosticarConsolidadoraV3() {
   const ts=ScriptApp.getProjectTriggers().map(t=>t.getHandlerFunction()),agendados=ts.filter(x=>x==='f135SincronizacaoAgendada').length;
 
   const esperados=CE_CONFIG.PERFIL_INSTALACAO==='LAB'?1:0,
-    instalacaoReal=CE_CONFIG.PERFIL_INSTALACAO==='PRODUCAO_ASSISTIDA';
-  if(agendados!==esperados) {
+    instalacaoReal=CE_CONFIG.PERFIL_INSTALACAO==='PRODUCAO_ASSISTIDA',
+    livre=instalacaoReal&&CE_CONFIG.MODO_TESTES_LIVRES===true;
+  if(livre?agendados>1:agendados!==esperados) {
     const aviso='Perfil '+CE_CONFIG.PERFIL_INSTALACAO+
-      ': esperados '+esperados+' gatilhos f135; encontrados '+agendados+'.';
+      ': gatilho F135 '+(livre?'opcional (0 ou 1)':'esperado '+esperados)+
+      '; encontrados '+agendados+'.';
     (instalacaoReal?erros:avisos).push(aviso);
   }
-  ts.filter(n=>n!=='f135SincronizacaoAgendada').forEach(n=>
+  const mensais=ts.filter(n=>n==='arquivarXmlsMensalmenteV3').length;
+  if(mensais>1)erros.push('Gatilhos mensais duplicados: '+mensais);
+  ts.filter(n=>n!=='f135SincronizacaoAgendada'&&
+    !(livre&&n==='arquivarXmlsMensalmenteV3')).forEach(n=>
     (instalacaoReal?erros:avisos).push('Gatilho fora do fluxo V3: '+n));
   const r={versao:CE_CONFIG.VERSAO,ambiente:CE_CONFIG.AMBIENTE,perfilInstalacao:CE_CONFIG.PERFIL_INSTALACAO,gatilhosEsperados:esperados,status:erros.length?'INTEGRIDADE_COM_ERROS':incompletas.length?'RETOMADA_NECESSARIA':'INTEGRIDADE_OK',
     tabelas:Object.fromEntries(Object.keys(CE_TABELAS).map(k=>[k,c[k].lista.length])),totalErros:erros.length,erros:erros.slice(0,25),operacoesIncompletas:incompletas.slice(0,25),
-    totalAvisos:avisos.length,avisos:avisos.slice(0,25),gatilhos:ts,publicacaoExterna:false,dadosAlterados:0};
+    totalAvisos:avisos.length,avisos:avisos.slice(0,25),gatilhos:ts,gatilhoF135Opcional:livre,gatilhoMensalXmlOpcional:livre,
+    modoTestesLivres:CE_CONFIG.MODO_TESTES_LIVRES===true,
+    publicacaoExterna:false,dadosAlterados:0};
   Logger.log(JSON.stringify(r,null,2));return r;
 }
 function diagnosticarSincronizacaoAutomaticaF13_5() {
@@ -100,7 +107,7 @@ function testarRegrasConsolidadoraV3() {
     if(CE_CONFIG.PERFIL_INSTALACAO==='PRODUCAO_ASSISTIDA')
       bloqueia(()=>ceHistoricoLiberado_('','Pedido_exemplo'));
   });
-  teste('XML SEFAZ: homologação bloqueada na produção assistida',()=>{
+  teste('XML fiscal: simulacoes ficticias somente em testes livres',()=>{
     const ide=ambiente=>({getChildren:()=>[{
       getName:()=> 'tpAmb',getText:()=>ambiente
     }]});
@@ -109,6 +116,9 @@ function testarRegrasConsolidadoraV3() {
       bloqueia(()=>ceValidarAmbienteFiscal_(ide('2'),false));
       bloqueia(()=>ceValidarAmbienteFiscal_(ide('1'),true));
       bloqueia(()=>ceValidarAmbienteFiscal_(ide(''),false));
+      if(CE_CONFIG.MODO_TESTES_LIVRES===true&&CE_CONFIG.PERMITIR_XML_FICTICIO===true)
+        ceValidarAmbienteFiscal_(ide('2'),true);
+      else bloqueia(()=>ceValidarAmbienteFiscal_(ide('2'),true));
     }
   });
   teste('Fonte incompleta bloqueada',()=>bloqueia(()=>ceFontesDoCadastro_({lista:[
@@ -293,10 +303,26 @@ function testarRegrasConsolidadoraV3() {
     ceAssert_(s.candidatos[0].getName()==='CI.xml','Ordem do lote XML incorreta.');
   });
   teste('XML automatico respeita perfil e publicacao externa de saldos bloqueada',()=>ceAssert_(
-    CE_CONFIG.IMPORTAR_XMLS_AUTOMATICO===(CE_CONFIG.PERFIL_INSTALACAO==='LAB')&&
+    CE_CONFIG.IMPORTAR_XMLS_AUTOMATICO===(CE_CONFIG.PERFIL_INSTALACAO==='LAB'||
+      CE_CONFIG.MODO_TESTES_LIVRES===true)&&
     CE_CONFIG.MAX_XMLS_AUTO_POR_EXECUCAO===20&&
     CE_CONFIG.PUBLICAR_SALDOS===false,
     'Configuracao XML automatica indevida.'));
+
+  teste('Gatilho F135 liberado apenas em testes livres ou LAB',()=>{
+    if(CE_CONFIG.PERFIL_INSTALACAO==='LAB'||CE_CONFIG.MODO_TESTES_LIVRES===true)
+      ceGatilhoPermitido_(CE_CONFIG);
+    else bloqueia(()=>ceGatilhoPermitido_(CE_CONFIG));
+  });
+  teste('Modo livre exige isolamento e publicacao comercial generica desligada',()=>{
+    ceAssert_(CE_CONFIG.PUBLICAR_SALDOS===false,'Publicacao comercial generica habilitada.');
+    ceAssert_(CE_CONFIG.PERFIL_INSTALACAO!=='PRODUCAO_ASSISTIDA'||
+      CE_CONFIG.MODO_TESTES_LIVRES===true&&
+      CE_CONFIG.IMPORTAR_XMLS_AUTOMATICO===true&&
+      CE_CONFIG.PERMITIR_XML_FICTICIO===true&&
+      CE_CONFIG.SINCRONIZAR_SALDOS_MONTAGENS_AUTOMATICO===true,
+      'Funcionalidades de testes livres incompletas.');
+  });
 
   const r={modo:'TESTES_EM_MEMORIA',total:testes.length,aprovados:testes.filter(t=>t.ok).length,falhas:testes.filter(t=>!t.ok),dadosAlterados:0};
   Logger.log(JSON.stringify(r,null,2));return r;
