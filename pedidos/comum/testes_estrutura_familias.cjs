@@ -20,7 +20,7 @@ function fakeSheet(title,initial,config={}){
   let cells=Array.from({length:maxRows},()=>Array(maxColumns).fill(''));
   let formulas=Array.from({length:maxRows},()=>Array(maxColumns).fill(''));
   (initial||[]).forEach((r,i)=>r.forEach((v,j)=>{cells[i][j]=v;}));
-  return {getName(){return title;},getLastRow(){
+  return {getName(){return title;},getSheetId(){return config.sheetId||1;},getLastRow(){
     for(let i=maxRows-1;i>=0;i--)if(cells[i].some(v=>v!==''&&v!==null)||
       formulas[i].some(Boolean))return i+1;
     return 0;
@@ -30,6 +30,13 @@ function fakeSheet(title,initial,config={}){
     return {getValues(){return cut(cells);},getDisplayValues(){
       return cut(cells).map(r=>r.map(v=>String(v)));},
       getFormulasR1C1(){return cut(formulas);},
+      getFormulas(){return cut(formulas);},
+      getMergedRanges(){return (config.merges||[]).map(([a,b])=>
+        ({getRow:()=>a,getLastRow:()=>b}));},
+      setFormulas(v){v.forEach((r,i)=>r.forEach((x,j)=>{
+        formulas[row+i-1][col+j-1]=x;
+        cells[row+i-1][col+j-1]='';
+      }));},
       setValues(v){v.forEach((r,i)=>r.forEach((x,j)=>{cells[row+i-1][col+j-1]=x;}));},
       setFormulasR1C1(v){v.forEach((r,i)=>r.forEach((x,j)=>{formulas[row+i-1][col+j-1]=x;}));}
     };
@@ -175,4 +182,37 @@ test('Modulo e menu nao usam ramificacoes por fornecedor ou gatilhos',()=>{
   assert.doesNotMatch(code,/openById\s*\(/);
   assert.match(menu,/pedAtualizarAbasContagem/);
   assert.match(menu,/pedAtualizarEstruturaCompleta/);
+});
+
+test('Resumo atualiza totais e links por família, preservando mesclas e indicadores de saldo',()=>{
+  const resumo=fakeSheet('Resumo',[],{merges:[[6,6]]});
+  resumo.cells[3].splice(4,4,'FAMÍLIA','SKUs','CONTADOS','NO PEDIDO');
+  resumo.cells[4][4]='Brilho';
+  resumo.cells[5][4]='Orientação em área mesclada';
+  resumo.cells[6][4]='Família antiga';
+  resumo.cells[7][4]='Outra informação';
+  resumo.cells[20][0]='Publicação';
+  resumo.cells[20][1]='DESATIVADA';
+  resumo.formulas[4].splice(5,3,'=COUNTIF(...)','=SUMPRODUCT(...)','=COUNTIFS(...)');
+  resumo.formulas[6].splice(5,3,'=COUNTIF(...)','=SUMPRODUCT(...)','=COUNTIFS(...)');
+  const brilhantes=fakeSheet('BRILHO',[],{sheetId:123});
+  const natural=fakeSheet('Natural',[],{sheetId:456});
+  const ss=fakeSpreadsheet([resumo,brilhantes,natural]);
+  const cfg={primeiraLinha:11,ultimaLinha:310};
+  const familias=[{familia:'Natural',aba:'Natural'},{familia:'Brilho',aba:'BRILHO'}];
+  const plano=ctx.pedEstrPlanejarResumo_(ss,cfg,{planos:familias});
+  assert.deepEqual(canon(plano.linhas.map(x=>[x.linha,x.familia])),[[5,'Brilho'],[7,'Natural']]);
+  ctx.pedEstrAplicarResumo_(ss,plano);
+  assert.equal(resumo.formulas[4][1],'=COUNTA(Pedido!$Q$11:$Q$310)');
+  assert.equal(resumo.formulas[4][4],'=HYPERLINK("#gid=123";"Brilho")');
+  assert.equal(resumo.formulas[6][4],'=HYPERLINK("#gid=456";"Natural")');
+  assert.match(resumo.formulas[6][6],/ISNUMBER\(Pedido!\$E\$11:\$E\$310\)/);
+  assert.equal(resumo.cells[5][4],'Orientação em área mesclada');
+  assert.equal(resumo.cells[7][4],'Outra informação');
+  assert.equal(resumo.cells[20][1],'DESATIVADA');
+  resumo.cells[4][4]='Brilho';
+  resumo.cells[6][4]='Natural';
+  const depois=ctx.pedEstrPlanejarResumo_(ss,cfg,{planos:[familias[1]]});
+  ctx.pedEstrAplicarResumo_(ss,depois);
+  assert.deepEqual(resumo.formulas[6].slice(4,8),['','','','']);
 });

@@ -270,6 +270,84 @@ function pedEstrPlanejarMontagem_(ss,cfg,catalogo,mapeamento,contagens){
     a4:a4,jn:jn,pr:pr,contar:contar,h:h,o:o,
     validacao:{skuAntes:Object.keys(skus).length,quantidadesPreenchidas:0}};
 }
+function pedEstrPlanejarResumo_(ss,cfg,contagens){
+  const aba=ss.getSheetByName('Resumo');
+  if(!aba||aba.getMaxColumns()<8)
+    pedEstrErr_('Aba Resumo ausente ou sem o layout A:H.');
+  const cab=aba.getRange(4,5,1,4).getDisplayValues()[0].map(pedEstrNorm_);
+  if(!pedEstrIgual_(cab,['FAMILIA','SKUS','CONTADOS','NOPEDIDO']))
+    pedEstrErr_('Cabeçalho de famílias do Resumo incompatível em E4:H4.');
+  const destino=aba.getRange(5,5,Math.max(1,aba.getLastRow()-4),4);
+  const valores=destino.getDisplayValues(),formulas=destino.getFormulas();
+  const reservadas=new Set();
+  aba.getRange(5,5,aba.getMaxRows()-4,4).getMergedRanges().forEach(function(merge){
+    for(let linha=merge.getRow();linha<=merge.getLastRow();linha++)reservadas.add(linha);
+  });
+  const familias=new Map(contagens.planos.map(p=>[pedEstrChave_(p.familia),p]));
+  const ordem=[],vagas=[],linhasAntigas=[];
+  valores.forEach(function(row,i){
+    const linha=i+5;
+    if(reservadas.has(linha))return;
+    const f=formulas[i];
+    const eraFamilia=/^=COUNTIF\(/i.test(f[1])&&
+      /^=SUMPRODUCT\(/i.test(f[2])&&/^=COUNTIFS\(/i.test(f[3]);
+    if(eraFamilia){
+      linhasAntigas.push(linha);
+      const chave=pedEstrChave_(row[0]);
+      if(familias.has(chave)){ordem.push(familias.get(chave));familias.delete(chave);}
+    }else if(row.some(pedEstrContemValor_)||f.some(Boolean))return;
+    vagas.push(linha);
+  });
+  ordem.push(...familias.values());
+  let proxima=valores.length+5;
+  while(vagas.length<ordem.length){
+    if(!reservadas.has(proxima))vagas.push(proxima);
+    proxima++;
+  }
+  return {aba:aba,linhasAntigas:linhasAntigas,linhas:ordem.map((p,i)=>
+    ({linha:vagas[i],familia:p.familia,aba:p.aba})),
+    inicio:cfg.primeiraLinha,fim:cfg.ultimaLinha};
+}
+function pedEstrAplicarResumo_(ss,plano){
+  const sh=plano.aba;
+  const ultima=Math.max(4,...plano.linhas.map(x=>x.linha));
+  if(ultima>sh.getMaxRows())sh.insertRowsAfter(sh.getMaxRows(),ultima-sh.getMaxRows());
+  const faixa=col=>'Pedido!$'+col+'$'+plano.inicio+':$'+col+'$'+plano.fim;
+  const sku=faixa('Q'),contagem=faixa('E'),pedido=faixa('I'),familia=faixa('R');
+  const sugestao=faixa('H'),preco=faixa('N'),total=faixa('O');
+  const indicadores=[
+    '=COUNTA('+sku+')',
+    '=COUNT('+contagem+')',
+    '=B5-B6',
+    '=COUNTIF('+sugestao+';">0")',
+    '=COUNTIF('+pedido+';">0")',
+    '=SUM('+pedido+')',
+    '=SUM('+total+')',
+    '=B9-COUNTIFS('+pedido+';">0";'+preco+';">0")'
+  ];
+  const linhas=new Map(plano.linhasAntigas.map(n=>[n,['','','','']]));
+  plano.linhas.forEach(function(item){
+    const aba=ss.getSheetByName(item.aba);
+    if(!aba)pedEstrErr_('Aba de contagem não encontrada para o Resumo: '+item.aba);
+    const ref='$E'+item.linha;
+    // COUNTIF interpreta asteriscos e interrogações; o critério deve ser literal.
+    const criterio='"="&SUBSTITUTE(SUBSTITUTE(SUBSTITUTE('+ref+';"~";"~~");"*";"~*");"?";"~?")';
+    linhas.set(item.linha,[
+      '=HYPERLINK("#gid='+aba.getSheetId()+'";"'+item.familia.replace(/"/g,'""')+'")',
+      '=COUNTIF('+familia+';'+criterio+')',
+      '=SUMPRODUCT(('+familia+'='+ref+')*ISNUMBER('+contagem+'))',
+      '=COUNTIFS('+familia+';'+criterio+';'+pedido+';">0")'
+    ]);
+  });
+  sh.getRange(5,2,indicadores.length,1).setFormulas(indicadores.map(f=>[f]));
+  const atualizacoes=[...linhas].sort((a,b)=>a[0]-b[0]);
+  for(let i=0;i<atualizacoes.length;){
+    const inicio=atualizacoes[i][0],bloco=[];
+    do{bloco.push(atualizacoes[i][1]);i++;}
+    while(i<atualizacoes.length&&atualizacoes[i][0]===inicio+bloco.length);
+    sh.getRange(inicio,5,bloco.length,4).setFormulas(bloco);
+  }
+}
 function pedEstrObterPlano_(tipo){
   const ss=SpreadsheetApp.getActiveSpreadsheet(),cfg=pedConfiguracao_();
   if(!ss||ss.getId()!==cfg.idMontagem)
@@ -284,15 +362,17 @@ function pedEstrObterPlano_(tipo){
     pedEstrPlanejarMontagem_(ss,cfg,catalogo,mapa,contagens);
   if(tipo==='MONTAGEM'&&(contagens.criar||contagens.adicionados))
     pedEstrErr_('Abas de contagem incompletas: execute Atualizar abas de contagem primeiro.');
+  const resumo=tipo==='COMPLETO'?pedEstrPlanejarResumo_(ss,cfg,contagens):null;
   const assinatura=Utilities.base64Encode(Utilities.computeDigest(
     Utilities.DigestAlgorithm.SHA_256,JSON.stringify({
       ativos:catalogo.ativos, mapa:mapa.mapa,
       contagens:contagens.planos.map(function(p){return [p.aba,p.linhas,p.mudou];}),
       montagem:montagem?[montagem.a4,montagem.jn,montagem.pr,
-        montagem.contar,montagem.h,montagem.o,montagem.realocados]:null
+        montagem.contar,montagem.h,montagem.o,montagem.realocados]:null,
+      resumo:resumo?[resumo.aba.getSheetId(),resumo.linhas,resumo.linhasAntigas]:null
     })));
   return {ss:ss,cfg:cfg,catalogo:catalogo,mapa:mapa,
-    contagens:contagens,montagem:montagem,assinatura:assinatura};
+    contagens:contagens,montagem:montagem,resumo:resumo,assinatura:assinatura};
 }
 function pedEstrResumo_(p,tipo) {
   return 'Fornecedor: '+p.cfg.idFornecedor+
@@ -305,6 +385,7 @@ function pedEstrResumo_(p,tipo) {
     ' | Remocoes seguras: '+p.contagens.removidos+
     '\nMontagem: '+(p.montagem?p.montagem.add+' novos, '+p.montagem.remove+
     ' retirados, '+p.montagem.realocados+' reposicionados':'nao alterada')+
+    (p.resumo?'\nResumo: '+p.resumo.linhas.length+' famílias com links para contagem':'')+
     '\nAvisos de cadastro: '+p.catalogo.avisos.length+
     '\n\nAcao selecionada: '+tipo+
     '\nNenhum historico, pedido salvo, gatilho ou saldo externo sera alterado.';
@@ -319,6 +400,7 @@ function pedPreviaEstruturaMultifornecedor(){
     removidosContagem:p.contagens.removidos,
     novosPedido:p.montagem.add,inativosPedido:p.montagem.remove,
     reposicionadosPedido:p.montagem.realocados,
+    familiasResumo:p.resumo.linhas.length,
     avisos:p.catalogo.avisos.slice(0,30),dadosAlterados:0};
   Logger.log(JSON.stringify(out,null,2));return out;
 }
@@ -404,8 +486,10 @@ function pedEstrExecutar_(tipo){
     // pode exigir reexecucao/conferencia: Apps Script nao faz transacao atomica.
     if(tipo==='CONTAGEM'||tipo==='COMPLETO')pedEstrAplicarContagens_(p);
     if(tipo==='MONTAGEM'||tipo==='COMPLETO')pedEstrAplicarMontagem_(p);
+    if(p.resumo)pedEstrAplicarResumo_(p.ss,p.resumo);
     const out={status:'ATUALIZACAO_CONCLUIDA',fornecedor:p.cfg.idFornecedor,
       tipo:tipo,ativos:p.catalogo.ativos.length,familias:p.catalogo.ordem.length,
+      resumoAtualizado:!!p.resumo,
       historicosAlterados:0,publicacaoSaldos:false,gatilhosCriados:0};
     Logger.log(JSON.stringify(out,null,2));
     ui.alert('Atualizacao concluida',pedEstrResumo_(p,tipo),ui.ButtonSet.OK);

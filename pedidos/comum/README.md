@@ -52,6 +52,8 @@ Não instalar junto do `Codigo.gs`, F13.2, F13.3, F13.4 ou F13.8 antigos que dup
 2. **Atualizar montagem com ativos**: somente Pedido; exige contagens com todos os SKUs ativos e nenhuma quantidade de pedido preenchida.
 3. **Atualizar estrutura completa**: atualiza contagens e montagem, nessa ordem; exige Pedido livre de quantidades e F/G vazias.
 
+A atualização completa também reconstrói os totais de Pedido no Resumo (B5:B12) e a lista de famílias (E:H). Os nomes levam às abas de contagem atuais, inclusive quando foram recriadas com outro ID. Os indicadores de saldos e os demais blocos do Resumo ficam preservados. O Resumo deve manter o cabeçalho de famílias em E4:H4.
+
 Cada ação tem prévia interna, exibe resumo e pede confirmação. Funções explícitas somente leitura: pedPreviaAbasContagem() e pedPreviaEstruturaMultifornecedor().
 
 **Proteções e semântica:**
