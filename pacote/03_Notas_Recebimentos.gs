@@ -20,7 +20,9 @@ function ceChaveNf_(v) {
  */
 function ceXmlSimulacao_(root,inf,ide,emit,prot,chave,cnpj,numero,serie,data) {
   if(root.getName()!=='CEV3Simulacao')return false;
-  ceAssert_(CE_CONFIG.AMBIENTE==='TESTE','XML de simulacao so pode ser importado em TESTE.');
+  ceAssert_(CE_CONFIG.AMBIENTE==='TESTE'||CE_CONFIG.MODO_TESTES_LIVRES===true&&
+    CE_CONFIG.PERMITIR_XML_FICTICIO===true,
+    'XML ficticio exige ambiente TESTE ou modo livre explicitamente autorizado.');
   const atributo=n=>{const a=root.getAttribute(n);return a?ceTxt_(a.getValue()):'';};
   ceAssert_(atributo('versao')==='1'&&atributo('ambiente')==='TESTE'&&
     atributo('autorizacaoSEFAZ')==='NAO_EXISTE','Marcadores de simulacao CEV3 invalidos.');
@@ -45,8 +47,11 @@ function ceXmlSimulacao_(root,inf,ide,emit,prot,chave,cnpj,numero,serie,data) {
 /** XML fiscal de homologacao (tpAmb=2) nunca ingressa no livro da producao. */
 function ceValidarAmbienteFiscal_(ide,simulado) {
   if(CE_CONFIG.PERFIL_INSTALACAO==='PRODUCAO_ASSISTIDA')
-    ceAssert_(!simulado&&ceXmlTexto_(ide,'tpAmb')==='1',
-      'Documento fiscal em ambiente de homologacao/simulacao; somente NF-e de producao (tpAmb=1).');
+    ceAssert_(simulado?
+      CE_CONFIG.MODO_TESTES_LIVRES===true&&CE_CONFIG.PERMITIR_XML_FICTICIO===true&&
+        ceXmlTexto_(ide,'tpAmb')==='2':
+      ceXmlTexto_(ide,'tpAmb')==='1',
+      'XML sem autorizacao SEFAZ somente com formato ficticio CEV3 e modo TESTES LIVRES.');
   return true;
 }
 function ceLerXml_(texto,arquivo) {
@@ -213,10 +218,11 @@ function ceXmlAutoSelecionar_(arquivos,nfs) {
  * Falhas pontuais são isoladas para permitir importar os outros fornecedores.
  */
 function ceImportarXmlsAutomaticamente_(c) {
-  ceAssert_(CE_CONFIG.AMBIENTE==='TESTE'&&CE_CONFIG.IMPORTAR_XMLS_AUTOMATICO===true&&
+  ceAssert_((CE_CONFIG.AMBIENTE==='TESTE'||CE_CONFIG.MODO_TESTES_LIVRES===true)&&
+    CE_CONFIG.IMPORTAR_XMLS_AUTOMATICO===true&&
     CE_CONFIG.PUBLICAR_SALDOS===false&&
     c.ss.getId()===CE_CONFIG.PLANILHA_ID,
-    'Importação automática XML permitida somente na Consolidadora V3 LAB.');
+    'Importação automática de XMLs não autorizada nesta instalação.');
   const selecao=ceXmlAutoSelecionar_(ceXmlArquivosPasta_(),c.nfs.lista);
   const limite=CE_CONFIG.MAX_XMLS_AUTO_POR_EXECUCAO;
   ceAssert_(Number.isInteger(limite)&&limite>0&&limite<=CE_CONFIG.MAX_XMLS,
@@ -268,7 +274,8 @@ function ceImportarXmlsAutomaticamente_(c) {
     processados>0?'VERIFICADOS_SEM_NOVIDADES':'SEM_ALTERACOES';
   return {
     etapa:'IMPORTACAO_XML_AUTOMATICA_V3',origem:'GATILHO_F135',
-    ambiente:'TESTE',resultado,arquivosNaPasta:selecao.arquivos,
+    ambiente:CE_CONFIG.AMBIENTE,dadosDeTeste:CE_CONFIG.MODO_TESTES_LIVRES===true,
+    resultado,arquivosNaPasta:selecao.arquivos,
     ignorados:selecao.ignorados,candidatos:selecao.candidatos.length,
     processados,pendentes,nfsNovas,itensNovos,filasFinanceiras,filasRecuperadas,pendenciasFinanceiras,
     bloqueadosTotal:bloqueados.length,bloqueados:bloqueados.slice(0,20),
