@@ -213,7 +213,9 @@ function f135SincronizacaoAgendada() {
     SpreadsheetApp.flush();
     let saldosLab;
     try {
-      saldosLab=ceSaldosLabSincronizarAutomaticamente_(ceContexto_());
+      saldosLab=CE_CONFIG.PERFIL_INSTALACAO==='PRODUCAO_ASSISTIDA'?
+        ceSaldosAssistidosSincronizarAutomaticamente_(ceContexto_()):
+        ceSaldosLabSincronizarAutomaticamente_(ceContexto_());
     } catch(e) {
       const motivo=String(e&&e.message||e);
       saldosLab={resultado:'BLOQUEADO',motivo,linhasAtualizadas:0,
@@ -221,7 +223,8 @@ function f135SincronizacaoAgendada() {
       Logger.log('CEV3 gatilho: saldos LAB bloqueados — '+motivo);
     }
     const resultado=Object.assign({},pedidos,{
-      versao:CE_CONFIG.VERSAO,ambiente:'TESTE',
+      versao:CE_CONFIG.VERSAO,ambiente:CE_CONFIG.AMBIENTE,
+      dadosDeTeste:CE_CONFIG.MODO_TESTES_LIVRES===true||CE_CONFIG.AMBIENTE==='TESTE',
       xmlsAuto,xmlsImportadosPeloGatilho:xmlsAuto.nfsNovas||0,
       saldosLab,publicacaoComercial:false
     });
@@ -238,7 +241,7 @@ function ceSincronizarHistoricosManualV3(confirmado) {
   ceAssert_(confirmado===true,'Confirme a sincronizacao manual dos historicos.');
   return ceLock_(()=>{
     ceAssert_(['PRE_PRODUCAO','PRODUCAO_ASSISTIDA'].includes(CE_CONFIG.PERFIL_INSTALACAO),
-      'Esta manutencao manual e exclusiva de instalacoes sem automacao.');
+      'Sincronizacao manual de pedidos indisponivel neste perfil.');
     const modo=CE_CONFIG.PERFIL_INSTALACAO==='PRODUCAO_ASSISTIDA'?
       'MANUAL_PRODUCAO_ASSISTIDA':'MANUAL_PRE_PRODUCAO';
     const resultado=ceSincronizar_(ceContexto_(),true);
