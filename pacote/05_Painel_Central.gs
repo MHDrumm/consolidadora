@@ -1,6 +1,6 @@
 /** Única interface; sem painéis de ensaio, ponte ou liberação isolados. */
 function onOpen() {SpreadsheetApp.getUi().createMenu('Consolidadora').addItem('Abrir painel central','abrirPainelCentralConsolidadoraV3').addItem('Verificar integridade','diagnosticarConsolidadoraV3').addToUi();}
-function abrirPainelCentralConsolidadoraV3() {ceSS_();SpreadsheetApp.getUi().showModalDialog(HtmlService.createHtmlOutput(ceHtmlPainel_()).setWidth(1250).setHeight(820),'Consolidadora — ambiente de testes');}
+function abrirPainelCentralConsolidadoraV3() {ceSS_();SpreadsheetApp.getUi().showModalDialog(HtmlService.createHtmlOutput(ceHtmlPainel_()).setWidth(1250).setHeight(820) ,CE_CONFIG.AMBIENTE==='PRODUCAO'?'Consolidadora — produção assistida':'Consolidadora — ambiente de testes');}
 /** Situação VISUAL da NF: faturamento concluído não é recebimento integral.
  * Não soma unidades diferentes; o detalhamento por item permanece em NF - Em Trânsito.
  * Consultas somente leitura, sem novos FAT/REC.
@@ -80,7 +80,7 @@ function ceConfirmarOperacao(req) {
 function ceManutencao(req) {
   ceAssert_(req&&req.confirmado===true,'Confirme a operação de teste.');
   if(req.acao==='SINCRONIZAR')
-    return CE_CONFIG.PERFIL_INSTALACAO==='PRE_PRODUCAO'?
+    return ['PRE_PRODUCAO','PRODUCAO_ASSISTIDA'].includes(CE_CONFIG.PERFIL_INSTALACAO)?
       ceSincronizarHistoricosManualV3(req.confirmado===true):f135SincronizacaoAgendada();
   return ceLock_(()=>{const c=ceContexto_();
     switch(req.acao){case 'XML':return ceImportarXmls_(c,true);
@@ -92,7 +92,7 @@ function cePainelSaldos() {const c=ceContexto_();return Object.assign({},cePrevi
 function ceHtmlPainel_() {
   return String.raw`<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><style>
   *{box-sizing:border-box}body{font:14px system-ui,sans-serif;margin:0;background:#f4f6f7;color:#203137}header{padding:19px 24px;background:#143e43;color:#fff;display:flex;justify-content:space-between;align-items:center}h1{font-size:21px;margin:0}header span{font-size:12px;border:1px solid #72a9a4;padding:5px 10px;border-radius:15px}.shell{display:grid;grid-template-columns:165px 1fr;min-height:690px}nav{background:white;padding:18px 10px;border-right:1px solid #dde4e5}nav button{display:block;width:100%;text-align:left;margin-bottom:7px;background:transparent;color:#24494c}nav button.active{background:#dcecea}main{padding:22px;min-width:0}button{border:0;border-radius:7px;padding:10px 14px;cursor:pointer;background:#196f69;color:white;font-weight:600}button.secondary{background:#e3e9eb;color:#25494d}button:disabled{opacity:.45;cursor:wait}h2{font-size:20px;margin:0 0 15px}h3{font-size:15px;margin:16px 0 9px}.card{background:#fff;border:1px solid #dce4e5;border-radius:10px;padding:17px;margin-bottom:15px}.notice{border-left:4px solid #cc9f49;background:#fff8e7;padding:12px 15px;margin-bottom:16px;line-height:1.5}.row{display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap}.field{display:flex;flex-direction:column;gap:6px;min-width:150px;flex:1;margin:7px 0}label,.muted{font-size:12px;color:#536a70}input,select,textarea{width:100%;border:1px solid #bdcbce;border-radius:6px;padding:9px;font:inherit;background:#fff}input[type=checkbox]{width:auto}table{border-collapse:collapse;width:100%;font-size:12px}th,td{padding:10px 8px;text-align:left;border-bottom:1px solid #e3e9eb;vertical-align:top}th{background:#eef4f3;font-weight:600}.scroll{overflow:auto}table input{min-width:95px}table select{min-width:145px}.metric{font-size:28px;display:block;color:#196f69}.grid{display:grid;grid-template-columns:repeat(5,1fr);gap:10px}pre{white-space:pre-wrap;overflow-wrap:anywhere;font:12px ui-monospace,monospace}.error{color:#a12d32;background:#ffeded}.success{background:#e4f3ed;color:#1a5644}#message{padding:0 22px 18px 187px}#message:empty{padding:0}.actions{margin-top:14px;display:flex;gap:10px;flex-wrap:wrap}a{color:#196f69}.pill{font-size:11px;background:#edf2f2;padding:4px 6px;border-radius:4px}.small{font-size:11px}details{margin:12px 0}
-  </style></head><body><header><h1>Controle de estoques e recebimentos</h1><span>TESTE · V3</span></header><div class="shell"><nav id="nav"></nav><main id="main"></main></div><div id="message" role="status" aria-live="polite"></div>
+  </style></head><body><header><h1>Controle de estoques e recebimentos</h1><span>${CE_CONFIG.AMBIENTE==='PRODUCAO'?'PRODUÇÃO ASSISTIDA':'TESTE'} · V3</span></header><div class="shell"><nav id="nav"></nav><main id="main"></main></div><div id="message" role="status" aria-live="polite"></div>
   <script>
   let data=null,page='Resumo',selection=null,preview=null,build=null,action='',busy=false,ultimoResultadoSaldos='',ultimoTokenSaldos='';
   const $=id=>document.getElementById(id),el=(tag,text,cls)=>{const x=document.createElement(tag);if(text!==undefined)x.textContent=text;if(cls)x.className=cls;return x;};
@@ -106,19 +106,23 @@ function ceHtmlPainel_() {
   function select(items,value){const s=el('select');items.forEach(o=>{const opt=add(s,el('option',o.text));opt.value=o.value;});s.value=value||'';s.onchange=invalidate;return s;}
   function number(v){const i=el('input');i.type='number';i.min='0';i.step='0.000001';i.value=String(v);i.oninput=invalidate;return i;}
   function load(){setBusy(true);google.script.run.withSuccessHandler(r=>{data=r;setBusy(false);render();}).withFailureHandler(fail).cePainelDados();}
-  function render(){invalidate();ultimoTokenSaldos='';const nav=$('nav');nav.textContent='';['Resumo','Pedidos','Notas e recebimentos','Simulações','Saldos','Financeiro','Diagnósticos'].forEach(p=>{const b=button(nav,p,()=>{page=p;selection=null;render();},true);if(page===p)b.classList.add('active');});
-    const root=$('main');root.textContent='';add(root,el('h2',page));add(root,el('div','Ambiente de teste. Aprovações, movimentações e fila financeira ficam na Consolidadora. A publicação comercial e o envio financeiro externo estão bloqueados; as montagens de fornecedores só recebem saldos pela sincronização manual LAB explicitamente confirmada.','notice'));
+  function render(){invalidate();ultimoTokenSaldos='';const nav=$('nav');nav.textContent='';(data&&data.ambiente==='PRODUCAO'?
+    ['Resumo','Pedidos','Notas e recebimentos','Operações','Saldos','Financeiro','Diagnósticos']:
+    ['Resumo','Pedidos','Notas e recebimentos','Simulações','Saldos','Financeiro','Diagnósticos']).forEach(p=>{const b=button(nav,p,()=>{page=p;selection=null;render();},true);if(page===p)b.classList.add('active');});
+    const root=$('main');root.textContent='';add(root,el('h2',page));add(root,el('div',data&&data.ambiente==='PRODUCAO'?
+      'PRODUÇÃO ASSISTIDA: saldos pendentes conhecidos entram como pedidos novos nas montagens dos fornecedores, seguem para os históricos e são importados manualmente. Pedidos, NFs e recebimentos exigem conferência; automações e escrita F/G permanecem desativadas. A fila financeira fica disponível para leitura na origem.':
+      'Ambiente de teste. Aprovações, movimentações e fila financeira ficam na Consolidadora. A publicação comercial permanece bloqueada; a fila financeira é consultada na própria Consolidadora. As montagens de fornecedores só recebem saldos pela sincronização manual LAB explicitamente confirmada.','notice'));
     if(!data)return;
-    if(page==='Resumo')summary(root);else if(page==='Pedidos')orders(root);else if(page==='Notas e recebimentos')notes(root);else if(page==='Saldos')balances(root);else if(page==='Financeiro')finance(root);else if(page==='Simulações')simulacoes(root);else diagnosis(root);
+    if(page==='Resumo')summary(root);else if(page==='Pedidos')orders(root);else if(page==='Notas e recebimentos')notes(root);else if(page==='Saldos')balances(root);else if(page==='Financeiro')finance(root);else if(page==='Simulações'||page==='Operações')simulacoes(root);else diagnosis(root);
   }
-  function maintenance(a,label){if(!confirm(label+' no ambiente de teste?'))return;setBusy(true);google.script.run.withSuccessHandler(r=>{setBusy(false);msg(JSON.stringify(r,null,2));load();}).withFailureHandler(fail).ceManutencao({acao:a,confirmado:true});}
+  function maintenance(a,label){if(!confirm(label+(data&&data.ambiente==='PRODUCAO'?' na produção assistida?':' no ambiente de teste?')))return;setBusy(true);google.script.run.withSuccessHandler(r=>{setBusy(false);msg(JSON.stringify(r,null,2));load();}).withFailureHandler(fail).ceManutencao({acao:a,confirmado:true});}
   function summary(root){const grid=add(root,el('div',undefined,'grid'));Object.entries(data.resumo).forEach(([k,v])=>{const c=add(grid,el('div',undefined,'card'));add(c,el('span',v,'metric'));add(c,el('span',k));});
     const c=add(root,el('div',undefined,'card'));add(c,el('h3','Fornecedores'));table(c,['Fornecedor','CNPJ','Ativo','Fonte de pedidos'],data.fornecedores.map(f=>[f.nome,f.cnpj,f.ativo,f.fonteAtiva?'Configurada':'Ainda não configurada']));add(c,el('p','Novos fornecedores e fontes de pedidos são cadastrados na única aba Fornecedores. A importação prepara os dados; a aprovação continua sendo uma decisão explícita.','muted'));
     const row=add(root,el('div',undefined,'actions'));button(row,'Sincronizar pedidos',()=>maintenance('SINCRONIZAR','Sincronizar históricos'));button(row,'Importar XMLs',()=>maintenance('XML','Importar XMLs e dados de cobrança'),true);button(row,'Retomar operações',()=>maintenance('RETOMAR','Retomar registros incompletos e conciliar'),true);
   }
   function choose(root,items,kind){const s=select([{value:'',text:'Selecione...'}].concat(items),selection&&selection.id);add(root,s);s.onchange=()=>{invalidate();if(!s.value)return;setBusy(true);google.script.run.withSuccessHandler(r=>{selection={id:s.value,detail:r};setBusy(false);render();}).withFailureHandler(fail).cePainelDetalhe({tipo:kind,id:s.value});};}
   function operator(root,d){const row=add(root,el('div',undefined,'row'));return {responsavel:field(row,'Responsável',d.responsavel),documento:field(row,'Evidência / documento',d.documento)};}
-  function decision(root,acao,builder){action=acao;build=builder;const actions=add(root,el('div',undefined,'actions'));button(actions,'1. Gerar prévia',()=>{invalidate();let d;try{d=build();}catch(e){fail(e);return;}setBusy(true);google.script.run.withSuccessHandler(r=>{setBusy(false);preview={acao,dados:d,token:r.token};$('preview').textContent=JSON.stringify(r.previa,null,2);$('confirm').disabled=false;}).withFailureHandler(fail).cePreviaOperacao({acao,dados:d});});const b=button(actions,'2. Confirmar operação de teste',()=>{
+  function decision(root,acao,builder){action=acao;build=builder;const actions=add(root,el('div',undefined,'actions'));button(actions,'1. Gerar prévia',()=>{invalidate();let d;try{d=build();}catch(e){fail(e);return;}setBusy(true);google.script.run.withSuccessHandler(r=>{setBusy(false);preview={acao,dados:d,token:r.token};$('preview').textContent=JSON.stringify(r.previa,null,2);$('confirm').disabled=false;}).withFailureHandler(fail).cePreviaOperacao({acao,dados:d});});const b=button(actions,data&&data.ambiente==='PRODUCAO'?'2. Confirmar operação':'2. Confirmar operação de teste',()=>{
       if(!preview||!confirm('Confirmar a operação exibida na prévia?'))return;const req={acao:preview.acao,dados:Object.assign({},preview.dados,{token:preview.token,confirmado:true})};setBusy(true);
       google.script.run.withSuccessHandler(r=>{setBusy(false);invalidate();msg(JSON.stringify(r,null,2));selection=null;load();}).withFailureHandler(fail).ceConfirmarOperacao(req);
     });b.id='confirm';b.disabled=true;const details=add(root,el('details'));add(details,el('summary','Prévia e protocolo'));add(details,el('pre')).id='preview';details.open=true;
@@ -184,6 +188,7 @@ function ceHtmlPainel_() {
         .withFailureHandler(e=>{target.textContent='';fail(e);})
         .cePainelPreviaPublicacaoSaldos();
     },true);
+    if(data&&data.ambiente!=='PRODUCAO'){
     button(actions,'Prévia de saldos — fornecedores autorizados (TESTE)',()=>{
       ultimoTokenSaldos='';
       const target=$('publicacaoPrevia');target.textContent='Conferindo todos os destinos de sincronização autorizados em TESTE...';
@@ -199,7 +204,7 @@ function ceHtmlPainel_() {
     },true);
     const sincronizar=button(actions,'Sincronizar saldos LAB (F/G) — TESTE',()=>{
       if(!ultimoTokenSaldos){msg('Execute a prévia de saldos LAB antes de confirmar.',true);return;}
-      if(!confirm('Gravar somente os saldos F/G das montagens autorizadas em TESTE? A publicação comercial e o financeiro externo continuarão bloqueados.'))return;
+      if(!confirm('Gravar somente os saldos F/G das montagens autorizadas em TESTE? A publicação comercial continuará bloqueada; a fila financeira não envia dados.'))return;
       const token=ultimoTokenSaldos;ultimoTokenSaldos='';setBusy(true);
       google.script.run.withSuccessHandler(r=>{
         ultimoResultadoSaldos=JSON.stringify(r,null,2);setBusy(false);
@@ -207,6 +212,7 @@ function ceHtmlPainel_() {
       }).withFailureHandler(fail).cePainelSincronizarSaldosTeste({confirmado:true,token});
     });
     sincronizar.id='sincronizarSaldosLab';sincronizar.disabled=!ultimoTokenSaldos;
+    } // Controles exclusivos do LAB; nao exibidos na producao.
     button(actions,'Copiar último JSON da prévia',()=>{
       if(!ultimoResultadoSaldos){msg('Nenhuma prévia foi executada neste painel ainda.',true);return;}
       const temp=add(document.body,el('textarea'));temp.value=ultimoResultadoSaldos;
@@ -223,14 +229,14 @@ function ceHtmlPainel_() {
     add(area,el('h3','Saldos por pedido homologado'));
     add(area,el('p',r.motivo,'notice'));table(area,['CNPJ','Código','Unidade','Na fábrica','Em transporte'],r.saldos.map(s=>[s.cnpj,s.codigo,s.unidade,s.fabrica,s.transporte]));
   }).withFailureHandler(fail).cePainelSaldos();}
-  function finance(root){const c=add(root,el('div',undefined,'card'));add(c,el('p','A fila só é preparada após receber todos os itens e conferir as parcelas do XML. Valores de unidades diferentes não são somados para estoque.','muted'));table(c,['NF','Total R$','Parcelas','Situação','Vencimentos'],data.fila.map(f=>[f.numero,Number(f.total).toFixed(2),f.parcelas,f.status,f.vencimentos]));}
+  function finance(root){const c=add(root,el('div',undefined,'card'));add(c,el('p','A importação do XML já prepara a fila financeira, independentemente do recebimento físico. Cobranças sem parcelas completas ou com divergências ficam pendentes de conferência; a consulta pela outra planilha acontece diretamente na fila, sem envio desta Consolidadora. Valores de unidades diferentes não são somados para estoque.','muted'));table(c,['NF','Total R$','Parcelas','Situação','Vencimentos'],data.fila.map(f=>[f.numero,Number(f.total).toFixed(2),f.parcelas,f.status,f.vencimentos]));}
   function diagnosis(root){const c=add(root,el('div',undefined,'card'));add(c,el('p','O diagnóstico lê as tabelas e confere rastreabilidade. Os testes internos usam dados em memória.','muted'));
     button(c,'Verificar integridade',()=>{setBusy(true);google.script.run.withSuccessHandler(r=>{setBusy(false);$('diag').textContent=JSON.stringify(r,null,2);}).withFailureHandler(fail).diagnosticarConsolidadoraV3();});
     button(c,'Executar testes internos',()=>{setBusy(true);google.script.run.withSuccessHandler(r=>{setBusy(false);$('diag').textContent=JSON.stringify(r,null,2);}).withFailureHandler(fail).testarRegrasConsolidadoraV3();},true);add(c,el('pre')).id='diag';
-    const row=add(root,el('div',undefined,'actions'));button(row,'Atualizar triagem F12',()=>maintenance('TRIAGEM','Atualizar a triagem F12'),true);button(row,'Atualizar visão de trânsito NF',()=>maintenance('TRANSITO','Atualizar trânsito das notas já importadas'),true);button(row,'Recalcular saldos locais',()=>maintenance('SALDOS','Recalcular saldos de teste'),true);button(row,'Retomar operações',()=>maintenance('RETOMAR','Retomar operações e conciliar fila'),true);
+    const row=add(root,el('div',undefined,'actions'));button(row,'Atualizar triagem F12',()=>maintenance('TRIAGEM','Atualizar a triagem F12'),true);button(row,'Atualizar visão de trânsito NF',()=>maintenance('TRANSITO','Atualizar trânsito das notas já importadas'),true);button(row,'Recalcular saldos locais',()=>maintenance('SALDOS','Recalcular saldos internos'),true);button(row,'Retomar operações',()=>maintenance('RETOMAR','Retomar operações e conciliar fila'),true);
   }
 
-  /** Operações de homologação, faturamento, recebimento e saldos em TESTE. */
+  /** Operações assistidas; formulários simulados somente no LAB. */
   let simModo='HOMOLOGAR';
   function simRun(fn,req,onOk){
     setBusy(true);
@@ -245,8 +251,9 @@ function ceHtmlPainel_() {
     const area=add(card,el('div'));
     function refresh(){area.textContent='';const l=sim.pendentes.find(x=>x.id===sel.value);
       table(area,['Produto','Código','Unidade','Quantidade'],l.itens.map(i=>[i.produto,i.codigo,i.unidade,i.qtd]));
-      const oficial=field(area,'Referência fictícia do fornecedor','LAB-FORN-'+(l.numero||'TESTE'));
-      const op=operator(area,{responsavel:'OPERADOR TESTE',documento:'SIMULAÇÃO V3 — HOMOLOGAÇÃO DE PEDIDO'});
+      const oficial=field(area,sim.ambiente==='PRODUCAO'?'Nº / referência efetiva do fornecedor':'Referência fictícia do fornecedor',
+        sim.ambiente==='PRODUCAO'?'':'LAB-FORN-'+(l.numero||'TESTE'));
+      const op=operator(area,sim.ambiente==='PRODUCAO'?{responsavel:'',documento:''}:{responsavel:'OPERADOR TESTE',documento:'SIMULAÇÃO V3 — HOMOLOGAÇÃO DE PEDIDO'});
       decision(area,'PEDIDO',()=>({lote:l.id,oficial:oficial.value,responsavel:op.responsavel.value,
         documento:op.documento.value,itens:l.itens.map(i=>({id:i.id,codigo:i.codigo,unidade:i.unidade,
           qtd:i.qtd,resolvido:false,justificativa:''}))}));
@@ -257,7 +264,7 @@ function ceHtmlPainel_() {
     const card=add(root,el('div',undefined,'card'));add(card,el('h3','Vincular NF sem recebimento (opcional)'));
     add(card,el('p','A NF já aparece em trânsito desde a importação. Esta opção registra somente FAT para vínculo com pedido; não confirma recebimento e não cria uma segunda carga em transporte. Para receber, use a opção de recebimento abaixo.','notice'));
     const nfs=sim.nfs.filter(n=>!n.faturada&&n.itens.length===1);
-    if(!nfs.length){add(card,el('p','Nenhuma NF de teste aguardando FAT.','muted'));return;}
+    if(!nfs.length){add(card,el('p','Nenhuma NF aguardando FAT.','muted'));return;}
     const nf=select(nfs.map(n=>({value:n.chave,text:'NF '+n.numero+' · '+n.itens[0].produto+' · '+n.itens[0].qtd+' '+n.itens[0].unidade})));add(card,nf);
     const area=add(card,el('div'));
     function refresh(){area.textContent='';const n=nfs.find(x=>x.chave===nf.value),i=n.itens[0];
@@ -265,9 +272,9 @@ function ceHtmlPainel_() {
       if(!candidates.length){add(area,el('p','Não há pedido homologado com saldo disponível compatível.','notice'));return;}
       const ped=select(candidates.map(p=>({value:p.id,text:p.id+' · '+p.fabrica+' disponíveis'})));add(area,el('p','Pedido de destino'));add(area,ped);
       const qtd=field(area,'Quantidade vinculada',String(i.qtd),'number');
-      const op=operator(area,{responsavel:'OPERADOR TESTE',documento:'SIMULAÇÃO V3 — FAT SEM RECEBIMENTO'});
+      const op=operator(area,sim.ambiente==='PRODUCAO'?{responsavel:'',documento:''}:{responsavel:'OPERADOR TESTE',documento:'SIMULAÇÃO V3 — FAT SEM RECEBIMENTO'});
       const l=add(area,el('label')),check=add(l,el('input'));check.type='checkbox';check.onchange=invalidate;
-      add(l,el('span',' Confirmo que é apenas documento fictício de laboratório, sem validade SEFAZ.'));
+      add(l,el('span',sim.ambiente==='PRODUCAO'?' Conferi a autenticidade e a situação fiscal da NF fora do sistema.':' Confirmo que é apenas documento fictício de laboratório, sem validade SEFAZ.'));
       decision(area,'FATURAMENTO',()=>({chave:n.chave,responsavel:op.responsavel.value,
         documento:op.documento.value,situacaoFiscalConferida:check.checked,
         vinculos:[{item:i.id,pedido:ped.value,qtd:Number(qtd.value)}]}));
@@ -282,7 +289,7 @@ function ceHtmlPainel_() {
     // documentos com vários itens continuam na aba Notas e recebimentos.
     const nfs=sim.nfs.filter(n=>n.itens.length===1&&(
       n.faturada?n.vinculos.length===1&&n.vinculos.some(l=>l.restante>0):!n.faturamentoPendente));
-    if(!nfs.length){add(card,el('p','Nenhuma NF simulada de um item com saldo a receber. Para múltiplos itens ou vínculos use Notas e recebimentos.','muted'));return;}
+    if(!nfs.length){add(card,el('p','Nenhuma NF de um item com saldo a receber. Para múltiplos itens ou vínculos use Notas e recebimentos.','muted'));return;}
     const nf=select(nfs.map(n=>({value:n.chave,text:'NF '+n.numero+' · '+n.itens[0].produto+' · '+
       (n.faturada?n.vinculos[0].restante:n.itens[0].qtd)+' '+n.itens[0].unidade+' pendentes'})));add(card,nf);
     const area=add(card,el('div'));
@@ -290,10 +297,10 @@ function ceHtmlPainel_() {
       area.textContent='';const n=nfs.find(x=>x.chave===nf.value);
       if(n.faturada){
         const l=n.vinculos[0],qtd=field(area,'Quantidade recebida agora',String(l.restante),'number');
-        let seq=1,refSug;do{refSug='REC-LAB-'+n.numero+'-'+String(seq++).padStart(2,'0');}
+        let seq=1,refSug;do{refSug=(sim.ambiente==='PRODUCAO'?'REC-':'REC-LAB-')+n.numero+'-'+String(seq++).padStart(2,'0');}
         while((n.referencias||[]).includes(refSug));
         const ref=field(area,'Referência única (não repetir)',refSug);
-        const op=operator(area,{responsavel:'OPERADOR TESTE',documento:'SIMULAÇÃO V3 — RECEBIMENTO FÍSICO'});
+        const op=operator(area,sim.ambiente==='PRODUCAO'?{responsavel:'',documento:''}:{responsavel:'OPERADOR TESTE',documento:'SIMULAÇÃO V3 — RECEBIMENTO FÍSICO'});
         decision(area,'RECEBIMENTO',()=>({chave:n.chave,referencia:ref.value,
           responsavel:op.responsavel.value,documento:op.documento.value,
           linhas:[{item:l.item,pedido:l.pedido,qtd:Number(qtd.value)}]}));
@@ -308,12 +315,12 @@ function ceHtmlPainel_() {
         ' · '+p.disponivel+' '+p.unidade+' disponíveis'}))),auto&&auto.pedido||'');
       add(area,el('p','Pedido a vincular (código, unidade, data e saldo verificados pelo servidor)'));add(area,ped);
       const qtd=field(area,'Quantidade recebida fisicamente agora (0 a '+i.qtd+')',String(i.qtd),'number');
-      let seq=1,refSug;do{refSug='REC-LAB-'+n.numero+'-'+String(seq++).padStart(2,'0');}
+      let seq=1,refSug;do{refSug=(sim.ambiente==='PRODUCAO'?'REC-':'REC-LAB-')+n.numero+'-'+String(seq++).padStart(2,'0');}
       while((n.referencias||[]).includes(refSug));
       const ref=field(area,'Referência única do recebimento',refSug);
-      const op=operator(area,{responsavel:'OPERADOR TESTE',documento:'SIMULAÇÃO V3 — XML IMPORTADO / CONFERÊNCIA FÍSICA'});
+      const op=operator(area,sim.ambiente==='PRODUCAO'?{responsavel:'',documento:''}:{responsavel:'OPERADOR TESTE',documento:'SIMULAÇÃO V3 — XML IMPORTADO / CONFERÊNCIA FÍSICA'});
       const label=add(area,el('label')),check=add(label,el('input'));check.type='checkbox';check.onchange=invalidate;
-      add(label,el('span',' Conferi a identificação e situação fiscal. XMLs CEV3 são fictícios e não possuem autorização SEFAZ.'));
+      add(label,el('span',sim.ambiente==='PRODUCAO'?' Conferi o documento, fornecedor e situação fiscal da NF fora do sistema.':' Conferi a identificação e situação fiscal. XMLs CEV3 são fictícios e não possuem autorização SEFAZ.'));
       add(area,el('p','A quantidade vinculada é a totalidade do item da NF; a quantidade recebida pode ser parcial. O restante continua em transporte. Para saldo zero, não confirme recebimento: apenas deixe a NF em trânsito.','muted'));
       decision(area,'FLUXO_NF',()=>({chave:n.chave,modo:'RECEBIDO_JUNTO',
         responsavel:op.responsavel.value,documento:op.documento.value,
@@ -327,20 +334,24 @@ function ceHtmlPainel_() {
     const card=add(root,el('div',undefined,'card'));
     add(card,el('h3','Conferir saldos e propagação'));
     table(card,['Pedido homologado','Código','Fábrica','Transporte'],sim.pedidos.map(p=>[p.id,p.codigo,p.fabrica,p.transporte]));
+    if(sim.ambiente==='PRODUCAO'){
+      add(card,el('p','Os saldos de fábrica são calculados internamente. Sincronização para F/G das montagens continua desativada.','notice'));
+      return;
+    }
     const p=add(card,el('pre'));
     button(card,'Consultar prévia multifornecedor sem gravar',()=>simRun('cePainelPreviaSincronizacaoSaldosTeste',{},x=>p.textContent=JSON.stringify(x,null,2)),true);
     add(card,el('p','O gatilho f135 importa somente os históricos de pedidos. O painel mostra a prévia dos saldos.','muted'));
   }
   function simulacoes(root){
     const nav=add(root,el('div',undefined,'card'));
-    add(nav,el('p','Os pedidos são criados somente nas planilhas dos fornecedores. Notas fiscais entram pela importação de XML. Este painel apenas homologa e processa registros em TESTE; não envia dados ao financeiro externo.','notice'));
+    add(nav,el('p',data&&data.ambiente==='PRODUCAO'?'Todos os pedidos, inclusive os criados para representar o saldo pendente conhecido, são preparados na montagem do fornecedor, salvos no histórico e importados manualmente na Consolidadora. Não existe rotina paralela de abertura de saldos.':'Os pedidos são criados somente nas planilhas dos fornecedores. Notas fiscais entram pela importação de XML. Este painel apenas homologa e processa registros em TESTE; disponibiliza a fila financeira internamente para consulta.','notice'));
     const choices=[['HOMOLOGAR','Homologar pedido do histórico'],['FAT','Faturar sem receber'],['REC','Receber NF importada / complementar'],['SALDOS','Conferir saldos']];
-    button(nav,'Sincronizar pedidos do histórico',()=>maintenance('SINCRONIZAR','Importar novos pedidos de TESTE'),true);
+    button(nav,'Sincronizar pedidos do histórico',()=>maintenance('SINCRONIZAR','Importar novos pedidos do histórico'),true);
     const choice=select(choices.map(([value,text])=>({value,text})),simModo);add(nav,choice);
     choice.onchange=()=>{simModo=choice.value;render();};
     const body=add(root,el('div'));add(body,el('p','Carregando contexto da simulação...','muted'));
     simRun('ceSimulacaoDados',{},sim=>{
-      if(page!=='Simulações')return;
+      if(page!=='Simulações'&&page!=='Operações')return;
       body.textContent='';
       if(simModo==='HOMOLOGAR')simFormHomologar(body,sim);
       else if(simModo==='FAT')simFormFat(body,sim);
@@ -357,8 +368,8 @@ function ceHtmlPainel_() {
 /** SIMULAÇÕES CEV3 — INTEGRADAS AO PAINEL. Sem acionadores ou arquivos temporários. */
 function ceSimProtecao_() {
   ceAmbiente_();
-  ceAssert_(CE_CONFIG.PUBLICAR_SALDOS === false && CE_CONFIG.ENVIAR_FINANCEIRO === false,
-    'Simulações exigem publicação comercial e envio financeiro externo desativados.');
+  ceAssert_(CE_CONFIG.PUBLICAR_SALDOS === false,
+    'Simulações exigem publicação comercial desativada.');
 }
 function ceSimulacaoDados() {
   const c=ceContexto_();ceSimProtecao_();
@@ -372,7 +383,8 @@ function ceSimulacaoDados() {
       .map(i=>({id:i.id,codigo:i.codigoHistorico,unidade:i.unidade,qtd:i.qtd,produto:i.produto}))}))
     .filter(l=>l.itens.length>0&&l.itens.every(i=>i.codigo&&i.unidade&&i.qtd>0));
   const nfs=c.nfs.lista.filter(n=>{
-    const m=ceMeta_(n.status).registro;return m&&m.simulado===true&&m.ambiente==='TESTE';
+    const m=ceMeta_(n.status).registro;return m&&m.ambiente===CE_CONFIG.AMBIENTE&&
+      (CE_CONFIG.AMBIENTE==='PRODUCAO'?m.simulado!==true:m.simulado===true);
   }).map(n=>{
     const d=ceRegistroNf_(c,n.chave,false),fat=d.reg.faturamento,sugestoes=fat?null:ceSugerirVinculosNf_(c,n.chave);
     return {chave:n.chave,numero:n.numero,cnpj:n.cnpj,data:n.data,
@@ -382,5 +394,5 @@ function ceSimulacaoDados() {
       vinculos:fat&&fat.estado==='CONCLUIDO'?fat.plano.linhas.map(l=>({item:l.item,pedido:l.pedido,
         qtd:l.qtd,recebido:ceRecebido_(c,l.item,l.pedido,''),restante:ceQtd_(l.qtd-ceRecebido_(c,l.item,l.pedido,''))})):[]};
   });
-  return {ambiente:'TESTE',pedidos,pendentes,nfs};
+  return {ambiente:CE_CONFIG.AMBIENTE,pedidos,pendentes,nfs};
 }

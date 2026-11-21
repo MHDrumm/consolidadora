@@ -57,12 +57,12 @@ test('JSON de sincronização permanece após renderizar',()=>{
  assert(js[1].includes("add(root,el('pre',ultimoResultadoSaldos)).id='publicacaoPrevia'"));
 });
 test('Painel não cria gatilhos ou escreve no financeiro externo',()=>{
- assert(!src05.includes('ScriptApp.newTrigger'));assert(!src05.includes('ENVIAR_FINANCEIRO=true'));
+ assert(!src05.includes('ScriptApp.newTrigger'));assert(!src05.includes('ENVIAR_FINANCEIRO'));
 });
 const ev=[],ctx=vm.createContext({Map,Set,console,CE_CONFIG:{AMBIENTE:'TESTE'},
  ceAssert_:(yes,message)=>{if(!yes)throw Error(message)},ceTxt_:v=>String(v??'').trim(),ceNorm_:v=>String(v??'').toUpperCase(),
  ceNum_:v=>{if(typeof v!=='number'||v<=0)throw Error('Quantidade inválida');return v},ceJson_:JSON.stringify,
- ceHash_:v=>'HASH_OK',ceMesmos_:(a,b,msg)=>{if(JSON.stringify(a)!==JSON.stringify(b))throw Error(msg)}});
+ ceHash_:v=>'HASH_OK',ceEtiqueta_:(teste,producao)=>teste,ceMesmos_:(a,b,msg)=>{if(JSON.stringify(a)!==JSON.stringify(b))throw Error(msg)}});
 vm.runInContext(src03,ctx);
 ctx.cePlanejarFaturamento_=(c,d)=>({tipo:'FATURAMENTO',chave:d.chave,linhas:d.vinculos,responsavel:d.responsavel,documento:d.documento});
 ctx.ceAplicarFaturamento_=()=>{ev.push('FAT');return {status:'NF_FATURADA_EM_TESTE'}};

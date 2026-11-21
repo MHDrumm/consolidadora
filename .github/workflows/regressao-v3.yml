@@ -1,0 +1,59 @@
+name: Regressao da candidata V3.1.2
+
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  node-regressao:
+    name: Node 22 - contratos assistidos e sintaxe
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Sintaxe de todos os arquivos Apps Script
+        shell: bash
+        run: |
+          set -euo pipefail
+          while IFS= read -r -d '' f; do
+            echo "Verificando: $f"
+            node --check < "$f"
+          done < <(find pacote pedidos/comum financeiro/laboratorio -type f -name '*.gs' -print0)
+      - name: Regressao offline do perfil assistido
+        shell: bash
+        run: |
+          set -euo pipefail
+          node --test \
+            testes/arquivamento_xml_mensal.test.cjs \
+            testes/atualizacao-transito.cjs \
+            testes/contrato-integrado-pedidos-v3-producao.test.cjs \
+            testes/financeiro-fila-interna-v312.test.cjs \
+            testes/g2_recuperacao_interrupcao.test.cjs \
+            testes/recebimento-unificado.cjs \
+            testes/segregacao-preproducao.test.cjs \
+            testes/selecao-pedidos.cjs \
+            testes/transito.cjs \
+            pedidos/comum/testes_unificados.cjs \
+            pedidos/comum/testes_estrutura_familias.cjs \
+            financeiro/laboratorio/testes/*.cjs
+
+  python-offline:
+    name: Python 3 - simulacoes fiscais e Drive sem rede
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Instalar dependencias locais
+        run: python -m pip install --disable-pip-version-check --quiet lxml cryptography openpyxl
+      - name: Testes Python com servicos simulados
+        run: python -m unittest discover -s integracoes/sefaz/testes -p 'test_*.py' -v

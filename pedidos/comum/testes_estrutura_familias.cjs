@@ -1,0 +1,167 @@
+'use strict';
+const test=require('node:test');
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const path=require('node:path');
+const vm=require('node:vm');
+const code=fs.readFileSync(path.join(__dirname,'06_Estrutura_Multifornecedor.gs'),'utf8');
+const menu=fs.readFileSync(path.join(__dirname,'04_Menu_Diagnosticos.gs'),'utf8');
+const ctx=vm.createContext({});
+vm.runInContext(code,ctx,{filename:'06_Estrutura_Multifornecedor.gs'});
+const canon=(x)=>JSON.parse(JSON.stringify(x));
+const header=['SKU','CÓD INTERNO','CÓD FORNECEDOR','PRODUTO','FAMÍLIA',
+  'CÓD COR','NOME DA COR','UN/PACOTE','UNIDADE','ESTOQUE MÍN',
+  'ESTOQUE MÁX','PREÇO UNIT. (R$)','ATIVO'];
+const row=(sku,active,fam='Amigurumi',c='10',pack='')=>
+  [sku,'123','999.'+c,'FIO '+fam,fam,c,'Azul',pack,'UN',2,20,8.5,active];
+const cat=(rows)=>ctx.pedEstrCatalogo_([header,...rows],[header,...rows]);
+function fakeSheet(title,initial,config={}){
+  const maxRows=config.maxRows||1000,maxColumns=config.maxColumns||20;
+  let cells=Array.from({length:maxRows},()=>Array(maxColumns).fill(''));
+  let formulas=Array.from({length:maxRows},()=>Array(maxColumns).fill(''));
+  (initial||[]).forEach((r,i)=>r.forEach((v,j)=>{cells[i][j]=v;}));
+  return {getName(){return title;},getLastRow(){
+    for(let i=maxRows-1;i>=0;i--)if(cells[i].some(v=>v!==''&&v!==null)||
+      formulas[i].some(Boolean))return i+1;
+    return 0;
+  },getMaxRows(){return maxRows;},getMaxColumns(){return maxColumns;},
+  getRange(row,col,nr=1,nc=1){
+    const cut=a=>Array.from({length:nr},(_,i)=>Array.from({length:nc},(_,j)=>a[row-1+i]?.[col-1+j]??''));
+    return {getValues(){return cut(cells);},getDisplayValues(){
+      return cut(cells).map(r=>r.map(v=>String(v)));},
+      getFormulasR1C1(){return cut(formulas);},
+      setValues(v){v.forEach((r,i)=>r.forEach((x,j)=>{cells[row+i-1][col+j-1]=x;}));},
+      setFormulasR1C1(v){v.forEach((r,i)=>r.forEach((x,j)=>{formulas[row+i-1][col+j-1]=x;}));}
+    };
+  },cells,formulas};
+}
+const countHeader=['CÓD FORNECEDOR','PRODUTO / APRESENTAÇÃO','COR / TAMANHO',
+  'NOME DA COR','CONTAGEM (UN)','SKU'];
+function countSheet(fam,rows){
+  return fakeSheet(fam,[['CONTAGEM '+fam],countHeader,...rows]);
+}
+function fakeSpreadsheet(sheets){
+  const m=Object.create(null);
+  sheets.forEach(s=>{m[s.getName()]=s;});
+  return {getSheetByName(name){return m[name]||Object.values(m).find(s=>s.getName().toUpperCase()===name.toUpperCase())||null;}};
+}
+test('Cadastro filtra somente ativos e agrupa por familia, sem regra por fornecedor',()=>{
+  const c=cat([row('X1','SIM','Amigurumi'),row('X2','NÃO','Amigurumi'),
+    row('X3','SIM','Gorgurão'),row('X4','SIM','Amigurumi')]);
+  assert.deepEqual(Array.from(c.ativos,x=>x.sku),['X1','X3','X4']);
+  assert.equal(c.inativos,1);
+  assert.deepEqual(Array.from(c.ordem),['AMIGURUMI','GORGURAO']);
+});
+test('Rejeita SKU ativo vazio, duplicado e campos essenciais incompletos',()=>{
+  assert.throws(()=>cat([row('','SIM')]),/sem SKU/);
+  assert.throws(()=>cat([row('X1','SIM'),row('X1','SIM')]),/duplicado/);
+  const r=row('X1','SIM');r[8]='';
+  assert.throws(()=>cat([r]),/incompleto/);
+});
+test('Configuracao opcional permite nomes de abas independentes da familia',()=>{
+  const c=cat([row('X1','SIM','Fios Especiais')]);
+  const map=fakeSheet('Familias - Contagem',[['FAMÍLIA','ABA CONTAGEM'],
+    ['Fios Especiais','CONT Fios Especiais']]);
+  const r=ctx.pedEstrMapeamento_(fakeSpreadsheet([map]),c);
+  assert.equal(r.mapa.FIOSESPECIAIS,'CONT Fios Especiais');
+  assert.equal(r.novas.length,0);
+});
+test('Novo fornecedor usa nomes das familias quando nao ha mapeamento',()=>{
+  const c=cat([row('X1','SIM','Fios Especiais')]);
+  const r=ctx.pedEstrMapeamento_(fakeSpreadsheet([]),c);
+  assert.equal(r.mapa.FIOSESPECIAIS,'Fios Especiais');
+  assert.equal(r.novas.length,1);
+});
+test('Restringe mapa de familias ambíguo e aba com nome reservado',()=>{
+  const c=cat([row('X1','SIM','Linha A'),row('X2','SIM','Linha B')]);
+  const map=fakeSheet('Familias - Contagem',[['FAMÍLIA','ABA CONTAGEM'],
+    ['Linha A','Contagens'],['Linha B','Contagens']]);
+  assert.throws(()=>ctx.pedEstrMapeamento_(fakeSpreadsheet([map]),c),/mesma aba/);
+  assert.throws(()=>ctx.pedEstrValidarNomeAba_('Pedido'),/reservado/);
+});
+test('Reordena contagens por SKU sem trocar quantidade, incluindo zero',()=>{
+  const c=cat([row('X2','SIM','Amigurumi'),row('X1','SIM','Amigurumi')]);
+  const old=countSheet('Amigurumi',[
+    ['111','fio','1','azul',12,'X1'],['222','fio','2','verde',0,'X2']]);
+  const ss=fakeSpreadsheet([old]),map=ctx.pedEstrMapeamento_(ss,c);
+  const p=ctx.pedEstrPlanejarContagem_(ss,c,map);
+  assert.deepEqual(canon(p.planos[0].linhas.slice(0,2).map(x=>[x[5],x[4]])),
+    [['X2',0],['X1',12]]);
+  assert.equal(p.planos[0].mudou,true);
+});
+test('Preserva a contagem vazia como vazia, nunca converte automaticamente em zero',()=>{
+  const c=cat([row('X1','SIM','Amigurumi')]);
+  const ss=fakeSpreadsheet([countSheet('Amigurumi',[])]);
+  const plan=ctx.pedEstrPlanejarContagem_(ss,c,ctx.pedEstrMapeamento_(ss,c));
+  assert.equal(plan.planos[0].linhas[0][4],'');
+});
+test('Bloqueia produto inativo com contagem registrada',()=>{
+  const c=cat([row('X1','SIM','Amigurumi'),row('X2','NÃO','Amigurumi')]);
+  const ss=fakeSpreadsheet([countSheet('Amigurumi',[
+    ['','','','',7,'X2']])]);
+  assert.throws(()=>ctx.pedEstrPlanejarContagem_(ss,c,ctx.pedEstrMapeamento_(ss,c)),/inativos/);
+});
+test('Aceita variacoes genericas do cabecalho com SKU F e contagem E',()=>{
+  const c=cat([row('X1','SIM','Naturais')]);
+  const naturais=countSheet('Naturais',[]);
+  naturais.cells[1]=['CÓD FORNECEDOR','PRODUTO / APRESENTAÇÃO',
+    'CÓD COR','NOME DA COR','CONTAGEM (UN)','SKU'];
+  const ss=fakeSpreadsheet([naturais]);
+  const plan=ctx.pedEstrPlanejarContagem_(ss,c,ctx.pedEstrMapeamento_(ss,c));
+  assert.equal(plan.planos[0].familia,'Naturais');
+  const olho=countSheet('Olho Amigurumi',[]);
+  olho.cells[1]=['CÓD FORNECEDOR','PRODUTO / APRESENTAÇÃO',
+    'TAMANHO (MM)','COR','CONTAGEM (UN AVULSAS)','SKU'];
+  const c2=cat([row('X2','SIM','Olho Amigurumi')]);
+  const ss2=fakeSpreadsheet([olho]);
+  const p2=ctx.pedEstrPlanejarContagem_(ss2,c2,ctx.pedEstrMapeamento_(ss2,c2));
+  assert.equal(p2.planos[0].adicionados,1);
+});
+test('Bloqueia abas de contagem legadas antes de escrever',()=>{
+  const c=cat([row('X1','SIM','Amigurumi')]);
+  const old=fakeSheet('Amigurumi',[['AMIGURUMI'],['Cod Cor','Cor','Contagem']]);
+  const ss=fakeSpreadsheet([old]);
+  assert.throws(()=>ctx.pedEstrPlanejarContagem_(ss,c,ctx.pedEstrMapeamento_(ss,c)),/modelo antigo/);
+});
+test('Nao perde contagem existente em linha sem SKU ou duplicada',()=>{
+  const c=cat([row('X1','SIM','Amigurumi')]);
+  const ss1=fakeSpreadsheet([countSheet('Amigurumi',[
+    ['','','','',17,'']])]);
+  assert.throws(()=>ctx.pedEstrPlanejarContagem_(ss1,c,ctx.pedEstrMapeamento_(ss1,c)),/sem SKU/);
+  const ss2=fakeSpreadsheet([countSheet('Amigurumi',[
+    ['','','','',1,'X1'],['','','','',2,'X1']])]);
+  assert.throws(()=>ctx.pedEstrPlanejarContagem_(ss2,c,ctx.pedEstrMapeamento_(ss2,c)),/repetido/);
+});
+test('Formula de contagem busca SKU na familia certa e escapa aspas no nome',()=>{
+  const f=ctx.pedEstrFormulaContagem_("Fio D'ouro",1000);
+  assert.match(f,/'Fio D''ouro'!R3C5:R1000C5/);
+  assert.match(f,/'Fio D''ouro'!R3C6:R1000C6/);
+  assert.match(f,/MATCH\(RC17/);
+});
+test('Formula sugerida é parametrizada por unidade por pacote, nao por fornecedor',()=>{
+  const f=ctx.pedEstrFormulaSugerido_();
+  assert.match(f,/RC\[3\]/);
+  assert.match(f,/ROUNDUP/);
+  assert.doesNotMatch(f,/EUROROMA|CIRCULO/);
+});
+test('Montagem rejeita pedidos com quantidade preenchida antes de reorganizar',()=>{
+  const c=cat([row('X1','SIM','Amigurumi')]);
+  const ss=fakeSpreadsheet([countSheet('Amigurumi',[])]);
+  const map=ctx.pedEstrMapeamento_(ss,c),count=ctx.pedEstrPlanejarContagem_(ss,c,map);
+  const pedido=fakeSheet('Pedido',[],{maxRows:100,maxColumns:18});
+  pedido.cells[9]=['COD FORN','PRODUTO','COR','NOME COR','CONTAGEM',
+    'SALDO FÁBRICA','EM TRANSPORTE','SUGERIDO','QTD PEDIR','UNIDADE',
+    'UN/PACOTE','ESTOQUE MÍN.','ESTOQUE MÁX.','PREÇO UN (R$)',
+    'TOTAL (R$)','COD INTERNO','SKU','FAMÍLIA'];
+  pedido.cells[10][8]=3;
+  const s2=fakeSpreadsheet([pedido]);
+  assert.throws(()=>ctx.pedEstrPlanejarMontagem_(s2,{primeiraLinha:11,ultimaLinha:15},c,map,count),
+    /quantidade preenchida/);
+});
+test('Modulo e menu nao usam ramificacoes por fornecedor ou gatilhos',()=>{
+  assert.doesNotMatch(code,/idFornecedor\s*===\s*['"](EUROROMA|CIRCULO)/);
+  assert.doesNotMatch(code,/newTrigger\s*\(/);
+  assert.doesNotMatch(code,/openById\s*\(/);
+  assert.match(menu,/pedAtualizarAbasContagem/);
+  assert.match(menu,/pedAtualizarEstruturaCompleta/);
+});

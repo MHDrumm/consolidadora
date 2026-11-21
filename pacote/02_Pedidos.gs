@@ -26,6 +26,14 @@ function ceNumeroHistorico_(book,aba) {
   const values=n>0?sh.getRange(CE_CONFIG.LAYOUT.indiceInicio,1,n,1).getDisplayValues():[];
   ceAssert_(values.filter(r=>ceTxt_(r[0])===numero).length===1,'Número da loja ausente ou duplicado no Índice.');return numero;
 }
+/** Contrato de fechamento entre salvarPedido() na montagem e a importacao V3. */
+function ceHistoricoLiberado_(estado,nome) {
+  if(estado==='CEV3|HISTORICO|PREPARADO')return false;
+  if(CE_CONFIG.PERFIL_INSTALACAO==='PRODUCAO_ASSISTIDA')
+    ceAssert_(estado==='CEV3|HISTORICO|CONCLUIDO',
+      'Historico nao foi concluido pelo script de montagem: '+nome+'. Nao importar.');
+  return true;
+}
 function ceSincronizar_(c,gravar) {
   const novosI=[],novosL=[],vinculos=[],vistos=new Map(),esperado=['COD','COD FORN','PRODUTO','COR','QUANTIDADE','UNIDADE','UN POR PACOTE','NOME COR','$ UN','$'];
   let fontes=0,existentes=0,historicosEmPreparacao=0;
@@ -38,7 +46,7 @@ function ceSincronizar_(c,gravar) {
     for(const sh of book.getSheets().filter(s=>s.getName().startsWith(prefixo))) {
       const nome=sh.getName(),match=nome.match(regex);ceAssert_(match,'Nome de histórico incompatível: '+nome);ceData_(match[1]);
       const estado=sh.getRange('U1').getDisplayValue();
-      if(estado==='CEV3|HISTORICO|PREPARADO'){historicosEmPreparacao++;continue;}
+      if(!ceHistoricoLiberado_(estado,nome)){historicosEmPreparacao++;continue;}
       ceAssert_(sh.getLastRow()<=CE_CONFIG.MAX_LINHAS,'Histórico excede limite.');if(sh.getLastRow()<2)continue;
       const raw=sh.getRange(1,1,sh.getLastRow(),10).getValues(),display=sh.getRange(1,1,sh.getLastRow(),10).getDisplayValues();
       ceAssert_(esperado.every((h,i)=>ceNorm_(display[0][i])===h),'Layout do histórico incompatível em '+nome);
@@ -79,7 +87,7 @@ function ceSincronizar_(c,gravar) {
 }
 function cePedidoBase_(lote,item,linha) {
   return {id:item.id,lote:lote.id,fornecedor:linha.fornecedor,data:linha.data,linha:item.linha,
-    codigo:linha.codigo,produto:linha.produto,qtd:linha.qtd,unidade:linha.unidade,status:'APROVADO TESTE · CEV3'};
+    codigo:linha.codigo,produto:linha.produto,qtd:linha.qtd,unidade:linha.unidade,status:ceEtiqueta_('APROVADO TESTE · CEV3','APROVADO · CEV3')};
 }
 function cePlanejarPedido_(c,dados) {
   const lote=c.lotes.idx.get(ceTxt_(dados.lote));ceAssert_(lote,'Lote não encontrado.');
@@ -139,12 +147,12 @@ function ceAplicarPedido_(c,p,registro) {
   else ceCell_(c.lotes,lote,'obs',ceComMeta_(lote.obs,reg)); // registro durável antes de qualquer liberação
   p.linhas.forEach(l=>{
     const i=c.itens.idx.get(l.id);cePut_(c.pedidos,cePedidoBase_(lote,i,l));
-    [['codigoConfirmado',l.codigo],['unidadeConfirmada',l.unidade],['qtdConfirmada',l.qtd],['oficial',p.oficial],['status','HOMOLOGADO TESTE · CEV3']].forEach(([k,v])=>ceCell_(c.itens,i,k,v));
+    [['codigoConfirmado',l.codigo],['unidadeConfirmada',l.unidade],['qtdConfirmada',l.qtd],['oficial',p.oficial],['status',ceEtiqueta_('HOMOLOGADO TESTE · CEV3','HOMOLOGADO · CEV3')]].forEach(([k,v])=>ceCell_(c.itens,i,k,v));
   });
-  ceCell_(c.lotes,lote,'oficial',p.oficial);ceCell_(c.lotes,lote,'status','HOMOLOGADO TESTE · CEV3');
+  ceCell_(c.lotes,lote,'oficial',p.oficial);ceCell_(c.lotes,lote,'status',ceEtiqueta_('HOMOLOGADO TESTE · CEV3','HOMOLOGADO · CEV3'));
   reg.estado='CONCLUIDO';ceCell_(c.lotes,lote,'obs',ceComMeta_(lote.obs,reg));
   ceAtualizarSaldos_(c);ceAtualizarTriagem_(c);
-  return {status:'PEDIDO_HOMOLOGADO_E_LIBERADO_EM_TESTE',lote:p.lote,itens:p.linhas.length,protocolo:reg.hash};
+  return {status:ceEtiqueta_('PEDIDO_HOMOLOGADO_E_LIBERADO_EM_TESTE','PEDIDO_HOMOLOGADO_E_LIBERADO'),lote:p.lote,itens:p.linhas.length,protocolo:reg.hash};
 }
 function ceTriagem_(c,lote) {
   const itens=c.itens.lista.filter(r=>r.lote===lote.id),rv=c.revisoes.idx.get(lote.id),motivos=[];
@@ -156,8 +164,8 @@ function ceTriagem_(c,lote) {
   if(!rv||ceNorm_(rv.decisao)!=='SOLICITAR HOMOLOGACAO')motivos.push('REVISÃO NÃO SOLICITOU HOMOLOGAÇÃO');
   if(itens.some(i=>!i.codigoConfirmado||!i.unidadeConfirmada||!(typeof i.qtdConfirmada==='number'&&i.qtdConfirmada>0)||!rv||i.oficial!==rv.oficial))motivos.push('CONFIRMAÇÕES DOS ITENS PENDENTES');
   const reg=ceMeta_(lote.obs).registro;
-  if(reg){ceRegistroPedido_(c,lote,false);return {lote:lote.id,itens:itens.length,status:reg.estado==='CONCLUIDO'?'HOMOLOGADO TESTE · CEV3':'APROVAÇÃO INCOMPLETA',motivos:reg.estado==='CONCLUIDO'?[]:['RETOMAR APROVAÇÃO']};}
-  return {lote:lote.id,itens:itens.length,status:reg?(reg.estado==='CONCLUIDO'?'HOMOLOGADO TESTE · CEV3':'APROVAÇÃO INCOMPLETA'):motivos.length?'PENDENTE / BLOQUEADO':'PRONTO PARA ANÁLISE',motivos};
+  if(reg){ceRegistroPedido_(c,lote,false);return {lote:lote.id,itens:itens.length,status:reg.estado==='CONCLUIDO'?ceEtiqueta_('HOMOLOGADO TESTE · CEV3','HOMOLOGADO · CEV3'):'APROVAÇÃO INCOMPLETA',motivos:reg.estado==='CONCLUIDO'?[]:['RETOMAR APROVAÇÃO']};}
+  return {lote:lote.id,itens:itens.length,status:reg?(reg.estado==='CONCLUIDO'?ceEtiqueta_('HOMOLOGADO TESTE · CEV3','HOMOLOGADO · CEV3'):'APROVAÇÃO INCOMPLETA'):motivos.length?'PENDENTE / BLOQUEADO':'PRONTO PARA ANÁLISE',motivos};
 }
 function ceAtualizarTriagem_(c) {
   c.lotes.lista.forEach(l=>{
@@ -190,7 +198,7 @@ function f135SincronizacaoAgendada() {
     } catch(e) {
       const motivo=String(e&&e.message||e);
       xmlsAuto={resultado:'BLOQUEADO',motivo,nfsNovas:0,itensNovos:0,
-        publicacaoComercial:false,envioFinanceiroExterno:false};
+        publicacaoComercial:false};
       Logger.log('CEV3 gatilho: XML LAB bloqueado — '+motivo);
     }
     SpreadsheetApp.flush();
@@ -200,13 +208,13 @@ function f135SincronizacaoAgendada() {
     } catch(e) {
       const motivo=String(e&&e.message||e);
       saldosLab={resultado:'BLOQUEADO',motivo,linhasAtualizadas:0,
-        publicacaoComercial:false,envioFinanceiroExterno:false};
+        publicacaoComercial:false};
       Logger.log('CEV3 gatilho: saldos LAB bloqueados — '+motivo);
     }
     const resultado=Object.assign({},pedidos,{
       versao:CE_CONFIG.VERSAO,ambiente:'TESTE',
       xmlsAuto,xmlsImportadosPeloGatilho:xmlsAuto.nfsNovas||0,
-      saldosLab,publicacaoComercial:false,envioFinanceiroExterno:false
+      saldosLab,publicacaoComercial:false
     });
     Logger.log(JSON.stringify(resultado));
     return resultado;
@@ -214,19 +222,19 @@ function f135SincronizacaoAgendada() {
 }
 
 /**
- * Pre-producao: importar apenas historicos de COPIAS ISOLADAS, sob lock
- * e mediante comando manual confirmado no painel. Nao importa XML,
- * nao escreve F/G nas montagens e nao cria novo gatilho.
+ * Sincroniza manualmente apenas pedidos ja salvos no historico do fornecedor.
+ * Na producao assistida nao importa XML, nao sincroniza F/G e nao cria gatilhos.
  */
 function ceSincronizarHistoricosManualV3(confirmado) {
-  ceAssert_(confirmado===true,'Confirme a sincronizacao manual da PRE_PRODUCAO.');
+  ceAssert_(confirmado===true,'Confirme a sincronizacao manual dos historicos.');
   return ceLock_(()=>{
-    ceAssert_(CE_CONFIG.PERFIL_INSTALACAO==='PRE_PRODUCAO',
-      'Esta manutencao manual e exclusiva da PRE_PRODUCAO.');
+    ceAssert_(['PRE_PRODUCAO','PRODUCAO_ASSISTIDA'].includes(CE_CONFIG.PERFIL_INSTALACAO),
+      'Esta manutencao manual e exclusiva de instalacoes sem automacao.');
+    const modo=CE_CONFIG.PERFIL_INSTALACAO==='PRODUCAO_ASSISTIDA'?
+      'MANUAL_PRODUCAO_ASSISTIDA':'MANUAL_PRE_PRODUCAO';
     const resultado=ceSincronizar_(ceContexto_(),true);
-    Logger.log(JSON.stringify({modo:'MANUAL_PRE_PRODUCAO',...resultado}));
-    return {modo:'MANUAL_PRE_PRODUCAO',ambiente:CE_CONFIG.AMBIENTE,
-      ...resultado,dadosExternosAlterados:0};
+    Logger.log(JSON.stringify({modo,...resultado}));
+    return {modo,ambiente:CE_CONFIG.AMBIENTE,...resultado,dadosExternosAlterados:0};
   });
 }
 

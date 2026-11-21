@@ -5,13 +5,17 @@ function onOpen(){
   menu.addItem('Ver pedido','verPedido')
     .addItem('Conferir numeração (sem gravar)','diagnosticarNumeracaoPedidoF13_2')
     .addItem('Auditoria do pedido / V3 (sem gravar)','diagnosticarPedidosUnificados')
+    .addSeparator()
+    .addItem('Atualizar abas de contagem','pedAtualizarAbasContagem')
+    .addItem('Atualizar montagem com ativos','pedAtualizarMontagemAtivos')
+    .addItem('Atualizar estrutura completa','pedAtualizarEstruturaCompleta')
     .addSeparator();
-  if(PED_EXPORTACAO_HABILITADA){
-    menu.addItem('Exportar PDF','gerarPDF')
-      .addItem('Exportar Excel (XLSX)','gerarXLSX')
-      .addItem('Exportar PDF + Excel','gerarPDFeXLSX')
-      .addSeparator();
-  }
+  if(PED_EXPORTACAO_PDF_HABILITADA)menu.addItem('Exportar PDF','gerarPDF');
+  if(PED_EXPORTACAO_XLSX_HABILITADA)menu.addItem('Exportar Excel (XLSX)','gerarXLSX');
+  if(PED_EXPORTACAO_PDF_HABILITADA&&PED_EXPORTACAO_XLSX_HABILITADA)
+    menu.addItem('Exportar PDF + Excel','gerarPDFeXLSX');
+  if(PED_EXPORTACAO_PDF_HABILITADA||PED_EXPORTACAO_XLSX_HABILITADA)
+    menu.addSeparator();
   menu.addItem('Salvar pedido no histórico','salvarPedido')
     .addToUi();
 }
@@ -39,6 +43,9 @@ function diagnosticarConsolidacaoPedidosF13_8() {
     validacaoReservaIntegrada:typeof validarNumeroAntesDoPDFF13_2==='function',
     funcaoPDF:typeof gerarPDF==='function',funcaoSalvar:typeof salvarPedido==='function',
     pastaPDFConfigurada:!!pedStr_(CONFIG.PASTA_PDF),
+    ambiente:CONFIG.AMBIENTE,perfil:CONFIG.PERFIL_INSTALACAO,
+    exportacaoPDFHabilitada:PED_EXPORTACAO_PDF_HABILITADA,
+    exportacaoXLSXHabilitada:PED_EXPORTACAO_XLSX_HABILITADA,
     dadosAlterados:0,operacionalAlterado:false,financeiroAlterado:false};
   Logger.log(JSON.stringify(out,null,2));return out;
 }
@@ -196,9 +203,9 @@ function diagnosticarMultifornecedorF13_7() {
   avisar(tReservas === 1, 'GATILHO_RESERVA_F132_ESPERADO_1_ENCONTRADO_' + tReservas);
   avisar(typeof gerarPDF === 'function' && typeof salvarPedido === 'function', 'MOTOR_PDF_OU_HISTORICO_NAO_INSTALADO');
   avisar(typeof validarNumeroAntesDoPDFF13_2 === 'function', 'VALIDADOR_F132_NAO_INSTALADO');
-  if (typeof CONFIG !== 'undefined' && CONFIG.SALDOS_LIBERADOS === true) erros.push('SALDOS_LIBERADOS_TRUE_NO_TESTE');
+  if (typeof CONFIG !== 'undefined' && CONFIG.SALDOS_LIBERADOS === true) erros.push('PUBLICACAO_DE_SALDOS_NAO_AUTORIZADA');
   exigir(rotulo(ler('Publicação de saldos'))==='DESATIVADA', 'PUBLICACAO_COMERCIAL_DEVE_FICAR_DESATIVADA');
-  if (typeof RETORNO_SALDOS_MENU_F11 !== 'undefined' && RETORNO_SALDOS_MENU_F11.PERMITIR_PUBLICACAO === true) erros.push('F11_PUBLICACAO_TRUE_NO_TESTE');
+  if (typeof RETORNO_SALDOS_MENU_F11 !== 'undefined' && RETORNO_SALDOS_MENU_F11.PERMITIR_PUBLICACAO === true) erros.push('PUBLICACAO_LEGADA_F11_NAO_AUTORIZADA');
 
   var centralId=pedConsolidadoraId_();
   exigir(!!centralId, 'ID_CONSOLIDADORA_V3_AUSENTE');
@@ -228,7 +235,7 @@ function diagnosticarMultifornecedorF13_7() {
     exigir(rotulo(r.idFonte) === rotulo(fornecedor), 'FONTE_CENTRAL_ID_FORNECEDOR_DIVERGENTE');
     exigir(cnpj(r.cnpj) === cnpjCfg, 'FONTE_CENTRAL_CNPJ_DIVERGENTE');
     exigir(idPlanilha(r.historico) === historicoId, 'FONTE_CENTRAL_HISTORICO_DIVERGENTE');
-    exigir(rotulo(r.ativoFornecedor) === 'SIM', 'FORNECEDOR_CENTRAL_INATIVO');
+    avisar(rotulo(r.ativoFornecedor) === 'SIM', 'FORNECEDOR_CENTRAL_AINDA_INATIVO_NA_IMPLANTACAO');
     avisar(rotulo(r.fonteAtiva) === 'SIM', 'FONTE_CENTRAL_INATIVA');
     avisar(rotulo(r.modo) === 'SOMENTEPREPARACAO', 'MODO_FONTE_FORA_DE_SOMENTE_PREPARACAO_REVISAR');
     avisar(rotulo(r.abaMontagem) === 'PEDIDO', 'FONTE_CENTRAL_ABA_MONTAGEM_DIVERGENTE');
@@ -236,9 +243,10 @@ function diagnosticarMultifornecedorF13_7() {
   }
 
   var saida = {
-    fase:'13.7', modo:'SOMENTE_DIAGNOSTICO', status:erros.length ? 'CORRIGIR_CRITICOS' : (pendencias.length ? 'CORRIGIR_PENDENCIAS' : 'ESTRUTURA_PRONTA_PARA_TESTES'),
+    fase:'13.7', modo:'SOMENTE_DIAGNOSTICO', ambiente:CONFIG.AMBIENTE, perfil:CONFIG.PERFIL_INSTALACAO,
+    status:erros.length ? 'CORRIGIR_CRITICOS' : (pendencias.length ? 'PREPARADA_COM_PENDENCIAS' : 'ESTRUTURA_PRONTA_PARA_PRODUCAO_ASSISTIDA'),
     fornecedor:fornecedor, prefixo:prefixo, cnpj:cnpjCfg,
-    ids:{montagem:montagemId,historico:historicoId,consolidadoraLaboratorio:centralId},
+    ids:{montagem:montagemId,historico:historicoId,consolidadoraV3:centralId},
     linhas:{inicio:primeira,fim:ultima,colunaQuantidade:colunaQtd},
     catalogo:{sku:total,ativos:ativos,semCodigoInterno:semCodigoInterno,inativosSemCodigoFornecedor:inativosSemCodigo,ativosSemCodigoFornecedor:ativosSemCodigo,ativosSemUnidade:ativosSemUnidade,duplicatasCodigoUnidade:duplicacoes.slice(0,10)},
     montagem:{itensComQuantidade:itensPedindo,quantidadesInvalidas:qtyInvalida,itensSemCodigoInterno:itensSemCodigoInterno,itensInvalidos:itensInvalidos.slice(0,10),numeroAtual:pedido.getRange('B5').getDisplayValue()},
@@ -260,7 +268,7 @@ function diagnosticarGatilhosPedidosUnificados(){
   };});
   var f132=triggers.filter(function(t){return t.funcao==='f132AoEditarPedido';});
   var antigos=triggers.filter(function(t){return ['f11MenuAoAbrirPedido','f133ConstruirMenu_'].includes(t.funcao);});
-  var saida={versao:'PEDIDOS_UNIFICADOS_V1',ambiente:'TESTE',fornecedor:cfg.idFornecedor,
+  var saida={versao:'PEDIDOS_UNIFICADOS_V1',ambiente:CONFIG.AMBIENTE,perfil:CONFIG.PERFIL_INSTALACAO,fornecedor:cfg.idFornecedor,
     montagem:ss.getId(),numGatilhosF132:f132.length,gatilhosAntigos:antigos,
     gatilhos:triggers,avisos:[],dadosAlterados:0};
   if(f132.length!==1)saida.avisos.push('Deve existir UM gatilho f132AoEditarPedido; instale somente se ausente.');

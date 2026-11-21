@@ -1,0 +1,410 @@
+/**
+ * ESTRUTURA MULTIFORNECEDOR V1 (Apps Script vinculado a uma montagem).
+ *
+ * CONTRATO:
+ * Cadastro!A:M: SKU, COD INTERNO, COD FORNECEDOR, PRODUTO, FAMILIA,
+ *                COD COR, NOME COR, UN/PACOTE, UNIDADE, MIN, MAX, PRECO, ATIVO
+ * Abas de contagem: A COD FORN, B PRODUTO, C COR/VARIANTE,
+ *                   D NOME DA COR, E CONTAGEM, F SKU (cabecalho na linha 2).
+ * Pedido: mesma estrutura padronizada A:R, linha de cabecalho 10;
+ *         SKU em Q, familia em R, contagem em E, quantidade solicitada em I.
+ *
+ * Opcional: aba "Familias - Contagem" com colunas A=FAMILIA e B=ABA CONTAGEM.
+ * Na ausencia de mapeamento, usa o nome exato da familia como aba.
+ *
+ * Nenhum fornecedor, familia, produto ou codigo é tratado por excecao.
+ * Abas legadas fora do padrao sao RECUSADAS sem gravacao: migrar separadamente.
+ * Nao cria gatilhos, nao reserva numeros, nao grava historicos, nao publica saldos.
+ */
+const PED_ESTRUTURA_ = Object.freeze({
+  ABA_CADASTRO:'Cadastro', ABA_PEDIDO:'Pedido', ABA_MAPA:'Familias - Contagem',
+  PRIMEIRA_CONTAGEM:3, CABECALHO_PEDIDO:10,
+  CABECALHOS_CONTAGEM:['CÓD FORNECEDOR','PRODUTO / APRESENTAÇÃO',
+    'COR / TAMANHO','NOME DA COR','CONTAGEM (UN)','SKU'],
+  COLUNAS_PEDIDO:['COD FORN','PRODUTO','COR','NOME COR','CONTAGEM',
+    'SALDO FÁBRICA','EM TRANSPORTE','SUGERIDO','QTD PEDIR','UNIDADE',
+    'UN/PACOTE','ESTOQUE MÍN.','ESTOQUE MÁX.','PREÇO UN (R$)',
+    'TOTAL (R$)','COD INTERNO','SKU','FAMÍLIA']
+});
+function pedEstrTexto_(v) {return String(v===null||v===undefined?'':v).trim();}
+function pedEstrNorm_(v) {
+  return pedEstrTexto_(v).normalize('NFD').replace(/[\u0300-\u036f]/g,'')
+    .toUpperCase().replace(/[^A-Z0-9]/g,'');
+}
+function pedEstrAba_(nome) {return "'"+pedEstrTexto_(nome).replace(/'/g,"''")+"'";}
+function pedEstrErr_(msg){throw new Error('Estrutura de pedidos: '+msg);}
+function pedEstrContemValor_(v){return v!==''&&v!==null&&v!==undefined;}
+function pedEstrIgual_(a,b){return JSON.stringify(a)===JSON.stringify(b);}
+function pedEstrChave_(x){return pedEstrNorm_(x);}
+function pedEstrCatalogo_(display,raw) {
+  if(!display.length||display[0].length<13)
+    pedEstrErr_('Cadastro precisa das colunas A:M.');
+  const nomes=['SKU','COD INTERNO','COD FORNECEDOR','PRODUTO','FAMILIA',
+    'COD COR','NOME DA COR','UN/PACOTE','UNIDADE','ESTOQUE MIN','ESTOQUE MAX',
+    'PRECO UNIT. (R$)','ATIVO'];
+  nomes.forEach(function(h,i){
+    if(pedEstrNorm_(display[0][i])!==pedEstrNorm_(h))
+      pedEstrErr_('Cabecalho do Cadastro divergente em '+String.fromCharCode(65+i)+'.');
+  });
+  const ativos=[], vistos=Object.create(null),familias=Object.create(null),ordem=[],avisos=[];
+  let total=0;
+  for(let i=1;i<display.length;i++){
+    const v=display[i],r=raw[i]||[],sku=pedEstrTexto_(v[0]),ativ=pedEstrNorm_(v[12]);
+    if(!sku) {
+      if(ativ==='SIM')pedEstrErr_('Produto ativo sem SKU na linha '+(i+1)+'.');
+      continue;
+    }
+    total++;
+    if(ativ!=='SIM')continue;
+    if(vistos[sku])pedEstrErr_('SKU duplicado entre ativos: '+sku+'.');
+    vistos[sku]=true;
+    if(!pedEstrTexto_(v[2])||!pedEstrTexto_(v[3])||
+      !pedEstrTexto_(v[4])||!pedEstrTexto_(v[8]))
+      pedEstrErr_('SKU ativo incompleto (codigo/produto/familia/unidade): '+sku+'.');
+    const item={sku:sku,interno:pedEstrTexto_(v[1]),
+      fornecedor:pedEstrTexto_(v[2]),produto:pedEstrTexto_(v[3]),
+      familia:pedEstrTexto_(v[4]),cor:pedEstrTexto_(v[5]),
+      nomeCor:pedEstrTexto_(v[6]),unPacote:r[7]===undefined?'':r[7],
+      unidade:pedEstrTexto_(v[8]),min:r[9]===undefined?'':r[9],
+      max:r[10]===undefined?'':r[10],preco:r[11]===undefined?'':r[11]};
+    if(!item.interno)avisos.push('Codigo interno ausente: '+sku);
+    ativos.push(item);
+    const chave=pedEstrChave_(item.familia);
+    if(!familias[chave]){familias[chave]={nome:item.familia,itens:[]};ordem.push(chave);}
+    familias[chave].itens.push(item);
+  }
+  if(!ativos.length)pedEstrErr_('Nenhum SKU ativo para montar.');
+  return {ativos:ativos,total:total,inativos:total-ativos.length,
+    familias:familias,ordem:ordem,avisos:avisos};
+}
+function pedEstrValidarNomeAba_(nome){
+  const n=pedEstrTexto_(nome);
+  if(!n||n.length>100||/[\\\/\?\*\[\]\:]/.test(n))
+    pedEstrErr_('Nome de aba invalido: '+n+'. Ajuste o mapeamento de familias.');
+  if(['CADASTRO','PEDIDO','PEDIDOPDF','CONFIGURACOES','RESUMO',
+       'FAMILIASCONTAGEM'].includes(pedEstrNorm_(n)))
+    pedEstrErr_('Aba de contagem nao pode usar nome reservado: '+n);
+  return n;
+}
+function pedEstrMapeamento_(ss,catalogo) {
+  const aba=ss.getSheetByName(PED_ESTRUTURA_.ABA_MAPA);
+  const mapa=Object.create(null),novas=[],destinos=Object.create(null);
+  if(aba){
+    const last=aba.getLastRow(),v=last?aba.getRange(1,1,last,2).getDisplayValues():[];
+    if(!v.length||pedEstrNorm_(v[0][0])!=='FAMILIA'||
+      pedEstrNorm_(v[0][1])!=='ABACONTAGEM')
+      pedEstrErr_('Aba "'+PED_ESTRUTURA_.ABA_MAPA+'" com cabecalho invalido.');
+    for(let i=1;i<v.length;i++){
+      if(!pedEstrTexto_(v[i][0])&&!pedEstrTexto_(v[i][1]))continue;
+      const k=pedEstrChave_(v[i][0]),nome=pedEstrValidarNomeAba_(v[i][1]);
+      if(!k||mapa[k])pedEstrErr_('Mapeamento de familia duplicado/incompleto na linha '+(i+1));
+      mapa[k]=nome;
+    }
+  }
+  catalogo.ordem.forEach(function(chave){
+    const familia=catalogo.familias[chave].nome;
+    if(!mapa[chave]){mapa[chave]=pedEstrValidarNomeAba_(familia);novas.push([familia,mapa[chave]]);}
+    const sheetKey=pedEstrNorm_(mapa[chave]);
+    if(destinos[sheetKey]&&destinos[sheetKey]!==chave)
+      pedEstrErr_('Duas familias usam a mesma aba de contagem: '+mapa[chave]);
+    destinos[sheetKey]=chave;
+  });
+  return {aba:aba,mapa:mapa,novas:novas};
+}
+function pedEstrContagemFormatoValido_(cab) {
+  // A estrutura e posicional; aceita rotulos semanticamente equivalentes
+  // como COD COR/TAMANHO, COR/NOME DA COR e CONTAGEM (UN AVULSAS).
+  // Nunca aceita aba sem SKU em F ou contagem em E.
+  const n=cab.map(pedEstrNorm_);
+  return n.length>=6 && n[0]==='CODFORNECEDOR' &&
+    n[1].indexOf('PRODUTO')===0 && !!n[2] && !!n[3] &&
+    n[4].indexOf('CONTAGEM')===0 && n[5]==='SKU';
+}
+function pedEstrPlanejarContagem_(ss,catalogo,mapeamento){
+  const planos=[],indiceGlobal=Object.create(null);
+  catalogo.ordem.forEach(function(chave){
+    const fam=catalogo.familias[chave],nome=mapeamento.mapa[chave];
+    const aba=ss.getSheetByName(nome);
+    const ativos=Object.create(null);
+    fam.itens.forEach(function(it){ativos[it.sku]=true;});
+    let valores=[],formulas=[],antigos=Object.create(null),orfaos=[],semAtivoComContagem=[];
+    if(aba){
+      if(aba.getMaxColumns()<6||aba.getLastRow()<2||
+        !pedEstrContagemFormatoValido_(aba.getRange(2,1,1,6).getDisplayValues()[0]))
+        pedEstrErr_('Aba "'+nome+'" usa modelo antigo ou divergente. '+
+          'Converter com conferencia antes de atualizar; nada foi alterado.');
+      const n=Math.max(0,aba.getLastRow()-2);
+      if(n){
+        valores=aba.getRange(3,1,n,6).getValues();
+        formulas=aba.getRange(3,5,n,1).getFormulasR1C1();
+      }
+      valores.forEach(function(r,i){
+        const sku=pedEstrTexto_(r[5]),quantidade=r[4];
+        if(formulas[i]&&formulas[i][0])
+          pedEstrErr_('Formula na celula de contagem '+nome+'!E'+(i+3)+'; preservar manualmente.');
+        if(!sku){
+          if(r.some(function(v){return pedEstrContemValor_(v);}))
+            orfaos.push(i+3);
+          return;
+        }
+        if(antigos[sku])pedEstrErr_('SKU repetido em '+nome+': '+sku);
+        if(indiceGlobal[sku])pedEstrErr_('SKU duplicado em abas de contagem: '+sku);
+        indiceGlobal[sku]=nome;
+        antigos[sku]={qtd:quantidade,linha:i+3};
+        if(!ativos[sku]&&pedEstrContemValor_(quantidade))
+          semAtivoComContagem.push(sku);
+      });
+    }
+    if(orfaos.length)pedEstrErr_('Linhas de contagem sem SKU em '+nome+
+      ': '+orfaos.slice(0,10).join(', '));
+    if(semAtivoComContagem.length)
+      pedEstrErr_('Produtos inativos/com outra familia possuem contagens em '+nome+
+        ': '+semAtivoComContagem.slice(0,10).join(', ')+'. Arquivar/conferir antes.');
+    const novas=fam.itens.map(function(it){
+      const antigo=antigos[it.sku];
+      return [it.fornecedor,it.produto,it.cor,it.nomeCor,antigo?antigo.qtd:'',it.sku];
+    });
+    const ausentes=fam.itens.filter(function(it){return !antigos[it.sku];}).length;
+    const removidos=Object.keys(antigos).filter(function(sku){return !ativos[sku];}).length;
+    // Preserva contagens por SKU, inclusive 0; exclui apenas itens sem contagem
+    // que nao fazem mais parte dos ativos desta familia.
+    const limite=Math.max(valores.length,novas.length);
+    const gravar=Array.from({length:limite},function(_,i){
+      return i<novas.length?novas[i]:['','','','','',''];
+    });
+    const mudou=!aba||!pedEstrIgual_(valores,gravar);
+    planos.push({familia:fam.nome,aba:nome,existente:aba,
+      linhas:gravar,quantidadeAtivos:fam.itens.length,
+      adicionados:ausentes,removidos:removidos,
+      mudou:mudou,linhasNecessarias:Math.max(3,limite+2),
+      alcanceFormula:Math.max(1000,limite+2,aba?aba.getMaxRows():0)});
+  });
+  return {planos:planos,
+    criar:planos.filter(function(p){return !p.existente;}).length,
+    alterar:planos.filter(function(p){return p.mudou;}).length,
+    adicionados:planos.reduce(function(n,p){return n+p.adicionados;},0),
+    removidos:planos.reduce(function(n,p){return n+p.removidos;},0)};
+}
+function pedEstrFormulaContagem_(aba,limite) {
+  const a=pedEstrAba_(aba),e=a+'!R3C5:R'+limite+'C5',f=a+'!R3C6:R'+limite+'C6';
+  return '=IF(RC17="";"";IFNA(IF(INDEX('+e+';MATCH(RC17;'+f+';0))="";"";'+
+    'INDEX('+e+';MATCH(RC17;'+f+';0)));""))';
+}
+function pedEstrFormulaSugerido_() {
+  // Estoques e contagem sempre em unidades; K indica unidades por pacote.
+  // Se K for maior que 1, sugerir numero de pacotes arredondando para cima.
+  return '=IF(OR(RC[4]="";RC[5]="";RC[-3]="";RC[-2]="";RC[-1]="";'+
+    'RC[5]<RC[4]);"";IF(SUM(RC[-3]:RC[-1])<RC[4];'+
+    'ROUNDUP(MAX(0;RC[5]-SUM(RC[-3]:RC[-1]))/'+
+    'IF(OR(RC[3]="";RC[3]<=1);1;RC[3]);0);0))';
+}
+function pedEstrFormulaTotal_() {
+  return '=IF(OR(RC[-6]="";RC[-1]="");"";RC[-6]*RC[-1])';
+}
+function pedEstrPlanejarMontagem_(ss,cfg,catalogo,mapeamento,contagens){
+  const pedido=ss.getSheetByName(PED_ESTRUTURA_.ABA_PEDIDO);
+  if(!pedido)pedEstrErr_('Aba Pedido ausente.');
+  const ini=cfg.primeiraLinha,fim=cfg.ultimaLinha,cap=fim-ini+1;
+  if(!Number.isInteger(ini)||!Number.isInteger(fim)||ini!==11||fim<ini||
+     fim>pedido.getMaxRows()||pedido.getMaxColumns()<18)
+    pedEstrErr_('Limites/layout de Pedido incompatíveis com Configuracoes.');
+  const hdr=pedido.getRange(10,1,1,18).getDisplayValues()[0];
+  PED_ESTRUTURA_.COLUNAS_PEDIDO.forEach(function(h,i){
+    if(pedEstrNorm_(hdr[i])!==pedEstrNorm_(h))
+      pedEstrErr_('Cabecalho do Pedido divergente na coluna '+(i+1));
+  });
+  if(catalogo.ativos.length>cap)
+    pedEstrErr_('Pedido comporta '+cap+' produtos; Cadastro tem '+
+      catalogo.ativos.length+' ativos. Ampliar limites e PDF antes.');
+  const v=pedido.getRange(ini,1,cap,18).getValues();
+  const f=pedido.getRange(ini,1,cap,18).getFormulasR1C1();
+  const skus=Object.create(null);
+  for(let i=0;i<cap;i++){
+    const sku=pedEstrTexto_(v[i][16]);
+    if(sku){
+      if(skus[sku]!==undefined)pedEstrErr_('SKU duplicado no Pedido: '+sku);
+      skus[sku]=i;
+    }
+    if(pedEstrContemValor_(v[i][8])&&v[i][8]!==0&&v[i][8]!=='0')
+      pedEstrErr_('Pedido com quantidade preenchida em I'+(ini+i)+
+        '. Finalize/limpe antes de atualizar a estrutura.');
+    for(const col of [5,6]){
+      if(pedEstrContemValor_(v[i][col])||!!f[i][col])
+        pedEstrErr_('Saldo F/G preenchido na linha '+(ini+i)+
+          '. Nao reposicionar dados de saldo.');
+    }
+  }
+  // Formula H e O acompanham o SKU; para SKUs novos usa regra parametrizada
+  // pelos dados padronizados (unidades por pacote em Cadastro!H).
+  const contar=[],a4=[],jn=[],pr=[],h=[],o=[];
+  const alcances=Object.create(null);
+  contagens.planos.forEach(function(p){alcances[p.aba]=p.alcanceFormula;});
+  catalogo.ativos.forEach(function(it){
+    const n=mapeamento.mapa[pedEstrChave_(it.familia)];
+    contar.push([pedEstrFormulaContagem_(n,alcances[n])]);
+    a4.push([it.fornecedor,it.produto,it.cor,it.nomeCor]);
+    jn.push([it.unidade,it.unPacote,it.min,it.max,it.preco]);
+    pr.push([it.interno,it.sku,it.familia]);
+    const old=skus[it.sku],hExist=old===undefined?'':f[old][7];
+    h.push([hExist||pedEstrFormulaSugerido_()]);
+    const oExist=old===undefined?'':f[old][14];
+    o.push([oExist||pedEstrFormulaTotal_()]);
+  });
+  const total=catalogo.ativos.length;
+  const add=catalogo.ativos.filter(function(it){return skus[it.sku]===undefined;}).length;
+  const activeSet=Object.create(null);
+  catalogo.ativos.forEach(function(it){activeSet[it.sku]=true;});
+  const remove=Object.keys(skus).filter(function(s){return !activeSet[s];}).length;
+  const realocados=catalogo.ativos.reduce(function(n,it,i){
+    return n+(pedEstrTexto_(v[i][16])!==it.sku?1:0);
+  },0);
+  return {pedido:pedido,ini:ini,cap:cap,total:total,
+    add:add,remove:remove,realocados:realocados,
+    a4:a4,jn:jn,pr:pr,contar:contar,h:h,o:o,
+    validacao:{skuAntes:Object.keys(skus).length,quantidadesPreenchidas:0}};
+}
+function pedEstrObterPlano_(tipo){
+  const ss=SpreadsheetApp.getActiveSpreadsheet(),cfg=pedConfiguracao_();
+  if(!ss||ss.getId()!==cfg.idMontagem)
+    pedEstrErr_('Apps Script deve ser executado a partir da planilha de montagem.');
+  const cad=ss.getSheetByName(PED_ESTRUTURA_.ABA_CADASTRO);
+  if(!cad||cad.getLastRow()<2)pedEstrErr_('Cadastro ausente ou vazio.');
+  const tamanho=cad.getLastRow(),range=cad.getRange(1,1,tamanho,13);
+  const catalogo=pedEstrCatalogo_(range.getDisplayValues(),range.getValues());
+  const mapa=pedEstrMapeamento_(ss,catalogo);
+  const contagens=pedEstrPlanejarContagem_(ss,catalogo,mapa);
+  const montagem=tipo==='CONTAGEM'?null:
+    pedEstrPlanejarMontagem_(ss,cfg,catalogo,mapa,contagens);
+  if(tipo==='MONTAGEM'&&(contagens.criar||contagens.adicionados))
+    pedEstrErr_('Abas de contagem incompletas: execute Atualizar abas de contagem primeiro.');
+  const assinatura=Utilities.base64Encode(Utilities.computeDigest(
+    Utilities.DigestAlgorithm.SHA_256,JSON.stringify({
+      ativos:catalogo.ativos, mapa:mapa.mapa,
+      contagens:contagens.planos.map(function(p){return [p.aba,p.linhas,p.mudou];}),
+      montagem:montagem?[montagem.a4,montagem.jn,montagem.pr,
+        montagem.contar,montagem.h,montagem.o,montagem.realocados]:null
+    })));
+  return {ss:ss,cfg:cfg,catalogo:catalogo,mapa:mapa,
+    contagens:contagens,montagem:montagem,assinatura:assinatura};
+}
+function pedEstrResumo_(p,tipo) {
+  return 'Fornecedor: '+p.cfg.idFornecedor+
+    '\nProdutos ativos: '+p.catalogo.ativos.length+
+    ' | Inativos: '+p.catalogo.inativos+
+    '\nFamilias: '+p.catalogo.ordem.length+
+    '\nAbas novas: '+p.contagens.criar+
+    ' | Abas a atualizar: '+p.contagens.alterar+
+    '\nSKUs a incluir nas contagens: '+p.contagens.adicionados+
+    ' | Remocoes seguras: '+p.contagens.removidos+
+    '\nMontagem: '+(p.montagem?p.montagem.add+' novos, '+p.montagem.remove+
+    ' retirados, '+p.montagem.realocados+' reposicionados':'nao alterada')+
+    '\nAvisos de cadastro: '+p.catalogo.avisos.length+
+    '\n\nAcao selecionada: '+tipo+
+    '\nNenhum historico, pedido salvo, gatilho ou saldo externo sera alterado.';
+}
+function pedPreviaEstruturaMultifornecedor(){
+  const p=pedEstrObterPlano_('COMPLETO'),out={
+    status:'SOMENTE_PREVIA',fornecedor:p.cfg.idFornecedor,
+    ativos:p.catalogo.ativos.length,inativos:p.catalogo.inativos,
+    familias:p.catalogo.ordem.length,
+    abasNovas:p.contagens.criar,abasAtualizaveis:p.contagens.alterar,
+    adicionadosContagem:p.contagens.adicionados,
+    removidosContagem:p.contagens.removidos,
+    novosPedido:p.montagem.add,inativosPedido:p.montagem.remove,
+    reposicionadosPedido:p.montagem.realocados,
+    avisos:p.catalogo.avisos.slice(0,30),dadosAlterados:0};
+  Logger.log(JSON.stringify(out,null,2));return out;
+}
+function pedPreviaAbasContagem(){
+  const p=pedEstrObterPlano_('CONTAGEM'),out={
+    status:'SOMENTE_PREVIA',fornecedor:p.cfg.idFornecedor,
+    ativos:p.catalogo.ativos.length,familias:p.catalogo.ordem.length,
+    abasNovas:p.contagens.criar,abasAtualizaveis:p.contagens.alterar,
+    adicionadosContagem:p.contagens.adicionados,
+    removidosContagem:p.contagens.removidos,
+    dadosAlterados:0};
+  Logger.log(JSON.stringify(out,null,2));return out;
+}
+function pedEstrAplicarMapa_(p){
+  let sh=p.mapa.aba;
+  if(!sh){
+    sh=p.ss.insertSheet(PED_ESTRUTURA_.ABA_MAPA);
+    sh.getRange(1,1,1,2).setValues([['FAMÍLIA','ABA CONTAGEM']]);
+    sh.setFrozenRows(1);
+  }
+  if(p.mapa.novas.length)
+    sh.getRange(sh.getLastRow()+1,1,p.mapa.novas.length,2).setValues(p.mapa.novas);
+}
+function pedEstrAplicarContagens_(p){
+  pedEstrAplicarMapa_(p);
+  p.contagens.planos.forEach(function(item){
+    if(!item.mudou)return;
+    let sh=p.ss.getSheetByName(item.aba);
+    if(!sh){
+      sh=p.ss.insertSheet(item.aba);
+      sh.getRange('A1').setValue('CONTAGEM - '+item.familia);
+      sh.getRange(2,1,1,6).setValues([PED_ESTRUTURA_.CABECALHOS_CONTAGEM]);
+      sh.setFrozenRows(2);
+    }
+    if(sh.getMaxRows()<item.linhasNecessarias)
+      sh.insertRowsAfter(sh.getMaxRows(),item.linhasNecessarias-sh.getMaxRows());
+    if(item.linhas.length)
+      sh.getRange(3,1,item.linhas.length,6).setValues(item.linhas);
+    // Confirma preservacao pela chave SKU (coluna F) e contagem correspondente (E).
+    if(item.linhas.length){
+      const conferido=sh.getRange(3,5,item.linhas.length,2).getValues();
+      item.linhas.forEach(function(esperada,i){
+        if(pedEstrTexto_(conferido[i][1])!==pedEstrTexto_(esperada[5])||
+          !pedEstrIgual_(conferido[i][0],esperada[4]))
+          pedEstrErr_('Falha ao conferir contagem do SKU '+esperada[5]+
+            ' na aba '+item.aba+'. Interrompido.');
+      });
+    }
+  });
+}
+function pedEstrBlocoPreencher_(linhas,cap,colunas){
+  return Array.from({length:cap},function(_,i){
+    return i<linhas.length?linhas[i]:Array(colunas).fill('');
+  });
+}
+function pedEstrAplicarMontagem_(p){
+  const m=p.montagem,sh=m.pedido,ini=m.ini,cap=m.cap;
+  sh.getRange(ini,1,cap,4).setValues(pedEstrBlocoPreencher_(m.a4,cap,4));
+  sh.getRange(ini,10,cap,5).setValues(pedEstrBlocoPreencher_(m.jn,cap,5));
+  sh.getRange(ini,16,cap,3).setValues(pedEstrBlocoPreencher_(m.pr,cap,3));
+  sh.getRange(ini,5,cap,1).setFormulasR1C1(pedEstrBlocoPreencher_(m.contar,cap,1));
+  sh.getRange(ini,8,cap,1).setFormulasR1C1(pedEstrBlocoPreencher_(m.h,cap,1));
+  sh.getRange(ini,15,cap,1).setFormulasR1C1(pedEstrBlocoPreencher_(m.o,cap,1));
+  SpreadsheetApp.flush();
+  const sku=sh.getRange(ini,17,cap,1).getDisplayValues();
+  for(let i=0;i<cap;i++)
+    if(pedEstrTexto_(sku[i][0])!==(i<m.total?m.pr[i][1]:''))
+      pedEstrErr_('Conferencia de SKU falhou na linha '+(i+ini)+'.');
+}
+function pedEstrExecutar_(tipo){
+  const preview=pedEstrObterPlano_(tipo),ui=SpreadsheetApp.getUi();
+  if(ui.alert('Atualizacao padronizada de pedidos',
+    pedEstrResumo_(preview,tipo)+'\n\nConfirmar?',ui.ButtonSet.YES_NO)!==ui.Button.YES)
+    return {status:'CANCELADO',dadosAlterados:0};
+  const lock=LockService.getDocumentLock()||LockService.getScriptLock();
+  if(!lock.tryLock(30000))pedEstrErr_('Outra atualizacao esta em andamento.');
+  try {
+    const p=pedEstrObterPlano_(tipo);
+    if(p.assinatura!==preview.assinatura)
+      pedEstrErr_('Cadastro ou estrutura mudou durante a confirmacao. Gere nova previa.');
+    // Todas as validacoes de modelo legado e itens com contagem ja ocorreram
+    // ANTES da primeira escrita. Uma falha inesperada durante gravações
+    // pode exigir reexecucao/conferencia: Apps Script nao faz transacao atomica.
+    if(tipo==='CONTAGEM'||tipo==='COMPLETO')pedEstrAplicarContagens_(p);
+    if(tipo==='MONTAGEM'||tipo==='COMPLETO')pedEstrAplicarMontagem_(p);
+    const out={status:'ATUALIZACAO_CONCLUIDA',fornecedor:p.cfg.idFornecedor,
+      tipo:tipo,ativos:p.catalogo.ativos.length,familias:p.catalogo.ordem.length,
+      historicosAlterados:0,publicacaoSaldos:false,gatilhosCriados:0};
+    Logger.log(JSON.stringify(out,null,2));
+    ui.alert('Atualizacao concluida',pedEstrResumo_(p,tipo),ui.ButtonSet.OK);
+    return out;
+  }finally {lock.releaseLock();}
+}
+function pedAtualizarAbasContagem(){return pedEstrExecutar_('CONTAGEM');}
+function pedAtualizarMontagemAtivos(){return pedEstrExecutar_('MONTAGEM');}
+function pedAtualizarEstruturaCompleta(){return pedEstrExecutar_('COMPLETO');}

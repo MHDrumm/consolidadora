@@ -43,14 +43,14 @@ function ensaioPedido(ponto) {
   const deps=['CE_CONFIG','ceAssert_','ceMeta_','ceHash_','ceAgora_',
     'ceFornecedor_','ceCatalogo_','ceOriginaisItem_','cePedidoCampos_',
     'cePedidoBase_','ceMesmos_','ceCell_','ceComMeta_','cePut_',
-    'ceAtualizarSaldos_','ceAtualizarTriagem_'];
+    'ceAtualizarSaldos_','ceAtualizarTriagem_','ceEtiqueta_'];
   const aplicar=new Function(...deps,corpo(modPedido,'ceAplicarPedido_','ceTriagem_')+
     '\nreturn ceAplicarPedido_;')(
       {AMBIENTE:'TESTE'},err,meta,hash,()=>momento,()=>({fonte:{}}),
       ()=>new Set(['SKU|UN']),()=> 'original',
       x=>[x.id,x.lote,x.codigo,x.unidade,x.qtd],
       (l,i,v)=>({id:i.id,lote:l.id,codigo:v.codigo,unidade:v.unidade,qtd:v.qtd}),
-      mesmo,cell,(o,r)=>JSON.stringify({registro:r}),put,()=>{},()=>{});
+      mesmo,cell,(o,r)=>JSON.stringify({registro:r}),put,()=>{},()=>{},(teste,producao)=>teste);
   let primeiro='',segundo='',terceiro='';
   try{aplicar(c,p);}catch(e){primeiro=e.message;}
   try{aplicar(c,p);}catch(e){segundo=e.message;}
@@ -79,12 +79,12 @@ function ensaioXml(ponto) {
   const cell=(t,row,k,v)=>{falha('cell:'+k);row[k]=v;};
   const deps=['CE_CONFIG','ceAssert_','ceLerXml_','ceFornecedor_','ceMeta_',
     'ceFiscalItem_','ceMesmos_','ceStable_','ceAgora_','cePut_','ceCell_',
-    'ceComMeta_','ceAtualizarTransitoNf_'];
+    'ceComMeta_','ceAtualizarTransitoNf_','ceConciliarFinanceiro_'];
   const aplicar=new Function(...deps,corpo(modNf,'ceImportarXmlsSelecionados_','ceXmlAutoSelecionar_')+
     '\nreturn ceImportarXmlsSelecionados_;')(
       {MAX_XMLS:200,AMBIENTE:'TESTE'},err,()=>doc,()=>{},meta,
       i=>[i.id,i.codigo,i.qtd,i.unidade],mesmo,x=>JSON.stringify(x??''),
-      ()=>momento,put,cell,(old,r)=>JSON.stringify({registro:r}),()=>{});
+      ()=>momento,put,cell,(old,r)=>JSON.stringify({registro:r}),()=>{},()=>({status:'FILA_PREPARADA_EM_TESTE'}));
   const f={getName:()=> 'G2.xml',getBlob:()=>({getDataAsString:()=>'<fixture/>'})};
   let primeiro='',segundo='',terceiro='';
   try{aplicar(c,true,[f],true);}catch(e){primeiro=e.message;}
@@ -120,7 +120,7 @@ function ensaioRecebimento(ponto) {
     'ceVerificarMovimento_','ceNum_','ceSomar_','ceRecebido_','ceQtd_',
     'ceJson_','ceMesmos_','ceMovimento_','ceAgora_','cePut_','ceCell_',
     'ceNotaCompleta_','ceAtualizarSaldos_','ceAtualizarTransitoNf_',
-    'ceConciliarFinanceiro_'];
+    'ceConciliarFinanceiro_','ceEtiqueta_'];
   const funcoes=new Function(...deps,corpo(modNf,'cePlanejarRecebimento_','ceNotaCompleta_')+
     '\nreturn {planejar:cePlanejarRecebimento_,aplicar:ceAplicarRecebimento_};')(
       {AMBIENTE:'TESTE',MAX_ITENS_OPERACAO:300},
@@ -136,7 +136,7 @@ function ensaioRecebimento(ponto) {
       ()=>momento,put,cell,
       context=>linhas.every(l=>recQ(context,l.item,l.pedido,'')===l.qtd),
       ()=>falha('saldos'),()=>falha('transito'),
-      ()=>{falha('financeiro');return {status:'FILA_PREPARADA_EM_TESTE'};});
+      ()=>{falha('financeiro');return {status:'FILA_PREPARADA_EM_TESTE'};},(teste,producao)=>teste);
   const p=funcoes.planejar(c,{chave:'CH',referencia:'REC-G2-001',
     linhas,responsavel:'OPERADOR',documento:'DOC-G2'});
   let primeiro='',segundo='',terceiro='';

@@ -1,5 +1,5 @@
 /**
- * PEDIDOS UNIFICADOS V1 — exportação comercial XLSX (TESTE).
+ * PEDIDOS UNIFICADOS V1 — exportação comercial XLSX em produção assistida.
  * A aba "Pedido PDF" é a única origem visual. O Excel contém somente a área
  * A:F e as linhas usadas no PDF, sem fórmulas ou outras abas internas.
  * Não grava histórico, não homologa, não altera pedidos nem saldos.
@@ -27,36 +27,98 @@ function pedValoresXLSX_(valores) {
   });
 }
 /**
- * Duplica o layout somente para exportação e substitui suas fórmulas pelos
- * valores avaliados na planilha de origem, ANTES de exportar.
- * Desfaz e recria mesclagens para permitir a substituição em lote.
- * O temporário é descartado pelo chamador, mesmo em caso de falha.
+ * Prepara a cópia integral da planilha, preservando imagens sobre as células.
+ * Materializa valores linha a linha, restaura mesclagens e elimina as abas
+ * internas ANTES de exportar o Excel. A origem nunca é alterada.
+ * A cópia temporária é descartada pelo chamador em caso de sucesso ou erro.
  */
 function pedMontarAbaXLSX_(origem, temporaria, linhas) {
-  if (origem.getMaxRows()<linhas || origem.getMaxColumns()<6)
-    throw new Error('Aba Pedido PDF não comporta a área comercial A1:F'+linhas+'.');
-  const faixa=origem.getRange(1,1,linhas,6);
-  const mesclagens=faixa.getMergedRanges();
+  if (origem.getMaxRows() < linhas || origem.getMaxColumns() < 6) {
+    throw new Error('Aba Pedido PDF não comporta a área A1:F' + linhas);
+  }
+
+  const faixa = origem.getRange(1, 1, linhas, 6);
+  const valores = pedValoresXLSX_(faixa.getValues());
+  const exibidos = faixa.getDisplayValues();
+  const mesclagens = faixa.getMergedRanges();
+
   mesclagens.forEach(function(r) {
-    if (r.getLastRow()>linhas || r.getLastColumn()>6)
-      throw new Error('Mesclagem fora da área A1:F'+linhas+': '+r.getA1Notation());
+    if (r.getLastRow() > linhas || r.getLastColumn() > 6) {
+      throw new Error('Mesclagem fora da área: ' + r.getA1Notation());
+    }
   });
-  const valores=pedValoresXLSX_(faixa.getValues());
-  const copia=origem.copyTo(temporaria);
+
+  const copia = temporaria.getSheetByName(origem.getName());
+  if (!copia) {
+    throw new Error('A aba Pedido PDF não foi encontrada na cópia temporária.');
+  }
+
+  const imagensOriginais = origem.getImages().length;
+  const imagensCopiadas = copia.getImages().length;
+  Logger.log('Imagens no original: ' + imagensOriginais +
+    ' | Imagens na cópia: ' + imagensCopiadas);
+  if (imagensCopiadas < imagensOriginais) {
+    throw new Error('O logotipo não foi preservado na cópia temporária.');
+  }
+
   copia.setName('Pedido comercial');
-  const inicial=temporaria.getSheets().filter(function(s){return s.getSheetId()!==copia.getSheetId();});
-  inicial.forEach(function(s){temporaria.deleteSheet(s);});
-  const destino=copia.getRange(1,1,linhas,6);
+  const outrasAbas = temporaria.getSheets().filter(function(s) {
+    return s.getSheetId() !== copia.getSheetId();
+  });
+
+  const destino = copia.getRange(1, 1, linhas, 6);
   destino.breakApart();
-  destino.setValues(valores);
-  mesclagens.forEach(function(r){copia.getRange(r.getA1Notation()).merge();});
-  if (copia.getMaxRows()>linhas) copia.deleteRows(linhas+1,copia.getMaxRows()-linhas);
-  if (copia.getMaxColumns()>6) copia.deleteColumns(7,copia.getMaxColumns()-6);
+  destino.clearContent();
+  SpreadsheetApp.flush();
+
+  // A escrita linha por linha evita a falha de serviço no setValues em bloco
+  // observada na planilha EuroRoma; informa o intervalo se voltar a falhar.
+  for (let i = 0; i < linhas; i++) {
+    const numeroLinha = i + 1;
+    const dadosLinha = valores[i].map(function(v, coluna) {
+      if (v === null || v === undefined) return '';
+      if (v instanceof Date) return v;
+      if (typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean') {
+        return v;
+      }
+      return exibidos[i][coluna] || '';
+    });
+    const possuiConteudo = dadosLinha.some(function(v) { return v !== ''; });
+    if (!possuiConteudo) continue;
+
+    try {
+      copia.getRange(numeroLinha, 1, 1, 6).setValues([dadosLinha]);
+    } catch (erro) {
+      throw new Error('XLSX: falha ao gravar A' + numeroLinha +
+        ':F' + numeroLinha + ' — ' + String(erro));
+    }
+  }
+
+  SpreadsheetApp.flush();
+
+  mesclagens.forEach(function(r) {
+    try {
+      copia.getRange(r.getA1Notation()).merge();
+    } catch (erro) {
+      throw new Error('XLSX: falha na mesclagem ' +
+        r.getA1Notation() + ' — ' + String(erro));
+    }
+  });
+
+  outrasAbas.forEach(function(s) { temporaria.deleteSheet(s); });
+
+  if (copia.getMaxRows() > linhas) {
+    copia.deleteRows(linhas + 1, copia.getMaxRows() - linhas);
+  }
+  if (copia.getMaxColumns() > 6) {
+    copia.deleteColumns(7, copia.getMaxColumns() - 6);
+  }
+  SpreadsheetApp.flush();
   return copia;
 }
 /** Exporta um pedido numerado, sem exigir PDF prévio e sem duplicar XLSX. */
 function gerarXLSX(semAlerta) {
-  pedExigirExportacao_();
+  pedExigirExportacao_('XLSX');
   var lock=LockService.getScriptLock();
   if (!lock.tryLock(30000)) throw new Error('Outro pedido está sendo emitido. Tente novamente.');
   var saida;
@@ -77,11 +139,13 @@ function gerarXLSX(semAlerta) {
       saida=pedEmitir_({status:'XLSX_JA_EXISTENTE',numero:numero,arquivo:existente.getName(),
         url:existente.getUrl(),itens:situa.itens});
     } else {
-      var temporaria=null;
+      var temporaria=null, arquivoTemporario=null;
       try {
         SpreadsheetApp.flush();
         const linhas=11+situa.itens; // Mesma delimitação do PDF atual (A:F).
-        temporaria=SpreadsheetApp.create('TEMP_XLSX_'+CONFIG.ID_FORNECEDOR+'_'+numero);
+        arquivoTemporario = DriveApp.getFileById(ss.getId())
+          .makeCopy('TEMP_XLSX_' + CONFIG.ID_FORNECEDOR + '_' + numero);
+        temporaria = SpreadsheetApp.openById(arquivoTemporario.getId());
         pedMontarAbaXLSX_(aba,temporaria,linhas);
         SpreadsheetApp.flush();
         const url='https://docs.google.com/spreadsheets/d/'+temporaria.getId()+'/export?format=xlsx';
@@ -103,12 +167,14 @@ function gerarXLSX(semAlerta) {
         saida=pedEmitir_({status:'XLSX_GERADO',numero:numero,arquivo:arquivo.getName(),
           url:arquivo.getUrl(),itens:situa.itens,pasta:pasta.getName()});
       } finally {
-        if (temporaria) {
+        const idTemporario = temporaria ? temporaria.getId() :
+          (arquivoTemporario ? arquivoTemporario.getId() : null);
+        if (idTemporario) {
           try {
-            DriveApp.getFileById(temporaria.getId()).setTrashed(true);
+            DriveApp.getFileById(idTemporario).setTrashed(true);
           } catch (erroLimpeza) {
-            Logger.log('ATENÇÃO: revisar temporário XLSX '+temporaria.getId()+
-              ': '+String(erroLimpeza));
+            Logger.log('ATENÇÃO: revisar temporário XLSX ' + idTemporario +
+              ': ' + String(erroLimpeza));
           }
         }
       }
@@ -126,7 +192,7 @@ function gerarXLSX(semAlerta) {
  * A regra original do histórico continua exigindo PDF assinado.
  */
 function gerarPDFeXLSX() {
-  pedExigirExportacao_();
+  pedExigirExportacao_('XLSX');
   const pdf=gerarPDF(true);
   const excel=gerarXLSX(true);
   if (pdf.numero!==excel.numero) throw new Error('Os arquivos não correspondem ao mesmo pedido.');
