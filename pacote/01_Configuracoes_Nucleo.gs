@@ -1,13 +1,18 @@
-/** Controle de estoques e recebimentos — V3.1.3 — 20/11/2026.
+/** Controle de estoques e recebimentos — V3.1.4 — 21/11/2026.
  * Seis módulos, uma interface. Produção assistida usa operações manuais; F/G somente por confirmação explícita.
  * Não há efeitos colaterais ao carregar o código. Os dados antigos são preservados.
  */
 const CE_CONFIG = Object.freeze({
-  VERSAO: '3.1.3', AMBIENTE: 'PRODUCAO',
+  VERSAO: '3.1.4', AMBIENTE: 'PRODUCAO',
   // Perfil controla os IDs e as operacoes permitidas.
   // Nunca copiar esta configuracao para LAB nem trocar os IDs sem atualizar as validacoes.
   PERFIL_INSTALACAO: 'PRODUCAO_ASSISTIDA',
-  AUTORIZAR_GATILHO: false, // Permissao para INSTALAR, nao cria gatilho ao carregar.
+  // Todos os registros permanecem TESTE. Habilitar nao cria gatilhos nem inicia rotinas.
+  MODO_TESTES_LIVRES: true,
+  AUTORIZAR_GATILHO: true, // Permite instalacao MANUAL pelo painel, nao instala ao carregar.
+  PERMITIR_XML_FICTICIO: true, // Somente envelopes CEV3 explicitamente sem validade fiscal.
+  IMPORTAR_XMLS_AUTOMATICO: true,
+  SINCRONIZAR_SALDOS_MONTAGENS_AUTOMATICO: true,
   PLANILHA_ID: '1igcHzQU4DYGAerIFFSBfGwk-BJffP5scvLpuO2DFxRA',
   PASTA_XML_ID: '1EC43U2jyUUBV9aM2a-TzuV5exoqsNKIF',
   INTERVALO_MINUTOS: 15, MAX_LINHAS: 10000, MAX_ITENS_OPERACAO: 300,
@@ -25,8 +30,7 @@ const CE_CONFIG = Object.freeze({
   // Grava exclusivamente F/G nas montagens já autorizadas, jamais outros dados.
   GRAVAR_SALDOS_MONTAGENS_ASSISTIDO: true,
   GRAVAR_SALDOS_LAB: false, SINCRONIZAR_SALDOS_LAB_AUTOMATICO: false,
-  IMPORTAR_XMLS_AUTOMATICO: false,
-  PUBLICAR_SALDOS: false
+  PUBLICAR_SALDOS: false, // O canal seguro de F/G e a sincronizacao assistida, nunca publica sem validacao.
 });
 
 /**
@@ -631,11 +635,14 @@ function ceValidarInstalacao_(cfg,planilhaVinculada) {
     ceAssert_(false,'Perfil de instalacao desconhecido: '+perfil);
   }
   if(perfil!=='LAB'){
-    ceAssert_(c.GRAVAR_SALDOS_LAB===false&&
-      c.SINCRONIZAR_SALDOS_LAB_AUTOMATICO===false&&
-      c.IMPORTAR_XMLS_AUTOMATICO===false&&
-      c.AUTORIZAR_GATILHO===false,
-      'Perfil '+perfil+': automatizacoes, gatilhos e escrita F/G devem estar desativados.');
+    ceAssert_(c.GRAVAR_SALDOS_LAB===false&&c.SINCRONIZAR_SALDOS_LAB_AUTOMATICO===false,
+      'Somente a instalacao LAB pode usar as rotinas legadas de escrita F/G.');
+    if(!(assistida&&c.MODO_TESTES_LIVRES===true))
+      ceAssert_(c.IMPORTAR_XMLS_AUTOMATICO===false&&c.AUTORIZAR_GATILHO===false&&
+        c.SINCRONIZAR_SALDOS_MONTAGENS_AUTOMATICO!==true,
+        'Gatilhos e automatizacoes nao autorizados neste perfil.');
+    else ceAssert_(c.GRAVAR_SALDOS_MONTAGENS_ASSISTIDO===true,
+      'Testes livres exigem rotina F/G assistida habilitada.');
   }
   if(planilhaVinculada!==undefined){
     ceAssert_(ceId_(planilhaVinculada)===planilha,
@@ -663,8 +670,10 @@ function ceFontePreProducaoSegura_(cfg,montagem,historico,idFonte) {
 }
 function ceGatilhoPermitido_(cfg) {
   ceValidarInstalacao_(cfg);
-  ceAssert_(cfg.PERFIL_INSTALACAO==='LAB'&&cfg.AUTORIZAR_GATILHO===true,
-    'Instalacao de gatilho bloqueada fora do LAB nesta revisao.');
+  ceAssert_(cfg.AUTORIZAR_GATILHO===true&&
+    (cfg.PERFIL_INSTALACAO==='LAB'||cfg.PERFIL_INSTALACAO==='PRODUCAO_ASSISTIDA'&&
+      cfg.MODO_TESTES_LIVRES===true),
+    'Instalacao de gatilho exige habilitacao explicita em LAB ou testes livres.');
   return true;
 }
 function ceAmbiente_() {
