@@ -151,7 +151,7 @@ function ceAplicarPedido_(c,p,registro) {
   });
   ceCell_(c.lotes,lote,'oficial',p.oficial);ceCell_(c.lotes,lote,'status',ceEtiqueta_('HOMOLOGADO TESTE · CEV3','HOMOLOGADO · CEV3'));
   reg.estado='CONCLUIDO';ceCell_(c.lotes,lote,'obs',ceComMeta_(lote.obs,reg));
-  ceCell_(c.lotes,lote,'vinculo',ceEtiqueta_('HOMOLOGADO TESTE · CEV3','HOMOLOGADO · CEV3'));
+  ceCell_(c.lotes,lote,'vinculo',ceDecisaoRevisaoPedido_(reg));
   ceAtualizarSaldos_(c);ceAtualizarTriagem_(c);
   return {status:ceEtiqueta_('PEDIDO_HOMOLOGADO_E_LIBERADO_EM_TESTE','PEDIDO_HOMOLOGADO_E_LIBERADO'),lote:p.lote,itens:p.linhas.length,protocolo:reg.hash};
 }
@@ -168,13 +168,17 @@ function ceTriagem_(c,lote) {
   if(reg){ceRegistroPedido_(c,lote,false);return {lote:lote.id,itens:itens.length,status:reg.estado==='CONCLUIDO'?ceEtiqueta_('HOMOLOGADO TESTE · CEV3','HOMOLOGADO · CEV3'):'APROVAÇÃO INCOMPLETA',motivos:reg.estado==='CONCLUIDO'?[]:['RETOMAR APROVAÇÃO']};}
   return {lote:lote.id,itens:itens.length,status:reg?(reg.estado==='CONCLUIDO'?ceEtiqueta_('HOMOLOGADO TESTE · CEV3','HOMOLOGADO · CEV3'):'APROVAÇÃO INCOMPLETA'):motivos.length?'PENDENTE / BLOQUEADO':'PRONTO PARA ANÁLISE',motivos};
 }
+function ceDecisaoRevisaoPedido_(reg) {
+  return reg&&reg.estado==='CONCLUIDO'?
+    ceEtiqueta_('HOMOLOGADO TESTE · CEV3','HOMOLOGADO · CEV3'):
+    reg?'SOLICITAR HOMOLOGAÇÃO':'PENDENTE';
+}
 function ceAtualizarTriagem_(c) {
   c.lotes.lista.forEach(l=>{
     const t=ceTriagem_(c,l),reg=ceMeta_(l.obs).registro,pl=reg&&reg.plano;
     let r=c.revisoes.idx.get(l.id);
     const homologado=!!(reg&&reg.estado==='CONCLUIDO');
-    const decisao=homologado?ceEtiqueta_('HOMOLOGADO TESTE · CEV3','HOMOLOGADO · CEV3'):
-      pl?'SOLICITAR HOMOLOGAÇÃO':'PENDENTE';
+    const decisao=ceDecisaoRevisaoPedido_(reg);
     if(homologado&&l.vinculo!==decisao)ceCell_(c.lotes,l,'vinculo',decisao);
     if(!r)r=cePut_(c.revisoes,{id:l.id,fornecedor:l.fornecedor,cnpj:l.cnpj,itens:t.itens,status:t.status,motivos:t.motivos.join('; '),oficial:pl?pl.oficial:'',documento:pl?pl.documento:'',decisao,responsavel:pl?pl.responsavel:'',data:l.data,qtd:l.qtd,semCodigo:l.semCodigo,semUnidade:l.semUnidade,atipica:l.atipica,divergente:l.divergente,statusOrigem:l.status,atualizado:ceAgora_()});
     else {
