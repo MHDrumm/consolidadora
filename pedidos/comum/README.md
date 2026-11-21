@@ -32,7 +32,7 @@ Não instalar junto do `Codigo.gs`, F13.2, F13.3, F13.4 ou F13.8 antigos que dup
 | Prefixo | `ER` | `CI` |
 | Montagem | `1IHgGRuZN3Q9afTybkw6Dd0MhtqpClVsGwtxxAVcdVGU` | `17ZNpWUT5izJCFNVZ04KXy64Rai59wnK6U5A2PKiZ-I0` |
 | Histórico | `1NgD6YhE3F3IADNzN3Ruv5O9DPajw8CELMDsfFYbXFAY` | `1f1L_n5didFvVQNQV3XLTZan0gP8HE8blagIjl7JFi4w` |
-| Última linha | `310` | `2294` |
+| Última linha | `360` | `2294` |
 | Pasta PDF/XLSX | `1M5y3UQKO8eGF9IfO-7qwrTzOsMch9Dr9` | `1Ah36Uhgsxl4BK_hDLkSVEy4nIfrJ1qEz` |
 
 ## Estrutura padronizada de cadastro, contagens e montagem (módulo 06)

@@ -177,7 +177,7 @@ function pedEstrPlanejarContagem_(ss,catalogo,mapeamento){
       linhas:gravar,quantidadeAtivos:fam.itens.length,
       adicionados:ausentes,removidos:removidos,
       mudou:mudou,linhasNecessarias:Math.max(3,limite+2),
-      alcanceFormula:Math.max(1000,limite+2,aba?aba.getMaxRows():0)});
+      alcanceFormula:Math.max(3,limite+2,aba?aba.getMaxRows():0)});
   });
   return {planos:planos,
     criar:planos.filter(function(p){return !p.existente;}).length,

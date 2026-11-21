@@ -216,3 +216,24 @@ test('Resumo atualiza totais e links por família, preservando mesclas e indicad
   ctx.pedEstrAplicarResumo_(ss,depois);
   assert.deepEqual(resumo.formulas[6].slice(4,8),['','','','']);
 });
+
+test('Montagem comporta 327 ativos até a linha 337 e usa o limite da aba de contagem',()=>{
+  const catalogo=cat(Array.from({length:327},(_,i)=>
+    row('ER-'+(i+1),'SIM','Barbante N6',String(i+1))));
+  const contagem=fakeSheet('Barbante N6',[['CONTAGEM'],countHeader],{maxRows:330});
+  const pedido=fakeSheet('Pedido',[],{maxRows:400,maxColumns:18});
+  pedido.cells[9]=['COD FORN','PRODUTO','COR','NOME COR','CONTAGEM',
+    'SALDO FÁBRICA','EM TRANSPORTE','SUGERIDO','QTD PEDIR','UNIDADE',
+    'UN/PACOTE','ESTOQUE MÍN.','ESTOQUE MÁX.','PREÇO UN (R$)',
+    'TOTAL (R$)','COD INTERNO','SKU','FAMÍLIA'];
+  const ss=fakeSpreadsheet([contagem,pedido]);
+  const mapa=ctx.pedEstrMapeamento_(ss,catalogo);
+  const planos=ctx.pedEstrPlanejarContagem_(ss,catalogo,mapa);
+  const montagem=ctx.pedEstrPlanejarMontagem_(ss,
+    {primeiraLinha:11,ultimaLinha:360},catalogo,mapa,planos);
+  assert.equal(montagem.total,327);
+  assert.equal(montagem.cap,350);
+  assert.equal(montagem.pr[326][1],'ER-327');
+  assert.match(montagem.jn[326][0],/MATCH\(\$Q337/);
+  assert.match(montagem.contar[326][0],/R3C6:R330C6/);
+});
