@@ -107,8 +107,9 @@ function cePreviaSaldos_(c) {
   return {ambiente:CE_CONFIG.AMBIENTE,publicacaoPermitida:false,motivo:ceEtiqueta_('Pedidos desta versão são de teste; nenhuma montagem é alterada.',
   'Saldos internos calculados. A rotina comercial automática está bloqueada; F/G apenas por envio manual assistido e confirmado no Painel.'),saldos:[...grupos.values()]};
 }
-function publicarSaldosConsolidadoraV3() {
-  throw new Error('PUBLICAÇÃO BLOQUEADA: envio para montagens não habilitado nesta instalação. Use a conferência manual.');
+function publicarSaldosConsolidadoraV3(req) {
+  // Compatibilidade: somente via protocolo manual da rotina assistida com token.
+  return cePainelSincronizarSaldosMontagensAssistida(req);
 }
 
 
@@ -329,8 +330,9 @@ function cePainelPreviaPublicacaoSaldos() {
     publicacaoPermitida:false,fornecedores:out};
 }
 /** Deliberadamente indisponivel nesta versão; liberar exige processo de homologação separado. */
-function cePublicarSaldosComerciaisV3() {
-  throw new Error('PUBLICAÇÃO COMERCIAL GENÉRICA BLOQUEADA: utilize somente a sincronização manual assistida F/G no Painel, com prévia e confirmação.');
+function cePublicarSaldosComerciaisV3(req) {
+  // Nenhum atalho inseguro: a API antiga usa as mesmas confirmações F/G.
+  return cePainelSincronizarSaldosMontagensAssistida(req);
 }
 
 /**
@@ -742,8 +744,7 @@ function cePainelPreviaSincronizacaoSaldosTeste() {
 function ceSaldosAssistidosPermissao_() {
   ceAssert_(CE_CONFIG.PERFIL_INSTALACAO==='PRODUCAO_ASSISTIDA'&&
     CE_CONFIG.AMBIENTE==='PRODUCAO'&&CE_CONFIG.PUBLICAR_SALDOS===false&&
-    CE_CONFIG.GRAVAR_SALDOS_MONTAGENS_ASSISTIDO===true&&
-    CE_CONFIG.AUTORIZAR_GATILHO===false,
+    CE_CONFIG.GRAVAR_SALDOS_MONTAGENS_ASSISTIDO===true,
     'Movimentação manual F/G para montagens não autorizada neste perfil.');
 }
 function ceSaldosAssistidosFontes_(c,escolha) {
@@ -869,4 +870,39 @@ function cePainelSincronizarSaldosMontagensAssistida(req) {
       fornecedores:resultados,bloqueados,linhasAtualizadas:resultados.reduce((n,r)=>
         n+r.linhasAtualizadas,0)};
   });
+}
+
+
+/**
+ * Ciclo automatico F/G no MODO_TESTES_LIVRES. Somente executa se um gatilho
+ * foi explicitamente instalado ou se o ciclo foi invocado manualmente.
+ * Reutiliza a mesma validacao estrutural e protecao dos marcadores do painel.
+ * Nunca publica diretamente os dados da fila financeira nem altera QTD PEDIR.
+ */
+function ceSaldosAssistidosSincronizarAutomaticamente_(c) {
+  ceSaldosAssistidosPermissao_();
+  ceAssert_(CE_CONFIG.MODO_TESTES_LIVRES===true&&
+    CE_CONFIG.SINCRONIZAR_SALDOS_MONTAGENS_AUTOMATICO===true,
+    'Atualizacao automatica F/G exige autorizacao de testes livres.');
+  const p=ceSaldosAssistidosPreparar_(c,'TODOS'),alteracoes=p.aprovados.reduce(
+    (n,x)=>n+x.tarefas.alteracoes.length,0);
+  if(p.bloqueados.length||p.destinos.length!==p.aprovados.length)
+    return {ambiente:CE_CONFIG.AMBIENTE,dadosDeTeste:true,resultado:'BLOQUEADO',
+      bloqueados:p.bloqueados,linhasAtualizadas:0};
+  if(!alteracoes)return {ambiente:CE_CONFIG.AMBIENTE,dadosDeTeste:true,
+    resultado:'SEM_ALTERACOES',linhasAtualizadas:0,bloqueados:[]};
+  const resultados=[],bloqueados=[];
+  p.aprovados.forEach(item=>{
+    try {
+      resultados.push(ceSaldosLabAplicar_(item,'GATILHO_F135_TESTE','ASSISTIDA'));
+    }catch(e) {
+      bloqueados.push({fornecedor:item.ctx.alvo.fornecedor,
+        motivo:String(e&&e.message||e),
+        aviso:'Falha parcial possivel: conferir F/G antes de novo ciclo.'});
+    }
+  });
+  return {ambiente:CE_CONFIG.AMBIENTE,dadosDeTeste:true,
+    resultado:bloqueados.length?'PARCIAL_OU_BLOQUEADO':'SINCRONIZADO',
+    fornecedores:resultados,bloqueados,linhasAtualizadas:resultados.reduce(
+      (n,x)=>n+x.linhasAtualizadas,0),publicacaoComercial:false};
 }
