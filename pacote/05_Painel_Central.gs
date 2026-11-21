@@ -111,7 +111,7 @@ function ceHtmlPainel_() {
     ['Resumo','Pedidos','Notas e recebimentos','Operações','Saldos','Financeiro','Diagnósticos']:
     ['Resumo','Pedidos','Notas e recebimentos','Simulações','Saldos','Financeiro','Diagnósticos']).forEach(p=>{const b=button(nav,p,()=>{page=p;selection=null;render();},true);if(page===p)b.classList.add('active');});
     const root=$('main');root.textContent='';add(root,el('h2',page));add(root,el('div',data&&data.ambiente==='PRODUCAO'?
-      'PRODUÇÃO ASSISTIDA: saldos pendentes conhecidos entram como pedidos novos nas montagens dos fornecedores, seguem para os históricos e são importados manualmente. Pedidos, NFs e recebimentos exigem conferência; automações e escrita F/G permanecem desativadas. A fila financeira fica disponível para leitura na origem.':
+      'PRODUÇÃO ASSISTIDA: saldos pendentes conhecidos entram como pedidos novos nas montagens dos fornecedores, seguem para os históricos e são importados manualmente. Pedidos, NFs e recebimentos exigem conferência; automações permanecem desativadas; F/G só por prévia e confirmação manual no painel. A fila financeira fica disponível para leitura na origem.':
       'Ambiente de teste. Aprovações, movimentações e fila financeira ficam na Consolidadora. A publicação comercial permanece bloqueada; a fila financeira é consultada na própria Consolidadora. As montagens de fornecedores só recebem saldos pela sincronização manual LAB explicitamente confirmada.','notice'));
     if(!data)return;
     if(page==='Resumo')summary(root);else if(page==='Pedidos')orders(root);else if(page==='Notas e recebimentos')notes(root);else if(page==='Saldos')balances(root);else if(page==='Financeiro')finance(root);else if(page==='Simulações'||page==='Operações')simulacoes(root);else diagnosis(root);
@@ -276,7 +276,9 @@ function ceHtmlPainel_() {
   function finance(root){const c=add(root,el('div',undefined,'card'));add(c,el('p','A importação do XML já prepara a fila financeira, independentemente do recebimento físico. Cobranças sem parcelas completas ou com divergências ficam pendentes de conferência; a consulta pela outra planilha acontece diretamente na fila, sem envio desta Consolidadora. Valores de unidades diferentes não são somados para estoque.','muted'));table(c,['NF','Total R$','Parcelas','Situação','Vencimentos'],data.fila.map(f=>[f.numero,Number(f.total).toFixed(2),f.parcelas,f.status,f.vencimentos]));}
   function diagnosis(root){const c=add(root,el('div',undefined,'card'));add(c,el('p','O diagnóstico lê as tabelas e confere rastreabilidade. Os testes internos usam dados em memória.','muted'));
     button(c,'Verificar integridade',()=>{setBusy(true);google.script.run.withSuccessHandler(r=>{setBusy(false);$('diag').textContent=JSON.stringify(r,null,2);}).withFailureHandler(fail).diagnosticarConsolidadoraV3();});
-    button(c,'Executar testes internos',()=>{setBusy(true);google.script.run.withSuccessHandler(r=>{setBusy(false);$('diag').textContent=JSON.stringify(r,null,2);}).withFailureHandler(fail).testarRegrasConsolidadoraV3();},true);add(c,el('pre')).id='diag';
+    button(c,'Executar testes internos',()=>{setBusy(true);google.script.run.withSuccessHandler(r=>{setBusy(false);$('diag').textContent=JSON.stringify(r,null,2);}).withFailureHandler(fail).testarRegrasConsolidadoraV3();},true);
+    button(c,'Diagnosticar gatilhos F13.5 (somente leitura)',()=>{setBusy(true);google.script.run.withSuccessHandler(r=>{setBusy(false);$('diag').textContent=JSON.stringify(r,null,2);}).withFailureHandler(fail).diagnosticarSincronizacaoAutomaticaF13_5();},true);
+    add(c,el('pre')).id='diag';
     const row=add(root,el('div',undefined,'actions'));button(row,'Atualizar triagem F12',()=>maintenance('TRIAGEM','Atualizar a triagem F12'),true);button(row,'Atualizar visão de trânsito NF',()=>maintenance('TRANSITO','Atualizar trânsito das notas já importadas'),true);button(row,'Recalcular saldos locais',()=>maintenance('SALDOS','Recalcular saldos internos'),true);button(row,'Retomar operações',()=>maintenance('RETOMAR','Retomar operações e conciliar fila'),true);
   }
 
@@ -379,7 +381,7 @@ function ceHtmlPainel_() {
     add(card,el('h3','Conferir saldos e propagação'));
     table(card,['Pedido homologado','Código','Fábrica','Transporte'],sim.pedidos.map(p=>[p.id,p.codigo,p.fabrica,p.transporte]));
     if(sim.ambiente==='PRODUCAO'){
-      add(card,el('p','Os saldos de fábrica são calculados internamente. Sincronização para F/G das montagens continua desativada.','notice'));
+      add(card,el('p','Os saldos são calculados internamente. Para enviar F/G às montagens, use a seção Saldos, com prévia e confirmação manual.','notice'));
       return;
     }
     const p=add(card,el('pre'));
