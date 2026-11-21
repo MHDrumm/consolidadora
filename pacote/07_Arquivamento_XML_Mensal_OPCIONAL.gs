@@ -4,7 +4,7 @@
  *
  * Requer os modulos 01/03 da Consolidadora V3, inclusive ceContexto_,
  * ceLerXml_, ceMeta_, ceHash_, ceLock_, ceAssert_.
- * Somente TESTE. Nao cria pastas nem move arquivos em PREVIA.
+ * Somente modo LAB ou TESTES LIVRES. A PREVIA nao cria pastas nem move arquivos.
  */
 const CE_ARQUIVAMENTO_XML = Object.freeze({
   HABILITADO: true, // Disponivel em TESTES LIVRES; gatilho so e instalado por comando explicito.
@@ -258,7 +258,7 @@ function ceArqXmlRelatorioMensal_(plano,movidos,bloqueados,automatico) {
   const pendentes=plano.analises.filter(a=>!movidosIds.has(a.id));
   const resumo={
     etapa:'RELATORIO_ARQUIVAMENTO_XML_MENSAL_V3',
-    ambiente:'TESTE',modo:automatico?'GATILHO_MENSAL':'CONFIRMACAO_MANUAL',
+    ambiente:CE_CONFIG.AMBIENTE,dadosDeTeste:true,modo:automatico?'GATILHO_MENSAL':'CONFIRMACAO_MANUAL',
     competenciaAtual:plano.competenciaAtual,
     entrada:plano.origem,raiz:plano.raiz,
     inspecionados:plano.inspecionados,porSituacao,
