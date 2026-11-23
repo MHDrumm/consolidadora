@@ -16,7 +16,8 @@ const source = fs.readFileSync(
 function fixture(opts={}) {
   const {anoDuplicado=false,importado=true,ativo=false,jaNoDestino=false,
     destinoDivergente=false,destinoMisto=false,nomeDiferente=false,
-    jaEmDuplicados=false,competenciaAtual='2026-11'}=opts;
+    jaEmDuplicados=false,competenciaAtual='2026-11',producao=false,
+    dadosDeTeste=false,simulado=false}=opts;
   const events={movidos:0,pastasCriadas:0,logs:[],ultimoDestino:null};
   const iter=items=>{let i=0;return{hasNext:()=>i<items.length,next:()=>items[i++]};};
   const parent=id=>({getId:()=>id});
@@ -83,9 +84,11 @@ function fixture(opts={}) {
     .replace("ENTRADA_ID: '1EC43U2jyUUBV9aM2a-TzuV5exoqsNKIF'",
       "ENTRADA_ID: 'ENTRY'");
   assert.notEqual(code,source,'Substituicao das flags e IDs da fixture falhou');
+  const ambiente=producao?'PRODUCAO':'TESTE';
   const ctx={
-    CE_ISOLAMENTO:{LAB_PLANILHA:'15E_t21P8x_EBHQD3Qjm7D0aQvElaowhszVTjoee13m0'},
-    CE_CONFIG:{AMBIENTE:'TESTE',PLANILHA_ID:'15E_t21P8x_EBHQD3Qjm7D0aQvElaowhszVTjoee13m0',
+    CE_ISOLAMENTO:{LAB_PLANILHA:'LAB',PRODUCAO_ASSISTIDA_PLANILHA:'PROD'},
+    CE_CONFIG:{AMBIENTE:ambiente,PLANILHA_ID:producao?'PROD':'LAB',
+      PERFIL_INSTALACAO:producao?'PRODUCAO_ASSISTIDA':'LAB',
       PASTA_XML_ID:'ENTRY',PUBLICAR_SALDOS:false,ENVIAR_FINANCEIRO:false},
     DriveApp:drive,Utilities:{
       DigestAlgorithm:{SHA_256:'SHA_256'},
@@ -96,8 +99,8 @@ function fixture(opts={}) {
       }},
     ceLock_:fn=>fn(),ceContexto_:()=>({nfs:{idx:new Map(importado?[
       ['CHAVE',{chave:'CHAVE',arquivo:'EXEMPLO.xml',hash:'HNF',status:'meta'}]]:[])}}),
-    ceLerXml_:()=>({nf:{chave:'CHAVE',hash:'HNF',data:'2026-10-28'},docHash:'DOC'}),
-    ceMeta_:()=>({registro:{tipo:'NF',ambiente:'TESTE',xml:{estado:'CONCLUIDO',hash:'DOC'}}}),
+    ceLerXml_:()=>({nf:{chave:'CHAVE',hash:'HNF',data:'2026-10-28'},docHash:'DOC',simulado}),
+    ceMeta_:()=>({registro:{tipo:'NF',ambiente,dadosDeTeste,xml:{estado:'CONCLUIDO',hash:'DOC'}}}),
     ceHash_:x=>JSON.stringify(x),ceAssert_:(ok,msg)=>{if(!ok)throw Error(msg);},
     Logger:{log:msg=>events.logs.push(String(msg))},ScriptApp:{getProjectTriggers:()=>[]}
   };
@@ -269,4 +272,18 @@ test('chave NF-e igual com bytes divergentes bloqueia nome diferente',()=>{
   const r=x.api.ceArqXmlCompararDestino_(x.month,'ORIGINAL.xml',sha,chave,new Map());
   assert.equal(r.situacao,'CONFLITO_CONTEUDO');
   assert.equal(r.divergentes,1);
+});
+
+test('produção arquiva somente XML oficial com importação oficial concluída',()=>{
+  const oficial=fixture({producao:true,ativo:true});
+  const plano=oficial.api.previaArquivamentoXmlMensalV3();
+  assert.equal(plano.dadosDeTeste,false);
+  assert.equal(plano.aptos,1);
+  assert.equal(oficial.api.confirmarArquivamentoXmlMensalV3({confirmado:true,token:plano.token}).movidos.length,1);
+  for(const flags of [{dadosDeTeste:true},{simulado:true},{importado:false}]){
+    const x=fixture({producao:true,ativo:true,...flags});
+    const p=x.api.previaArquivamentoXmlMensalV3();
+    assert.equal(p.aptos,0);
+    assert.equal(x.events.movidos,0);
+  }
 });

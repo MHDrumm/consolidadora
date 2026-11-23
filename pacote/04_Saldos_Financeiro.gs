@@ -107,7 +107,7 @@ function cePreviaSaldos_(c) {
     grupos.set(key,g);
   }
   return {ambiente:CE_CONFIG.AMBIENTE,publicacaoPermitida:false,motivo:ceEtiqueta_('Pedidos desta versão são de teste; nenhuma montagem é alterada.',
-  'Saldos internos calculados. A rotina comercial automática está bloqueada; F/G apenas por envio manual assistido e confirmado no Painel.'),saldos:[...grupos.values()]};
+  'Saldos internos calculados. F/G é sincronizado nas montagens autorizadas pelo painel ou pelo ciclo F135 habilitado.'),saldos:[...grupos.values()]};
 }
 function publicarSaldosConsolidadoraV3(req) {
   // Compatibilidade: somente via protocolo manual da rotina assistida com token.
@@ -120,11 +120,12 @@ function publicarSaldosConsolidadoraV3(req) {
  * cria FAT ou REC; após recebimento, REC diminui o saldo da mesma NF.
  * NÃO somar este relatório ao trânsito por pedido: são duas visões da mesma carga.
  */
-function ceTransitoNfs_(c) {
+function ceTransitoNfs_(c,somenteProducao=false) {
   const lista=[];
   for(const nf of c.nfs.lista) {
     const meta=ceMeta_(nf.status).registro;
     if(!meta||meta.tipo!=='NF'||meta.ambiente!==CE_CONFIG.AMBIENTE||meta.xml.estado!=='CONCLUIDO')continue;
+    if(somenteProducao&&(meta.dadosDeTeste!==false||meta.simulado===true))continue;
     const plano=meta.faturamento&&meta.faturamento.plano;
     for(const i of c.nfItens.lista.filter(x=>x.chave===nf.chave)) {
       const recs=c.movimentos.lista.filter(m=>m.tipo==='REC'&&m.item===i.id);
@@ -285,13 +286,14 @@ function cePublicacaoAnalisarCatalogo_(args) {
   const contagem={};linhas.forEach(l=>{contagem[l.situacao]=(contagem[l.situacao]||0)+1;});
   const cobertas=linhas.filter(l=>['COBERTO','COBERTO_PROVISORIO'].includes(l.situacao));
   const pendencias=linhas.filter(l=>l.nfPendente>0);
-  const chavesCatalogo=new Set(cad.map(l=>l.key));
+  const chavesCatalogo=new Set(cad.map(l=>l.key)),nfsSemCadastro=[];
   for(const [k,nfs] of nfsSemVinculo)if(!chavesCatalogo.has(k))
-    issues.push('NF_SEM_SKU_CADASTRADO: '+k+' ('+nfs.length+' item(ns))');
+    nfs.forEach(nf=>nfsSemCadastro.push({nf:nf.numero,codigo:nf.codigo,
+      unidade:nf.unidade,quantidade:nf.transito}));
   return {total:linhas.length,contagem,prontos:cobertas.length,provisorios:contagem.COBERTO_PROVISORIO||0,
     fabricaCoberta:ceQtd_(cobertas.reduce((a,l)=>a+l.fabrica,0)),
     transporteCoberto:ceQtd_(cobertas.reduce((a,l)=>a+l.transporte,0)),
-    linhas,pendencias,avisos:issues};
+    linhas,pendencias,avisos:issues,nfsSemCadastro};
 }
 function cePublicacaoPreviaFornecedor_(fonte,ssOrigem,saldos,transitos) {
   const cnpj=ceCnpj_(fonte.cnpj),ss=SpreadsheetApp.openById(ceId_(fonte.montagem));
@@ -321,7 +323,8 @@ function cePublicacaoPreviaFornecedor_(fonte,ssOrigem,saldos,transitos) {
     demaisPendencias:plano.total-plano.prontos-(plano.contagem.SEM_COBERTURA||0),situacoes:plano.contagem,
     totaisCobertos:{fabrica:plano.fabricaCoberta,transporte:plano.transporteCoberto},
     exemplosComCobertura:plano.linhas.filter(l=>l.situacao==='COBERTO').slice(0,12),
-    exemplosPendencias:plano.linhas.filter(l=>l.situacao!=='COBERTO').slice(0,12)};
+    exemplosPendencias:plano.linhas.filter(l=>l.situacao!=='COBERTO').slice(0,12),
+    nfsSemCadastro:plano.nfsSemCadastro.slice(0,20)};
 }
 /** Botao no painel central: somente leitura em TODOS os arquivos. */
 function cePainelPreviaPublicacaoSaldos() {
@@ -827,7 +830,7 @@ function ceSaldosAssistidosPlano_(c,alvo) {
     'Intervalo da montagem fora dos limites.');
   const n=cadastro.getLastRow(),catalogo=n>1?cadastro.getRange(2,1,n-1,13).getDisplayValues():[];
   const montagem=pedido.getRange(ini,1,fim-ini+1,17).getDisplayValues();
-  const origem=cePreviaSaldos_(c),transitos=ceTransitoNfs_(c);
+  const origem=cePreviaSaldos_(c),transitos=ceTransitoNfs_(c,CE_CONFIG.MODO_TESTES_LIVRES!==true);
   const plano=cePublicacaoAnalisarCatalogo_({cnpj:alvo.cnpj,cadastro:catalogo,
     montagem,linhaInicial:ini,saldos:origem.saldos,transitos});
   ceAssert_(plano.total>0,'Cadastro ativo da montagem sem SKUs.');
@@ -874,6 +877,7 @@ function cePainelPreviaSaldosMontagensAssistida(req) {
       fornecedores:p.aprovados.map(({ctx,tarefas})=>({
         fornecedor:ctx.alvo.fornecedor,cobertos:ctx.plano.prontos,
         semCobertura:tarefas.semCobertura,pendencias:tarefas.pendentesConciliacao,
+        nfsSemCadastro:ctx.plano.nfsSemCadastro.slice(0,20),
         linhasAAtualizar:tarefas.alteracoes.length,
         fabrica:ctx.plano.fabricaCoberta,transporte:ctx.plano.transporteCoberto,
         exemplos:tarefas.alteracoes.slice(0,8).map(t=>({
@@ -907,34 +911,38 @@ function cePainelSincronizarSaldosMontagensAssistida(req) {
 
 
 /**
- * Ciclo automatico F/G no MODO_TESTES_LIVRES. Somente executa se um gatilho
+ * Ciclo automático F/G nas montagens autorizadas. Somente executa se um gatilho
  * foi explicitamente instalado ou se o ciclo foi invocado manualmente.
  * Reutiliza a mesma validacao estrutural e protecao dos marcadores do painel.
  * Nunca publica diretamente os dados da fila financeira nem altera QTD PEDIR.
  */
 function ceSaldosAssistidosSincronizarAutomaticamente_(c) {
   ceSaldosAssistidosPermissao_();
-  ceAssert_(CE_CONFIG.MODO_TESTES_LIVRES===true&&
-    CE_CONFIG.SINCRONIZAR_SALDOS_MONTAGENS_AUTOMATICO===true,
-    'Atualizacao automatica F/G exige autorizacao de testes livres.');
+  ceAssert_(CE_CONFIG.SINCRONIZAR_SALDOS_MONTAGENS_AUTOMATICO===true,
+    'Atualizacao automatica F/G exige habilitação explícita.');
+  const dadosDeTeste=CE_CONFIG.MODO_TESTES_LIVRES===true;
   const p=ceSaldosAssistidosPreparar_(c,'TODOS'),alteracoes=p.aprovados.reduce(
     (n,x)=>n+x.tarefas.alteracoes.length,0);
   if(p.bloqueados.length||p.destinos.length!==p.aprovados.length)
-    return {ambiente:CE_CONFIG.AMBIENTE,dadosDeTeste:true,resultado:'BLOQUEADO',
+    return {ambiente:CE_CONFIG.AMBIENTE,dadosDeTeste,resultado:'BLOQUEADO',
       bloqueados:p.bloqueados,linhasAtualizadas:0};
-  if(!alteracoes)return {ambiente:CE_CONFIG.AMBIENTE,dadosDeTeste:true,
+  const nfsSemCadastro=p.aprovados.flatMap(({ctx})=>ctx.plano.nfsSemCadastro.map(nf=>
+    ({fornecedor:ctx.alvo.fornecedor,...nf})));
+  const pendencias={totalItensNfSemCadastro:nfsSemCadastro.length,
+    nfsSemCadastro:nfsSemCadastro.slice(0,20)};
+  if(!alteracoes)return {ambiente:CE_CONFIG.AMBIENTE,dadosDeTeste,...pendencias,
     resultado:'SEM_ALTERACOES',linhasAtualizadas:0,bloqueados:[]};
   const resultados=[],bloqueados=[];
   p.aprovados.forEach(item=>{
     try {
-      resultados.push(ceSaldosLabAplicar_(item,'GATILHO_F135_TESTE','ASSISTIDA'));
+      resultados.push(ceSaldosLabAplicar_(item,dadosDeTeste?'GATILHO_F135_TESTE':'GATILHO_F135_PRODUCAO','ASSISTIDA'));
     }catch(e) {
       bloqueados.push({fornecedor:item.ctx.alvo.fornecedor,
         motivo:String(e&&e.message||e),
         aviso:'Falha parcial possivel: conferir F/G antes de novo ciclo.'});
     }
   });
-  return {ambiente:CE_CONFIG.AMBIENTE,dadosDeTeste:true,
+  return {ambiente:CE_CONFIG.AMBIENTE,dadosDeTeste,...pendencias,
     resultado:bloqueados.length?'PARCIAL_OU_BLOQUEADO':'SINCRONIZADO',
     fornecedores:resultados,bloqueados,linhasAtualizadas:resultados.reduce(
       (n,x)=>n+x.linhasAtualizadas,0),publicacaoComercial:false};

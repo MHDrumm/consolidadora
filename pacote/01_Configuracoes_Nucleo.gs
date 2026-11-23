@@ -1,5 +1,5 @@
 /** Controle de estoques e recebimentos — V3.1.4 — 21/11/2026.
- * Seis módulos, uma interface. Produção assistida usa operações manuais; F/G somente por confirmação explícita.
+ * Seis módulos, uma interface. Produção assistida combina operações manuais e rotinas agendadas.
  * Não há efeitos colaterais ao carregar o código. Os dados antigos são preservados.
  */
 const CE_CONFIG = Object.freeze({
@@ -7,12 +7,14 @@ const CE_CONFIG = Object.freeze({
   // Perfil controla os IDs e as operacoes permitidas.
   // Nunca copiar esta configuracao para LAB nem trocar os IDs sem atualizar as validacoes.
   PERFIL_INSTALACAO: 'PRODUCAO_ASSISTIDA',
-  // Produção assistida opera pelo painel, com importação de XML fiscal e sincronização F/G manuais.
+  // Controles independentes da automação de produção.
   MODO_TESTES_LIVRES: false,
-  AUTORIZAR_GATILHO: false,
+  AUTORIZAR_GATILHO: true,
+  SINCRONIZAR_HISTORICOS_AUTOMATICO: true,
+  ARQUIVAR_XMLS_AUTOMATICO: true,
   PERMITIR_XML_FICTICIO: false,
-  IMPORTAR_XMLS_AUTOMATICO: false,
-  SINCRONIZAR_SALDOS_MONTAGENS_AUTOMATICO: false,
+  IMPORTAR_XMLS_AUTOMATICO: true,
+  SINCRONIZAR_SALDOS_MONTAGENS_AUTOMATICO: true,
   PLANILHA_ID: '1igcHzQU4DYGAerIFFSBfGwk-BJffP5scvLpuO2DFxRA',
   PASTA_XML_ID: '1EC43U2jyUUBV9aM2a-TzuV5exoqsNKIF',
   INTERVALO_MINUTOS: 15, MAX_LINHAS: 10000, MAX_ITENS_OPERACAO: 300, MAX_ITENS_HOMOLOGACAO_PEDIDO: 350,
@@ -26,7 +28,7 @@ const CE_CONFIG = Object.freeze({
     'EUROROMA|Pedido_2026-10-28_11-30-34','EUROROMA|Pedido_2026-10-30_12-59-52',
     'EUROROMA|Pedido_2026-11-05_12-23-19'
   ],
-  // Somente via botões no Painel, após prévia assinada e confirmação humana.
+  // Pelo painel com confirmação ou no ciclo F135, quando habilitado.
   // Grava exclusivamente F/G nas montagens já autorizadas, jamais outros dados.
   GRAVAR_SALDOS_MONTAGENS_ASSISTIDO: true,
   GRAVAR_SALDOS_LAB: false, SINCRONIZAR_SALDOS_LAB_AUTOMATICO: false,
@@ -637,12 +639,18 @@ function ceValidarInstalacao_(cfg,planilhaVinculada) {
   if(perfil!=='LAB'){
     ceAssert_(c.GRAVAR_SALDOS_LAB===false&&c.SINCRONIZAR_SALDOS_LAB_AUTOMATICO===false,
       'Somente a instalacao LAB pode usar as rotinas legadas de escrita F/G.');
-    if(!(assistida&&c.MODO_TESTES_LIVRES===true))
-      ceAssert_(c.IMPORTAR_XMLS_AUTOMATICO===false&&c.AUTORIZAR_GATILHO===false&&
-        c.SINCRONIZAR_SALDOS_MONTAGENS_AUTOMATICO!==true,
+    if(!assistida)
+      ceAssert_([c.IMPORTAR_XMLS_AUTOMATICO,c.AUTORIZAR_GATILHO,
+        c.SINCRONIZAR_HISTORICOS_AUTOMATICO,c.ARQUIVAR_XMLS_AUTOMATICO,
+        c.SINCRONIZAR_SALDOS_MONTAGENS_AUTOMATICO].every(v=>v!==true),
         'Gatilhos e automatizacoes nao autorizados neste perfil.');
-    else ceAssert_(c.GRAVAR_SALDOS_MONTAGENS_ASSISTIDO===true,
-      'Testes livres exigem rotina F/G assistida habilitada.');
+    if(assistida){
+      ceAssert_(c.MODO_TESTES_LIVRES===true||c.PERMITIR_XML_FICTICIO!==true,
+        'XML ficticio exige modo de testes livres.');
+      ceAssert_(!(c.SINCRONIZAR_SALDOS_MONTAGENS_AUTOMATICO===true||
+        c.MODO_TESTES_LIVRES===true)||c.GRAVAR_SALDOS_MONTAGENS_ASSISTIDO===true,
+        'Ciclo F/G exige rotina assistida habilitada.');
+    }
   }
   if(planilhaVinculada!==undefined){
     ceAssert_(ceId_(planilhaVinculada)===planilha,
@@ -671,9 +679,8 @@ function ceFontePreProducaoSegura_(cfg,montagem,historico,idFonte) {
 function ceGatilhoPermitido_(cfg) {
   ceValidarInstalacao_(cfg);
   ceAssert_(cfg.AUTORIZAR_GATILHO===true&&
-    (cfg.PERFIL_INSTALACAO==='LAB'||cfg.PERFIL_INSTALACAO==='PRODUCAO_ASSISTIDA'&&
-      cfg.MODO_TESTES_LIVRES===true),
-    'Instalacao de gatilho exige habilitacao explicita em LAB ou testes livres.');
+    (cfg.PERFIL_INSTALACAO==='LAB'||cfg.PERFIL_INSTALACAO==='PRODUCAO_ASSISTIDA'),
+    'Instalacao de gatilho exige habilitacao explicita em LAB ou producao assistida.');
   return true;
 }
 function ceAmbiente_() {

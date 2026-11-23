@@ -55,6 +55,7 @@ const FIN_IMPORT_DIARIA_TESTE = Object.freeze({
 const FIN_IMPORT_PRODUCAO = Object.freeze({
   ...FIN_IMPORT_DIARIA_TESTE,
   AMBIENTE: 'PRODUCAO',
+  FUNCAO_GATILHO: 'financeiroImportarNfsProducao',
   ORIGEM_PLANILHA_ID: '1igcHzQU4DYGAerIFFSBfGwk-BJffP5scvLpuO2DFxRA',
   ORIGEM_AUTORIZADA_ID: '1igcHzQU4DYGAerIFFSBfGwk-BJffP5scvLpuO2DFxRA'
 });
@@ -107,7 +108,7 @@ function financeiroExecutarImportacaoDiariaTeste() {
   return finImportExecutar_(FIN_IMPORT_DIARIA_TESTE);
 }
 
-/** Operação manual. O agendamento existente chama apenas o perfil TESTE. */
+/** Importação de produção, manual ou pelo acionador diário. */
 function financeiroImportarNfsProducao() {
   return finImportExecutar_(FIN_IMPORT_PRODUCAO);
 }
@@ -174,51 +175,52 @@ function finImportExecutar_(cfg) {
   }
 }
 
-/** Cria um gatilho HORARIO diario apenas por acao explicita do responsavel. */
 function financeiroInstalarImportacaoDiariaTeste() {
-  finImportChecarAmbiente_();
-  if (FIN_IMPORT_DIARIA_TESTE.HORA_EXECUCAO<0 || FIN_IMPORT_DIARIA_TESTE.HORA_EXECUCAO>23)
-    throw new Error('Hora do gatilho invalida.');
-  const proprio = ScriptApp.getProjectTriggers().filter(t =>
-    t.getHandlerFunction()===FIN_IMPORT_DIARIA_TESTE.FUNCAO_GATILHO &&
-    t.getEventType()===ScriptApp.EventType.CLOCK);
-  if (proprio.length>1) throw new Error('Gatilhos diarios duplicados deste modulo. Diagnosticar antes de instalar.');
-  if (!proprio.length) {
-    ScriptApp.newTrigger(FIN_IMPORT_DIARIA_TESTE.FUNCAO_GATILHO)
-      .timeBased().everyDays(1).atHour(FIN_IMPORT_DIARIA_TESTE.HORA_EXECUCAO)
-      .inTimezone(FIN_IMPORT_DIARIA_TESTE.FUSO).create();
-  }
-  const resultado={ambiente:'TESTE',instalado:!proprio.length,
-    totalGatilhosDesteModulo:1,periodicidade:'DIARIA',horaAproximada:'06:00',
-    origem:FIN_IMPORT_DIARIA_TESTE.ORIGEM_PLANILHA_ID};
-  Logger.log(JSON.stringify(resultado));
-  return resultado;
+  return finRotinaDiaria_('INSTALAR',FIN_IMPORT_DIARIA_TESTE);
 }
-
-/** Remove EXCLUSIVAMENTE o gatilho proprio, sem tocar no script da NF por edicao. */
 function financeiroDesativarImportacaoDiariaTeste() {
-  finImportChecarAmbiente_();
-  let removidos=0;
-  ScriptApp.getProjectTriggers().filter(t=>
-    t.getHandlerFunction()===FIN_IMPORT_DIARIA_TESTE.FUNCAO_GATILHO &&
-    t.getEventType()===ScriptApp.EventType.CLOCK
-  ).forEach(t=>{ScriptApp.deleteTrigger(t);removidos++;});
-  Logger.log(JSON.stringify({ambiente:'TESTE',gatilhosRemovidos:removidos}));
-  return {ambiente:'TESTE',gatilhosRemovidos:removidos};
+  return finRotinaDiaria_('DESATIVAR',FIN_IMPORT_DIARIA_TESTE);
+}
+function financeiroDiagnosticoImportacaoDiariaTeste() {
+  return finRotinaDiaria_('DIAGNOSTICAR',FIN_IMPORT_DIARIA_TESTE);
+}
+function financeiroInstalarImportacaoDiariaProducao() {
+  return finRotinaDiaria_('INSTALAR',FIN_IMPORT_PRODUCAO);
+}
+function financeiroDesativarImportacaoDiariaProducao() {
+  return finRotinaDiaria_('DESATIVAR',FIN_IMPORT_PRODUCAO);
+}
+function financeiroDiagnosticoImportacaoDiariaProducao() {
+  return finRotinaDiaria_('DIAGNOSTICAR',FIN_IMPORT_PRODUCAO);
 }
 
-/** Diagnostico sem gravacao; nao abre a Consolidadora. */
-function financeiroDiagnosticoImportacaoDiariaTeste() {
-  finImportChecarAmbiente_();
-  const triggers=ScriptApp.getProjectTriggers().filter(t=>
-    t.getHandlerFunction()===FIN_IMPORT_DIARIA_TESTE.FUNCAO_GATILHO &&
-    t.getEventType()===ScriptApp.EventType.CLOCK);
-  const r={ambiente:'TESTE',origem:FIN_IMPORT_DIARIA_TESTE.ORIGEM_PLANILHA_ID,
-    destino:FIN_IMPORT_DIARIA_TESTE.DESTINO_PLANILHA_ID,
-    gatilhosDesteModulo:triggers.length,
-    status:triggers.length===1?'GATILHO_DIARIO_INSTALADO':'NAO_INSTALADO_OU_DUPLICADO'};
-  Logger.log(JSON.stringify(r));
-  return r;
+/** Gerencia somente o acionador diário da função informada. */
+function finRotinaDiaria_(acao,cfg) {
+  const executar=()=>{
+    if(cfg.FUNCAO_GATILHO==='financeiroAtualizarAgendaProvisoesProducao')
+      finProvContextoProducao_();
+    else finImportChecarAmbiente_(cfg);
+    const nome=cfg.FUNCAO_GATILHO,hora=cfg.HORA_EXECUCAO;
+    const gatilhos=ScriptApp.getProjectTriggers().filter(t=>
+      t.getHandlerFunction()===nome&&t.getEventType()===ScriptApp.EventType.CLOCK);
+    if(acao==='INSTALAR'){
+      if(!Number.isInteger(hora)||hora<0||hora>23)throw new Error('Hora do acionador inválida.');
+      if(gatilhos.length>1)throw new Error('Acionadores diários duplicados: '+nome);
+      if(!gatilhos.length)ScriptApp.newTrigger(nome).timeBased().everyDays(1)
+        .atHour(hora).inTimezone(cfg.FUSO).create();
+    }
+    if(acao==='DESATIVAR')gatilhos.forEach(t=>ScriptApp.deleteTrigger(t));
+    const total=acao==='INSTALAR'?1:acao==='DESATIVAR'?0:gatilhos.length;
+    const resultado={ambiente:cfg.AMBIENTE,funcao:nome,gatilhosDesteModulo:total,
+      origem:cfg.ORIGEM_PLANILHA_ID,destino:cfg.DESTINO_PLANILHA_ID,
+      horaConfigurada:hora,fuso:cfg.FUSO,
+      status:total===1?'GATILHO_DIARIO_INSTALADO':'NAO_INSTALADO_OU_DUPLICADO'};
+    if(acao==='INSTALAR')resultado.instalado=!gatilhos.length;
+    if(acao==='DESATIVAR')resultado.gatilhosRemovidos=gatilhos.length;
+    Logger.log(JSON.stringify(resultado));
+    return resultado;
+  };
+  return acao==='DIAGNOSTICAR'?executar():finCoreLock_(executar);
 }
 
 function finImportChecarAmbiente_(c=FIN_IMPORT_DIARIA_TESTE,previa=false) {

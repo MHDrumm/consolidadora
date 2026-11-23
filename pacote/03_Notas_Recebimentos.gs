@@ -216,12 +216,12 @@ function ceXmlAutoSelecionar_(arquivos,nfs) {
   return {candidatos,ignorados,bloqueados,arquivos:arquivos.length};
 }
 /**
- * Automação em TESTE: somente prepara os registros XML. Não homologa
+ * A automação prepara os registros XML com a validação fiscal do ambiente. Não homologa
  * pedidos, não cria FAT/REC e não emite NF. Prepara somente a fila financeira interna.
  * Falhas pontuais são isoladas para permitir importar os outros fornecedores.
  */
 function ceImportarXmlsAutomaticamente_(c) {
-  ceAssert_((CE_CONFIG.AMBIENTE==='TESTE'||CE_CONFIG.MODO_TESTES_LIVRES===true)&&
+  ceAssert_(['LAB','PRODUCAO_ASSISTIDA'].includes(CE_CONFIG.PERFIL_INSTALACAO)&&
     CE_CONFIG.IMPORTAR_XMLS_AUTOMATICO===true&&
     CE_CONFIG.PUBLICAR_SALDOS===false&&
     c.ss.getId()===CE_CONFIG.PLANILHA_ID,
@@ -239,7 +239,7 @@ function ceImportarXmlsAutomaticamente_(c) {
     } catch(e) {
       const motivo=String(e&&e.message||e).slice(0,400);
       bloqueados.push({arquivo:f.getName(),motivo});
-      Logger.log('CEV3 XML LAB bloqueado: '+JSON.stringify({arquivo:f.getName(),motivo}));
+      Logger.log('CEV3 XML automático bloqueado: '+JSON.stringify({arquivo:f.getName(),motivo}));
     }
   }
   // A importação automática salta XML concluído. Recupera a fila se uma gravação
@@ -277,7 +277,7 @@ function ceImportarXmlsAutomaticamente_(c) {
     processados>0?'VERIFICADOS_SEM_NOVIDADES':'SEM_ALTERACOES';
   return {
     etapa:'IMPORTACAO_XML_AUTOMATICA_V3',origem:'GATILHO_F135',
-    ambiente:CE_CONFIG.AMBIENTE,dadosDeTeste:CE_CONFIG.MODO_TESTES_LIVRES===true,
+    ambiente:CE_CONFIG.AMBIENTE,dadosDeTeste:CE_CONFIG.AMBIENTE==='TESTE'||CE_CONFIG.MODO_TESTES_LIVRES===true,
     resultado,arquivosNaPasta:selecao.arquivos,
     ignorados:selecao.ignorados,candidatos:selecao.candidatos.length,
     processados,pendentes,nfsNovas,itensNovos,filasFinanceiras,filasRecuperadas,pendenciasFinanceiras,

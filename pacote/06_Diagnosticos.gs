@@ -39,23 +39,24 @@ function diagnosticarConsolidadoraV3() {
   }));
   const ts=ScriptApp.getProjectTriggers().map(t=>t.getHandlerFunction()),agendados=ts.filter(x=>x==='f135SincronizacaoAgendada').length;
 
-  const esperados=CE_CONFIG.PERFIL_INSTALACAO==='LAB'?1:0,
+  const esperados=CE_CONFIG.AUTORIZAR_GATILHO===true?1:0,
     instalacaoReal=CE_CONFIG.PERFIL_INSTALACAO==='PRODUCAO_ASSISTIDA',
-    livre=instalacaoReal&&CE_CONFIG.MODO_TESTES_LIVRES===true;
-  if(livre?agendados>1:agendados!==esperados) {
-    const aviso='Perfil '+CE_CONFIG.PERFIL_INSTALACAO+
-      ': gatilho F135 '+(livre?'opcional (0 ou 1)':'esperado '+esperados)+
-      '; encontrados '+agendados+'.';
-    (instalacaoReal?erros:avisos).push(aviso);
-  }
+    livre=CE_CONFIG.MODO_TESTES_LIVRES===true,
+    mensalPermitido=typeof arquivarXmlsMensalmenteV3==='function'&&
+      (CE_CONFIG.ARQUIVAR_XMLS_AUTOMATICO===true||livre||CE_CONFIG.PERFIL_INSTALACAO==='LAB');
+  if(agendados!==esperados)
+    (agendados>esperados&&instalacaoReal?erros:avisos).push(
+      'Gatilho F135 esperado '+esperados+'; encontrados '+agendados+'.');
   const mensais=ts.filter(n=>n==='arquivarXmlsMensalmenteV3').length;
   if(mensais>1)erros.push('Gatilhos mensais duplicados: '+mensais);
+  if(mensalPermitido&&CE_CONFIG.ARQUIVAR_XMLS_AUTOMATICO===true&&!mensais)
+    avisos.push('Gatilho mensal de XML previsto e ainda não instalado.');
   ts.filter(n=>n!=='f135SincronizacaoAgendada'&&
-    !(livre&&n==='arquivarXmlsMensalmenteV3')).forEach(n=>
+    !(mensalPermitido&&n==='arquivarXmlsMensalmenteV3')).forEach(n=>
     (instalacaoReal?erros:avisos).push('Gatilho fora do fluxo V3: '+n));
   const r={versao:CE_CONFIG.VERSAO,ambiente:CE_CONFIG.AMBIENTE,perfilInstalacao:CE_CONFIG.PERFIL_INSTALACAO,gatilhosEsperados:esperados,status:erros.length?'INTEGRIDADE_COM_ERROS':incompletas.length?'RETOMADA_NECESSARIA':'INTEGRIDADE_OK',
     tabelas:Object.fromEntries(Object.keys(CE_TABELAS).map(k=>[k,c[k].lista.length])),totalErros:erros.length,erros:erros.slice(0,25),operacoesIncompletas:incompletas.slice(0,25),
-    totalAvisos:avisos.length,avisos:avisos.slice(0,25),gatilhos:ts,gatilhoF135Opcional:livre,gatilhoMensalXmlOpcional:livre,
+    totalAvisos:avisos.length,avisos:avisos.slice(0,25),gatilhos:ts,gatilhoF135Autorizado:esperados===1,gatilhoMensalXmlAutorizado:mensalPermitido,
     modoTestesLivres:CE_CONFIG.MODO_TESTES_LIVRES===true,
     publicacaoExterna:false,dadosAlterados:0};
   Logger.log(JSON.stringify(r,null,2));return r;
@@ -302,26 +303,21 @@ function testarRegrasConsolidadoraV3() {
       arquivoXmlTeste('CI.xml','2026-11-18T02:10:00Z')],[]);
     ceAssert_(s.candidatos[0].getName()==='CI.xml','Ordem do lote XML incorreta.');
   });
-  teste('XML automatico respeita perfil e publicacao externa de saldos bloqueada',()=>ceAssert_(
-    CE_CONFIG.IMPORTAR_XMLS_AUTOMATICO===(CE_CONFIG.PERFIL_INSTALACAO==='LAB'||
-      CE_CONFIG.MODO_TESTES_LIVRES===true)&&
-    CE_CONFIG.MAX_XMLS_AUTO_POR_EXECUCAO===20&&
-    CE_CONFIG.PUBLICAR_SALDOS===false,
-    'Configuracao XML automatica indevida.'));
-
-  teste('Gatilho F135 liberado apenas em testes livres ou LAB',()=>{
-    if(CE_CONFIG.PERFIL_INSTALACAO==='LAB'||CE_CONFIG.MODO_TESTES_LIVRES===true)
-      ceGatilhoPermitido_(CE_CONFIG);
+  teste('Limite de XMLs automáticos e bloqueio de publicação',()=>ceAssert_(
+    CE_CONFIG.MAX_XMLS_AUTO_POR_EXECUCAO===20&&CE_CONFIG.PUBLICAR_SALDOS===false,
+    'Configuração XML automática indevida.'));
+  teste('Gatilho F135 exige configuração explícita em perfil autorizado',()=>{
+    if(CE_CONFIG.AUTORIZAR_GATILHO===true)ceGatilhoPermitido_(CE_CONFIG);
     else bloqueia(()=>ceGatilhoPermitido_(CE_CONFIG));
+    bloqueia(()=>ceGatilhoPermitido_({...CE_CONFIG,AUTORIZAR_GATILHO:false}));
   });
-  teste('Modo livre exige isolamento e publicacao comercial generica desligada',()=>{
-    ceAssert_(CE_CONFIG.PUBLICAR_SALDOS===false,'Publicacao comercial generica habilitada.');
-    if(CE_CONFIG.PERFIL_INSTALACAO==='PRODUCAO_ASSISTIDA'){
-      const livre=CE_CONFIG.MODO_TESTES_LIVRES===true;
-      ceAssert_([CE_CONFIG.IMPORTAR_XMLS_AUTOMATICO,CE_CONFIG.PERMITIR_XML_FICTICIO,
-        CE_CONFIG.SINCRONIZAR_SALDOS_MONTAGENS_AUTOMATICO,CE_CONFIG.AUTORIZAR_GATILHO]
-        .every(flag=>flag===livre),'Configuração incompatível com o modo de operação.');
-    }
+  teste('Produção admite automação e mantém isolamento fiscal',()=>{
+    if(CE_CONFIG.PERFIL_INSTALACAO!=='PRODUCAO_ASSISTIDA')return;
+    const cfg={...CE_CONFIG,MODO_TESTES_LIVRES:false,PERMITIR_XML_FICTICIO:false,
+      AUTORIZAR_GATILHO:true,IMPORTAR_XMLS_AUTOMATICO:true};
+    ceGatilhoPermitido_(cfg);
+    bloqueia(()=>ceGatilhoPermitido_({...cfg,PERMITIR_XML_FICTICIO:true}));
+    bloqueia(()=>ceGatilhoPermitido_({...cfg,PUBLICAR_SALDOS:true}));
   });
 
   const r={modo:'TESTES_EM_MEMORIA',total:testes.length,aprovados:testes.filter(t=>t.ok).length,falhas:testes.filter(t=>!t.ok),dadosAlterados:0};
