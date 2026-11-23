@@ -55,7 +55,7 @@ class TestesGuardaNSU(unittest.TestCase):
         self.guard = self.pasta / "guarda.json"
         self.ckp = self.pasta / "nsu.json"
 
-    def testar_consulta(self, con, inicial=0):
+    def _executar_consulta(self, con, inicial=0):
         # Injeção somente de ambiente e serviços simulados.
         with mock.patch.object(nfe, "INTEGRACAO_SEFAZ_HABILITADA", True), mock.patch.object(
             nfe, "ARQUIVO_NSU", str(self.ckp)
@@ -106,7 +106,7 @@ class TestesGuardaNSU(unittest.TestCase):
 
     def test_retorno_137_grava_guarda_sem_nova_consulta(self):
         con = FakeCon([resposta("137", ult="000000000000010", max_nsu="000000000000010")])
-        resultado = self.testar_consulta(con)
+        resultado = self._executar_consulta(con)
         self.assertEqual(resultado, 10)
         self.assertEqual(len(con.chamadas), 1)
         self.assertTrue(self.guard.is_file())
@@ -114,7 +114,7 @@ class TestesGuardaNSU(unittest.TestCase):
 
     def test_retorno_138_grava_xml_e_checkpoint_a_cada_pagina(self):
         con = FakeCon([resposta("138", ult="000000000000010", max_nsu="000000000000010", doc=XML_NOTA)])
-        resultado = self.testar_consulta(con)
+        resultado = self._executar_consulta(con)
         self.assertEqual(resultado, 10)
         self.assertEqual(json.loads(self.ckp.read_text())["ultimo_nsu"], 10)
         self.assertTrue((self.pasta / (CHAVE + "-nfe.xml")).is_file())
@@ -125,7 +125,7 @@ class TestesGuardaNSU(unittest.TestCase):
             resposta("138", ult="000000000000010", max_nsu="000000000000020", doc=XML_NOTA),
             resposta("999", ult="000000000000010", max_nsu="000000000000020"),
         ])
-        resultado = self.testar_consulta(con)
+        resultado = self._executar_consulta(con)
         self.assertEqual(resultado, 10)
         self.assertEqual(json.loads(self.ckp.read_text())["ultimo_nsu"], 10)
         self.assertEqual([c["nsu"] for c in con.chamadas], [0, 10])
@@ -137,7 +137,7 @@ class TestesGuardaNSU(unittest.TestCase):
         ])
         with mock.patch.object(nfe, "salvar_ultimo_nsu", side_effect=OSError("erro de escrita")):
             with self.assertRaisesRegex(OSError, "erro de escrita"):
-                self.testar_consulta(con)
+                self._executar_consulta(con)
         self.assertEqual(len(con.chamadas), 1)
 
     def test_nsu_sem_avanco_nao_consulta_indefinidamente(self):
@@ -145,7 +145,7 @@ class TestesGuardaNSU(unittest.TestCase):
             resposta("138", ult="000000000000000", max_nsu="000000000000020", doc=XML_NOTA),
             resposta("138", ult="000000000000001", max_nsu="000000000000020"),
         ])
-        self.assertEqual(self.testar_consulta(con), 0)
+        self.assertEqual(self._executar_consulta(con), 0)
         self.assertEqual(len(con.chamadas), 1)
 
 
