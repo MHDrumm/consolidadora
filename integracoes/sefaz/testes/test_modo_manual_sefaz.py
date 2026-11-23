@@ -20,6 +20,7 @@ def carregar(nome, nome_arquivo):
 
 
 nfe = carregar("nfe_manual_teste", "fluxo_nfe_integrado.py")
+nsu_guard = carregar("nsu_manual_teste", "nsu_guard.py")
 
 
 class ModoFiscalManual(unittest.TestCase):
@@ -62,7 +63,9 @@ class ModoFiscalManual(unittest.TestCase):
 
     def testar_comando(self, env=None, executor=None):
         env = self.env if env is None else env
-        with mock.patch.dict(os.environ, env), self.ambiente(), mock.patch.object(
+        with mock.patch.dict(sys.modules, {"nsu_guard": nsu_guard}), mock.patch.dict(
+            os.environ, env
+        ), self.ambiente(), mock.patch.object(
             nfe, "extrair_cnpj_do_certificado", return_value="00123456000199",
         ), mock.patch.object(
             nfe, "_executar_fluxo_fiscal", side_effect=executor or (lambda: {"teste": "ok"}),
