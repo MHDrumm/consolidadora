@@ -1,7 +1,11 @@
 """Testes sem bibliotecas Google, credenciais ou chamadas de rede."""
 import importlib.util
+import os
+import sys
 import tempfile
+import types
 import unittest
+from unittest import mock
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -81,17 +85,55 @@ class TestesDriveOffline(unittest.TestCase):
     def test_destino_padrao_confirmado_sem_autorizacao(self):
         self.assertEqual(
             drive.PASTA_DRIVE_PADRAO,
-            "19bTKlyYiWpedZvyq4ufA4Ou1-BZpNPck",
+            "1EC43U2jyUUBV9aM2a-TzuV5exoqsNKIF",
         )
         drive._validar_pasta_drive(drive.PASTA_DRIVE_PADRAO)
-        self.assertFalse(drive.INTEGRACAO_DRIVE_HABILITADA)
+        with mock.patch.dict(os.environ, {"GOOGLE_DRIVE_UPLOAD_HABILITADO": "0"}):
+            self.assertFalse(drive.integracao_drive_habilitada())
 
-    def test_integracao_desativada_mesmo_com_env(self):
-        self.assertFalse(drive.INTEGRACAO_DRIVE_HABILITADA)
-        self.assertEqual(
-            drive.sincronizar_xmls_drive(self.pasta, None, None),
-            {"status": "BLOQUEADO", "enviados": 0},
-        )
+    def test_integracao_desativada_por_padrao_ou_flag_invalida(self):
+        for valor in ("", "0", "nao", "yes"):
+            with self.subTest(valor=valor):
+                with mock.patch.dict(os.environ, {"GOOGLE_DRIVE_UPLOAD_HABILITADO": valor}):
+                    self.assertFalse(drive.integracao_drive_habilitada())
+                    self.assertEqual(
+                        drive.sincronizar_xmls_drive(self.pasta, None, None),
+                        {"status": "BLOQUEADO", "enviados": 0},
+                    )
+
+    def test_habilitacao_explicita_e_envio_publico_offline(self):
+        servico = ServicoFalso()
+        pacote_google = types.ModuleType("googleapiclient")
+        modulo_http = types.ModuleType("googleapiclient.http")
+        modulo_http.MediaFileUpload = media_falsa
+        pacote_google.http = modulo_http
+        ambiente = {
+            "GOOGLE_DRIVE_UPLOAD_HABILITADO": "1",
+            "GOOGLE_DRIVE_CLIENT_SECRET_JSON": "/falso/cliente.json",
+        }
+        with mock.patch.dict(os.environ, ambiente), mock.patch.dict(
+            sys.modules, {"googleapiclient": pacote_google, "googleapiclient.http": modulo_http}
+        ), mock.patch.object(drive, "_criar_servico_oauth", return_value=servico):
+            self.assertTrue(drive.integracao_drive_habilitada())
+            # Sem override usa sempre a pasta configurada pelo usuário.
+            with mock.patch.dict(os.environ, {"GOOGLE_DRIVE_FOLDER_ID": ""}):
+                resultado = drive.sincronizar_xmls_drive(
+                    self.pasta, nfe.eh_nfe_completa, nfe.extrair_chave_acesso,
+                )
+        self.assertEqual(resultado["enviados"], 1)
+        self.assertEqual(servico.criacoes[0]["body"]["parents"], [drive.PASTA_DRIVE_PADRAO])
+        self.assertEqual(self.arquivo.read_bytes(), XML)
+
+    def test_destino_customizado_por_variavel(self):
+        servico = ServicoFalso()
+        with mock.patch.dict(os.environ, {"GOOGLE_DRIVE_FOLDER_ID": self.pasta_id}):
+            destino = os.environ.get("GOOGLE_DRIVE_FOLDER_ID") or drive.PASTA_DRIVE_PADRAO
+            resultado = drive._sincronizar_com_servico(
+                servico, self.pasta, destino,
+                nfe.eh_nfe_completa, nfe.extrair_chave_acesso, media_falsa,
+            )
+        self.assertEqual(resultado["enviados"], 1)
+        self.assertEqual(servico.criacoes[0]["body"]["parents"], [self.pasta_id])
 
     def test_upload_unico_e_idempotente_em_reexecucao(self):
         servico = ServicoFalso()

@@ -11,6 +11,8 @@ Este script junta os dois fluxos:
 5) Registra as chaves já planilhadas em JSON, evitando duplicidade em execuções futuras.
 6) Renomeia os XMLs completos para:
        AAAA-MM-DD_RAZAO SOCIAL_NUMERO DA NF.xml
+7) Quando autorizado, envia os XMLs completos à pasta configurada do Google Drive.
+   --sincronizar-drive permite testar o envio de XMLs locais sem consultar a SEFAZ.
 
 Melhoria importante:
 - O controle de "já planilhado" é separado do controle de "já manifestado".
@@ -1859,7 +1861,17 @@ def gerar_relatorio_incremental():
 # FLUXO INTEGRADO
 # ============================================================================
 
-def main():
+def main(somente_drive=False):
+    if somente_drive:
+        # Caminho independente para validar o envio de XMLs locais,
+        # mesmo com consultas e manifestações à SEFAZ bloqueadas.
+        from drive_upload import sincronizar_xmls_drive
+        resumo_drive = sincronizar_xmls_drive(
+            PASTA_DOWNLOAD, eh_nfe_completa, extrair_chave_acesso,
+        )
+        logger.info("Sincronização Drive (XMLs locais): %s", resumo_drive)
+        return resumo_drive
+
     if not INTEGRACAO_SEFAZ_HABILITADA:
         logger.warning("MODO TESTE: conexão e manifestação SEFAZ BLOQUEADAS. Nenhuma consulta será feita.")
         return
@@ -1978,8 +1990,8 @@ def main():
             f"Falha na geração do relatório: {e}"
         )
 
-    # ETAPA 4 - Sincronização opt-in dos XMLs completos com o Drive.
-    # Segue bloqueada por drive_upload.INTEGRACAO_DRIVE_HABILITADA=False.
+    # ETAPA 4 - Envio opt-in dos XMLs completos para o Drive.
+    # Requer GOOGLE_DRIVE_UPLOAD_HABILITADO=1 e credenciais OAuth locais.
     try:
         from drive_upload import sincronizar_xmls_drive
         resumo_drive = sincronizar_xmls_drive(
@@ -2003,4 +2015,11 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    if sys.argv[1:] == ["--sincronizar-drive"]:
+        resultado = main(somente_drive=True)
+        if resultado.get("status") == "BLOQUEADO":
+            raise SystemExit(2)
+    elif len(sys.argv) == 1:
+        main()
+    else:
+        raise SystemExit("Uso: python fluxo_nfe_integrado.py [--sincronizar-drive]")
