@@ -42,7 +42,7 @@ Pasta de destino padrão solicitada: **[XMLs de NF-e](https://drive.google.com/d
 1. Ativar a API do Google Drive no Google Cloud, criar credenciais OAuth de **aplicativo para computador** e entrar com uma conta que tenha acesso à pasta.
 2. O código aponta por padrão para a pasta acima; `GOOGLE_DRIVE_FOLDER_ID` pode substituí-la. Indicar o JSON OAuth local em `GOOGLE_DRIVE_CLIENT_SECRET_JSON`. **Nunca incluir JSON, token, certificado ou senha no GitHub**.
 3. O script encontra somente XMLs completos (`NFe` ou `nfeProc`) já salvos em `PASTA_DOWNLOAD` e envia cada NF-e para a pasta indicada. Resumos (`resNFe`), eventos e respostas DFe são ignorados.
-4. Antes de enviar, consulta o Drive pela **chave da NF-e e pelo nome**. Se já houver a mesma chave com SHA-256 igual, não repete. Se houver conflito, não sobrescreve e registra no log. XMLs locais permanecem intactos. Um bloqueio local previne duas sincronizações simultâneas na mesma máquina.
+4. Antes de enviar, consulta o Drive pela **chave da NF-e e pelo nome**. Arquivos criados pelo importador são reconhecidos por chave e SHA-256 nos metadados. **Arquivos antigos ou enviados/movidos manualmente, sem esses metadados, são reconhecidos se tiverem o mesmo nome, tamanho e SHA-256 dos bytes baixados do Drive**, com limite de comparação de 20 MiB. Essa verificação faz download **somente para comparação local**, sem alterar o remoto. Metadados contraditórios, documentos de conteúdo diferente ou múltiplos candidatos continuam sendo conflitos; nada é sobrescrito. XMLs locais permanecem intactos. Um bloqueio local previne duas sincronizações simultâneas na mesma máquina.
 5. Para testar a sincronização de XMLs locais, habilitar `GOOGLE_DRIVE_UPLOAD_HABILITADO=1` e executar `python integracoes/sefaz/fluxo_nfe_integrado.py --sincronizar-drive`. Essa opção **não consulta SEFAZ, não manifesta notas e não gera novos relatórios**. Sem o opt-in, encerra com status `BLOQUEADO`. A execução principal continua bloqueada na SEFAZ.
 
 Exemplo Linux/macOS (substituir os caminhos pelos arquivos **locais** de credenciais e, se necessário, a pasta de origem):
@@ -59,7 +59,7 @@ Os XMLs devem estar em `PASTA_PROJETO_NFE/xmls_nfe/`. Em PyCharm, configure as m
 
 **Permissões:** o módulo usa OAuth com escopo `https://www.googleapis.com/auth/drive` para enviar à pasta. Esse escopo é **amplo**. Use conta de testes com acesso restrito e considere migrar para escopo mais limitado futuramente. **Nenhuma autorização OAuth ou escrita real foi executada nesta alteração do GitHub.**
 
-**Limitações conhecidas:** esta deduplicação identifica arquivos gerados pelo módulo via `appProperties`, e nomes que coincidam. XMLs enviados manualmente com outro nome podem não ser identificados. Execuções em máquinas diferentes ainda precisam de controle de concorrência compartilhado; o bloqueio implementado é apenas local.
+**Limitações conhecidas:** a busca encontra arquivos gerados pelo módulo via `appProperties` ou por nome exato na pasta configurada. Arquivos enviados manualmente com outro nome e sem metadados ainda podem não ser encontrados. O fallback SHA-256 baixa apenas um candidato de mesmo nome ou chave, limitado a 20 MiB; se a rede falhar ou não houver comprovação inequívoca de igualdade, o script não publica no Sheets e preserva os arquivos. Execuções em máquinas diferentes ainda precisam de controle de concorrência compartilhado; o bloqueio implementado é apenas local.
 
 Para validar **sem acesso à SEFAZ**, na raiz do repositório:
 
