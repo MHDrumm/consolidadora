@@ -12,7 +12,8 @@ Este script junta os dois fluxos:
 6) Renomeia os XMLs completos para:
        AAAA-MM-DD_RAZAO SOCIAL_NUMERO DA NF.xml
 7) Quando autorizado, envia os XMLs completos à pasta configurada do Google Drive.
-   --sincronizar-drive permite testar o envio de XMLs locais sem consultar a SEFAZ.
+8) Quando autorizado, atualiza incrementalmente NFs, Pagamentos e Produtos no Sheets.
+   --sincronizar-drive e --sincronizar-planilha funcionam sem consultar a SEFAZ.
 
 Melhoria importante:
 - O controle de "já planilhado" é separado do controle de "já manifestado".
@@ -1212,10 +1213,7 @@ def processar_arquivo(caminho_arquivo):
                     )
                 ),
                 "Valor Unitario": numero(
-                    texto(
-                        prod,
-                        "ns:vUnTrib",
-                    )
+                    texto(prod, "ns:vUnCom") or texto(prod, "ns:vUnTrib")
                 ),
                 "Valor Total Item": numero(
                     texto(
@@ -1861,7 +1859,14 @@ def gerar_relatorio_incremental():
 # FLUXO INTEGRADO
 # ============================================================================
 
-def main(somente_drive=False):
+def main(somente_drive=False, somente_planilha=False):
+    if somente_planilha:
+        # Sincronização de XMLs locais, independente da consulta SEFAZ.
+        from sheets_sync import sincronizar_xmls_planilha
+        resumo_sheets = sincronizar_xmls_planilha(PASTA_DOWNLOAD, processar_arquivo)
+        logger.info("Sincronização Sheets (XMLs locais): %s", resumo_sheets)
+        return resumo_sheets
+
     if somente_drive:
         # Caminho independente para validar o envio de XMLs locais,
         # mesmo com consultas e manifestações à SEFAZ bloqueadas.
@@ -2001,6 +2006,18 @@ def main(somente_drive=False):
     except Exception as e:
         logger.exception("Falha na sincronização com Google Drive: %s", e)
 
+    # ETAPA 5 - Registros incrementais por chave de NF nas três abas Sheets.
+    # Não usa o controle de planilhadas Excel; faz deduplicação no destino.
+    # Sempre bloqueada sem GOOGLE_SHEETS_SYNC_HABILITADO=1.
+    try:
+        from sheets_sync import sincronizar_xmls_planilha
+        resumo_sheets = sincronizar_xmls_planilha(
+            PASTA_DOWNLOAD, processar_arquivo,
+        )
+        logger.info("Sincronização Sheets: %s", resumo_sheets)
+    except Exception as e:
+        logger.exception("Falha na sincronização incremental Sheets: %s", e)
+
     logger.info("=" * 70)
     logger.info(
         "FLUXO INTEGRADO NF-e - FIM"
@@ -2019,7 +2036,13 @@ if __name__ == "__main__":
         resultado = main(somente_drive=True)
         if resultado.get("status") == "BLOQUEADO":
             raise SystemExit(2)
+    elif sys.argv[1:] == ["--sincronizar-planilha"]:
+        resultado = main(somente_planilha=True)
+        if resultado.get("status") == "BLOQUEADO":
+            raise SystemExit(2)
     elif len(sys.argv) == 1:
         main()
     else:
-        raise SystemExit("Uso: python fluxo_nfe_integrado.py [--sincronizar-drive]")
+        raise SystemExit(
+            "Uso: python fluxo_nfe_integrado.py [--sincronizar-drive | --sincronizar-planilha]"
+        )
