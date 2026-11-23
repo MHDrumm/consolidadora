@@ -14,6 +14,9 @@ from pathlib import Path
 # Destino padrão pedido para os XMLs; sobrescrevível por variável de ambiente.
 # O ID por si só não autoriza acesso nem inicia uploads.
 PASTA_DRIVE_PADRAO = "1EC43U2jyUUBV9aM2a-TzuV5exoqsNKIF"
+# A verificação de arquivos antigos sem appProperties baixa SOMENTE um
+# candidato de mesmo nome/chave, para compará-lo byte a byte por SHA-256.
+MAX_XML_COMPARACAO_BYTES = 20 * 1024 * 1024
 
 
 def integracao_drive_habilitada():
@@ -43,6 +46,45 @@ def _hash_arquivo(caminho):
         for bloco in iter(lambda: arq.read(1024 * 1024), b""):
             digest.update(bloco)
     return digest.hexdigest()
+
+
+def _comparar_remoto_sem_metadados(servico, remoto, caminho, digest, chave):
+    """Confere bytes do Drive apenas no fallback de XML antigo/manualmente enviado.
+
+    Não altera metadados do Drive e não considera nomes/tamanhos iguais prova
+    suficiente. Arquivos com appProperties contraditórios NÃO usam fallback.
+    """
+    props = remoto.get("appProperties") or {}
+    if props.get("chave_nfe") not in (None, chave):
+        return False
+    if props.get("sha256") not in (None, digest):
+        return False
+    if props.get("chave_nfe") == chave and props.get("sha256") == digest:
+        return True
+    # Fallback só para coincidência do nome OU chave já conhecida; nunca
+    # assume equivalência por nome isoladamente.
+    if remoto.get("name") != caminho.name and props.get("chave_nfe") != chave:
+        return False
+
+    tamanho_local = caminho.stat().st_size
+    try:
+        tamanho_remoto = int(remoto.get("size", -1))
+    except (TypeError, ValueError):
+        return False
+    if (tamanho_remoto != tamanho_local or tamanho_remoto < 0
+            or tamanho_remoto > MAX_XML_COMPARACAO_BYTES):
+        return False
+    if not remoto.get("id"):
+        return False
+
+    # Download restrito ao único candidato para confirmar SHA-256. A falha
+    # de rede sobe para o orquestrador, que não prossegue para o Sheets.
+    xml_remoto = servico.files().get_media(
+        fileId=remoto["id"], supportsAllDrives=True,
+    ).execute(num_retries=0)
+    if not isinstance(xml_remoto, bytes) or len(xml_remoto) != tamanho_local:
+        return False
+    return hashlib.sha256(xml_remoto).hexdigest() == digest
 
 
 @contextmanager
@@ -75,7 +117,7 @@ def _localizar_no_drive(servico, pasta_id, chave, nome):
     while True:
         resposta = servico.files().list(
             q=consulta,
-            fields="nextPageToken,files(id,name,appProperties)",
+            fields="nextPageToken,files(id,name,size,appProperties)",
             pageSize=100,
             pageToken=pagina,
             supportsAllDrives=True,
@@ -123,20 +165,36 @@ def _sincronizar_com_servico(servico, pasta_xml, pasta_id, eh_completo,
             chaves_vistas.add(chave)
             digest = _hash_arquivo(caminho)
 
-            # A API só vê metadados; nunca baixa ou altera o XML remoto.
+            # Primeiro usa os metadados criados pelo importador. Arquivos
+            # enviados manualmente podem não conter appProperties: nesse
+            # caso, compara os bytes remotos por SHA-256 para evitar falso
+            # conflito por nome idêntico. Nunca altera/exclui o remoto.
             encontrados = _localizar_no_drive(servico, pasta_id, chave, caminho.name)
             if encontrados:
-                compativeis = [
-                    remoto for remoto in encontrados
-                    if (remoto.get("appProperties") or {}).get("chave_nfe") == chave
-                    and (remoto.get("appProperties") or {}).get("sha256") == digest
-                ]
-                if len(encontrados) == 1 and len(compativeis) == 1:
-                    resultado["ja_existentes"] += 1
-                    continue
-                # Nome igual, chave divergente, XML alterado ou 2 cópias: não sobrescrever.
+                if len(encontrados) == 1:
+                    remoto = encontrados[0]
+                    props = remoto.get("appProperties") or {}
+                    por_metadados = (
+                        props.get("chave_nfe") == chave
+                        and props.get("sha256") == digest
+                    )
+                    if por_metadados or _comparar_remoto_sem_metadados(
+                        servico, remoto, caminho, digest, chave,
+                    ):
+                        resultado["ja_existentes"] += 1
+                        if not por_metadados:
+                            logger.info(
+                                "XML já existente no Drive: conteúdo SHA-256 idêntico "
+                                "(arquivo manual, sem metadados completos): %s", caminho.name,
+                            )
+                        continue
+                # Nome igual com conteúdo divergente, metadados conflitantes
+                # ou dois candidatos: preserva ambos para revisão manual.
                 resultado["conflitos"] += 1
-                logger.warning("Conflito no Drive; XML preservado localmente: %s", caminho.name)
+                logger.warning(
+                    "Conflito no Drive: nome/chave já encontrado mas conteúdo "
+                    "não confirmado idêntico; XML preservado: %s", caminho.name,
+                )
                 continue
 
             media = media_factory(str(caminho), mimetype="application/xml", resumable=True)
