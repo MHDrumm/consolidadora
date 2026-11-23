@@ -6,7 +6,7 @@ Utilitário Python independente do pacote Google Apps Script. O script foi forne
 
 - **SEFAZ desativada no código:** `INTEGRACAO_SEFAZ_HABILITADA = False` impede consulta, manifestação e download, inclusive no ambiente fiscal de homologação. A rotina principal termina antes de criar conexão.
 - **Google Drive com envio opcional:** `drive_upload.py` envia XMLs completos de NF-e para a pasta solicitada **somente** com `GOOGLE_DRIVE_UPLOAD_HABILITADO=1`, credenciais OAuth configuradas e execução explícita. Sem a variável, não ocorre autenticação nem upload. A V3 não recebe XMLs automaticamente; o fluxo de importação manual permanece inalterado.
-- **Sem escrita nos dados da Consolidadora V3:** não acessa planilhas, Apps Script ou arquivos do Drive neste estágio.
+- **Consolidadora V3 isolada:** não acessa planilhas, Apps Script, estoque ou saldos da Consolidadora. A única escrita externa possível é o envio de XMLs à pasta Drive, com opt-in explícito.
 - É um script Python independente do Apps Script. O envio local ao Drive pode ser ativado para ensaio controlado; **a conexão SEFAZ segue bloqueada**.
 
 ## Configuração prevista (não necessária para os testes offline)
@@ -43,6 +43,7 @@ Exemplo Linux/macOS (substituir os caminhos pelos arquivos **locais** de credenc
 
 ```sh
 export GOOGLE_DRIVE_UPLOAD_HABILITADO=1
+export GOOGLE_DRIVE_FOLDER_ID="1EC43U2jyUUBV9aM2a-TzuV5exoqsNKIF"
 export GOOGLE_DRIVE_CLIENT_SECRET_JSON="/caminho/local/oauth_client.json"
 export PASTA_PROJETO_NFE="/caminho/local/dados_nfe"
 python integracoes/sefaz/fluxo_nfe_integrado.py --sincronizar-drive
