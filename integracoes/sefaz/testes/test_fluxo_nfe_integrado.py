@@ -1,7 +1,10 @@
 """Testes locais isolados: dados simulados e nenhum tráfego de rede."""
 import importlib.util
+import sys
 import tempfile
+import types
 import unittest
+from unittest import mock
 from pathlib import Path
 
 SCRIPT = Path(__file__).resolve().parents[1] / "fluxo_nfe_integrado.py"
@@ -32,6 +35,19 @@ class TesteOffline(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             nfe.consultar_dfe_ambiente_nacional(None, "", 0, "")
         self.assertIsNone(nfe.main())
+
+    def test_modo_somente_drive_nao_consulta_sefaz(self):
+        chamadas = []
+        def enviar(*args):
+            chamadas.append(args)
+            return {"status": "SINCRONIZACAO_CONCLUIDA", "enviados": 1}
+        modulo_drive = types.SimpleNamespace(sincronizar_xmls_drive=enviar)
+        with mock.patch.dict(sys.modules, {"drive_upload": modulo_drive}):
+            resultado = nfe.main(somente_drive=True)
+        self.assertFalse(nfe.INTEGRACAO_SEFAZ_HABILITADA)
+        self.assertEqual(resultado["enviados"], 1)
+        self.assertEqual(len(chamadas), 1)
+        self.assertEqual(chamadas[0][0], nfe.PASTA_DOWNLOAD)
 
     def test_extrair_e_ler_xml_completo(self):
         self.assertEqual(nfe.extrair_chave_acesso(XML_COMPLETO), CHAVE)

@@ -1,8 +1,7 @@
-"""Upload opt-in de XMLs completos para uma pasta do Google Drive.
+"""Upload opcional de XMLs completos para pasta configurada do Google Drive.
 
-SEGURANÇA: integrado à Consolidadora apenas como código de TESTE. O ponto
-público de entrada permanece bloqueado mesmo com variáveis configuradas.
-A rotina interna aceita cliente falso para testes offline, sem autenticação.
+Nenhuma autenticacao ou escrita externa e feita sem
+GOOGLE_DRIVE_UPLOAD_HABILITADO=1. Testes usam cliente simulado, sem rede.
 """
 
 import hashlib
@@ -12,12 +11,16 @@ import re
 from contextlib import contextmanager
 from pathlib import Path
 
-# Bloqueio deliberado: só uma revisão posterior poderá habilitar o acesso.
-INTEGRACAO_DRIVE_HABILITADA = False
+# Destino padrão pedido para os XMLs; sobrescrevível por variável de ambiente.
+# O ID por si só não autoriza acesso nem inicia uploads.
+PASTA_DRIVE_PADRAO = "1EC43U2jyUUBV9aM2a-TzuV5exoqsNKIF"
 
-# ID da pasta informada para o projeto (somente configuracao; NAO autoriza upload).
-# Pode ser substituida pela variavel GOOGLE_DRIVE_FOLDER_ID sem editar o codigo.
-PASTA_DRIVE_PADRAO = "19bTKlyYiWpedZvyq4ufA4Ou1-BZpNPck"
+
+def integracao_drive_habilitada():
+    """Só autoriza uso de credenciais e uploads com opt-in explícito."""
+    return os.environ.get("GOOGLE_DRIVE_UPLOAD_HABILITADO", "").strip().lower() in (
+        "1", "true", "sim",
+    )
 
 # OAuth do proprietário da pasta. Este escopo permite acesso amplo ao Drive:
 # só solicitar consentimento explícito e usar conta/pasta de laboratório.
@@ -186,9 +189,9 @@ def _criar_servico_oauth(caminho_cliente, caminho_token):
 
 
 def sincronizar_xmls_drive(pasta_xml, eh_completo, extrair_chave):
-    """Ponto de entrada: bloqueado até revisão explícita do código."""
-    if not INTEGRACAO_DRIVE_HABILITADA:
-        logger.info("Google Drive: integração bloqueada no ambiente de TESTE")
+    """Ponto de entrada: exige ativação explícita para operações externas."""
+    if not integracao_drive_habilitada():
+        logger.info("Google Drive bloqueado. Configure GOOGLE_DRIVE_UPLOAD_HABILITADO=1 para enviar.")
         return {"status": "BLOQUEADO", "enviados": 0}
 
     pasta_id = os.environ.get("GOOGLE_DRIVE_FOLDER_ID") or PASTA_DRIVE_PADRAO
