@@ -117,7 +117,7 @@ def diagnosticar(arquivo_nsu, arquivo_cooldown, sefaz_habilitada, cnpj, certific
     if not senha:
         avisos.append("SENHA_CERTIFICADO não configurada")
     if not sefaz_habilitada:
-        avisos.append("Integração externa SEFAZ permanece bloqueada no código")
+        avisos.append("Consulta fiscal não iniciada nesta execução; use --atualizar-nfe com autorização manual")
 
     if estado is not None:
         try:
