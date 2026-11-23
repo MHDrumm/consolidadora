@@ -367,6 +367,9 @@ def salvar_json(caminho: str, dados):
 
     except Exception as e:
         logger.error(f"Erro ao salvar {caminho}: {e}")
+        # Não prosseguir com o histórico desatualizado. A manifestação
+        # fiscal pode ter ocorrido e será reconciliada na próxima execução.
+        raise
 
 
 def carregar_ultimo_nsu() -> int:
@@ -1931,6 +1934,15 @@ def validar_estado_fiscal_manual():
     if not SENHA_CERTIFICADO:
         raise RuntimeError("SENHA_CERTIFICADO ausente. Nunca grave a senha no código.")
 
+    cnpj_certificado = extrair_cnpj_do_certificado(
+        CERTIFICADO_PFX, SENHA_CERTIFICADO
+    )
+    if not cnpj_certificado or cnpj_certificado != CNPJ:
+        raise RuntimeError(
+            "CNPJ do certificado não confere com CNPJ_DESTINATARIO "
+            "ou certificado ilegível. Consulta fiscal não iniciada."
+        )
+
     estados = {}
     for descricao, arquivo in (
         ("NSU", ARQUIVO_NSU),
@@ -1963,7 +1975,7 @@ def validar_estado_fiscal_manual():
     for tipo in ("manifestações", "relatórios Excel"):
         chaves_invalidas = [
             chave for chave in estados[tipo]
-            if not isinstance(chave, str) or not re.fullmatch(r"\\d{44}", chave)
+            if not isinstance(chave, str) or not re.fullmatch(r"\d{44}", chave)
         ]
         if chaves_invalidas:
             raise RuntimeError(f"Histórico de {tipo} contém chaves fiscais inválidas.")
