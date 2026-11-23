@@ -1,14 +1,14 @@
-# Fluxo integrado NF-e (Python) — LABORATÓRIO
+# Fluxo integrado NF-e (Python) — execução manual
 
 Utilitário Python independente do pacote Google Apps Script. O script foi fornecido para consultar a distribuição DFe por NSU, manifestar Ciência da Operação, obter XML completo, renomear por emissão/fornecedor/número e gerar relatórios incrementais Excel, evitando repetir chaves de acesso.
 
-## Estado atual: TESTE
+## Estado atual: manual, Google em TESTE
 
-- **SEFAZ desativada no código:** `INTEGRACAO_SEFAZ_HABILITADA = False` impede consulta, manifestação e download, inclusive no ambiente fiscal de homologação. A rotina principal termina antes de criar conexão.
+- **SEFAZ bloqueada por padrão:** sem argumentos, o script NÃO consulta, manifesta ou baixa documentos. O comando `--atualizar-nfe` é a única entrada que autoriza temporariamente o fluxo fiscal anterior, com opt-in explícito e validação dos históricos antes da conexão. O histórico existente pertence ao ambiente **fiscal de produção**; não confundir com o projeto comercial/Google em testes.
 - **Google Drive com envio opcional:** `drive_upload.py` envia XMLs completos de NF-e para a pasta solicitada **somente** com `GOOGLE_DRIVE_UPLOAD_HABILITADO=1`, credenciais OAuth configuradas e execução explícita. Sem a variável, não ocorre autenticação nem upload. A V3 não recebe XMLs automaticamente; o fluxo de importação manual permanece inalterado.
 - **Google Sheets incremental opcional:** `sheets_sync.py` mantém uma planilha acumulada com abas `NFs`, `Pagamentos` e `Produtos`. Exige `GOOGLE_SHEETS_SYNC_HABILITADO=1` e OAuth; nunca publica saldos ou altera o financeiro da Consolidadora.
 - **Consolidadora V3 isolada:** não acessa o Apps Script, estoque, saldos nem financeiro. As escritas externas independentes são o envio de XMLs ao Drive e o registro no Google Sheets **de testes**, cada uma com opt-in explícito.
-- É um script Python independente do Apps Script. O envio local ao Drive pode ser ativado para ensaio controlado; **a conexão SEFAZ segue bloqueada**.
+- É um script Python independente do Apps Script. A consulta SEFAZ é **sempre manual**, com comando explícito; não existe agendamento automático ativo.
 
 ## Configuração prevista (não necessária para os testes offline)
 
@@ -18,6 +18,8 @@ Utilitário Python independente do pacote Google Apps Script. O script foi forne
 | `SENHA_CERTIFICADO` | Senha do certificado; nunca versionar |
 | `CNPJ_DESTINATARIO` | CNPJ do destinatário |
 | `UF_DESTINATARIO` | Unidade federativa (padrão: RS) |
+| `SEFAZ_CONSULTA_MANUAL_HABILITADA` | `1` libera o fluxo fiscal **somente** quando executado com `--atualizar-nfe` |
+| `SEFAZ_AMBIENTE` | Exige `producao` para os históricos reais da instalação antiga; homologação precisaria de pasta de estado própria |
 | `PASTA_PROJETO_NFE` | Pasta local dos XMLs, controles e logs |
 | `PASTA_SAIDA_NFE` | Pasta dos relatórios Excel |
 | `GOOGLE_DRIVE_FOLDER_ID` | ID opcional para substituir o destino padrão `1EC43U2jyUUBV9aM2a-TzuV5exoqsNKIF` |
@@ -43,7 +45,7 @@ Pasta de destino padrão solicitada: **[XMLs de NF-e](https://drive.google.com/d
 2. O código aponta por padrão para a pasta acima; `GOOGLE_DRIVE_FOLDER_ID` pode substituí-la. Indicar o JSON OAuth local em `GOOGLE_DRIVE_CLIENT_SECRET_JSON`. **Nunca incluir JSON, token, certificado ou senha no GitHub**.
 3. O script encontra somente XMLs completos (`NFe` ou `nfeProc`) já salvos em `PASTA_DOWNLOAD` e envia cada NF-e para a pasta indicada. Resumos (`resNFe`), eventos e respostas DFe são ignorados.
 4. Antes de enviar, consulta o Drive pela **chave da NF-e e pelo nome**. Arquivos criados pelo importador são reconhecidos por chave e SHA-256 nos metadados. **Arquivos antigos ou enviados/movidos manualmente, sem esses metadados, são reconhecidos se tiverem o mesmo nome, tamanho e SHA-256 dos bytes baixados do Drive**, com limite de comparação de 20 MiB. Essa verificação faz download **somente para comparação local**, sem alterar o remoto. Metadados contraditórios, documentos de conteúdo diferente ou múltiplos candidatos continuam sendo conflitos; nada é sobrescrito. XMLs locais permanecem intactos. Um bloqueio local previne duas sincronizações simultâneas na mesma máquina.
-5. Para testar a sincronização de XMLs locais, habilitar `GOOGLE_DRIVE_UPLOAD_HABILITADO=1` e executar `python integracoes/sefaz/fluxo_nfe_integrado.py --sincronizar-drive`. Essa opção **não consulta SEFAZ, não manifesta notas e não gera novos relatórios**. Sem o opt-in, encerra com status `BLOQUEADO`. A execução principal continua bloqueada na SEFAZ.
+5. Para sincronizar somente XMLs locais, habilitar `GOOGLE_DRIVE_UPLOAD_HABILITADO=1` e executar `python integracoes/sefaz/fluxo_nfe_integrado.py --sincronizar-drive`. Essa opção **não consulta SEFAZ, não manifesta notas e não gera novos relatórios**. Sem o opt-in, encerra com status `BLOQUEADO`.
 
 Exemplo Linux/macOS (substituir os caminhos pelos arquivos **locais** de credenciais e, se necessário, a pasta de origem):
 
@@ -101,7 +103,7 @@ python integracoes/sefaz/fluxo_nfe_integrado.py --sincronizar-planilha
 
 Esse comando **não consulta, manifesta ou baixa nada da SEFAZ**: somente examina XMLs locais. Sem opt-in, retorna `BLOQUEADO` e não autentica. O primeiro acesso via OAuth pode abrir navegador. Use uma conta de testes, pois o escopo `spreadsheets` autoriza edição das planilhas acessíveis pela conta. O token é salvo localmente e não deve ser enviado ao GitHub.
 
-Quando a conexão à SEFAZ for habilitada numa revisão separada, o fluxo principal usará o mesmo pipeline coordenado quando **as duas** flags Google estiverem ativas. Não existe agendamento instalado aqui: cada execução do script acrescenta, no máximo, 50 NFs novas por padrão.
+O fluxo fiscal manual `--atualizar-nfe` utiliza o mesmo pipeline coordenado após a consulta/manifestação/Excel quando **ambas** as flags Google estiverem ativas. Não existe agendamento instalado; cada sincronização do Sheets acrescenta, no máximo, 50 NFs novas por padrão.
 
 ## Pipeline único de Google Drive + Sheets (sem SEFAZ)
 
@@ -135,19 +137,33 @@ Se o Drive gravar com sucesso, mas o Sheets falhar, **não há transação globa
 
 **Importante:** `--sincronizar-google` **não** executa NSU, manifestação, downloads, Excel, Apps Script ou movimento de estoque. Os comandos antigos `--sincronizar-drive` e `--sincronizar-planilha` permanecem independentes.
 
-### Pré-produção da consulta por NSU
+### Fluxo fiscal diário manual (sem agendamento)
 
-O NSU existente no Python ainda está intencionalmente **bloqueado** por `INTEGRACAO_SEFAZ_HABILITADA=False`. Para auditar **sem consultar a SEFAZ**, execute:
+O script anterior fornecido pelo operador já consultava a **SEFAZ de produção**, manifestava Ciência da Operação, obtinha XML completo e gerava Excel. A consulta em produção permanece bloqueada por padrão e só é liberada durante **uma execução manual** com condições explícitas:
+
+1. Configurar `SEFAZ_CONSULTA_MANUAL_HABILITADA=1` e `SEFAZ_AMBIENTE=producao` nas variáveis da **Run Configuration** do PyCharm, além das variáveis existentes `CERTIFICADO_PFX`, `SENHA_CERTIFICADO`, `CNPJ_DESTINATARIO`, `UF_DESTINATARIO` e `PASTA_PROJETO_NFE`. **Não guardar a senha no código**.
+2. Verificar que `PASTA_PROJETO_NFE` é a pasta com os mesmos arquivos históricos da operação anterior: `ultimo_nsu.json`, `chaves_manifestadas.json`, `chaves_planilhadas.json` e a subpasta `xmls_nfe/`. Se tiver alterado a pasta recentemente, copiar os históricos para a pasta configurada **somente quando necessário**, preservando originais e backups. NÃO inicializar `ultimo_nsu` em zero.
+3. Executar, quando desejar atualização diária, **um único comando** no PyCharm:
+
+```bash
+python fluxo_nfe_integrado.py --atualizar-nfe
+```
+
+O comando valida o CNPJ do certificado, presença e formato dos históricos e eventual intervalo de segurança antes de autorizar a conexão. A seguir executa **SEFAZ por NSU → Ciência da Operação (para resumos pendentes) → XML completo → Excel incremental → Drive + Sheets**, quando habilitados. Finalizada a execução, o bloqueio fiscal volta a ficar ativo.
+
+O histórico de manifestações aceita os registros antigos com valores de data em texto e os registros mais recentes em dicionário; a deduplicação utiliza as chaves, não o formato do valor. A ausência ou corrupção de um dos três arquivos históricos impede a execução fiscal, em vez de reiniciar o NSU ou refazer silenciosamente manifestações. **Os arquivos de histórico, XMLs, certificado, tokens e log são locais e não devem ser versionados no GitHub.**
+
+O agendamento não é necessário para a rotina atual. A consulta uma vez ao dia também respeita folgadamente a espera mínima de uma hora após fim dos documentos (`cStat=137` ou `ultNSU=maxNSU`), quando não houver outro sistema consultando o mesmo CNPJ. Se outro sistema consultar no intervalo, devem ser coordenados para evitar consumo indevido.
+
+Para auditar o NSU **sem consultar a SEFAZ**, execute:
 
 ```bash
 python fluxo_nfe_integrado.py --diagnosticar-nsu
 ```
 
-O diagnóstico consulta apenas os arquivos locais de checkpoint e restrição, e indica se há configurações de certificado/CNPJ ausentes. Nunca exibe senha ou conteúdo do certificado. `nsu_guard.py` adiciona proteção preparada para consultas futuras: 65 minutos de pausa após cStat 137, cStat 656 ou fim do backlog (ultNSU=maxNSU), checkpoint a cada página salva, detecção de NSU sem avanço e limite máximo de 50 páginas por execução. A API fiscal **não foi ligada** nesta alteração.
+O diagnóstico lê apenas os arquivos locais de checkpoint e restrição e não exibe senha ou conteúdo do certificado. `nsu_guard.py` mantém 65 minutos de pausa após cStat 137, 656 ou fim do backlog (ultNSU=maxNSU), checkpoint por página, detecção de NSU sem avanço e limite de 50 páginas. A API fiscal permanece desligada quando não for solicitado `--atualizar-nfe`. O bloqueio local não coordena outros sistemas que consultem o mesmo CNPJ.
 
-**Antes de liberar consultas reais:** validar com XMLs e respostas simuladas, revisar regras vigentes da NT 2014.002, testar certificado no ambiente fiscal correto, resolver possíveis consultas simultâneas por contabilidade/outros sistemas para o mesmo CNPJ e estabelecer um ponto inicial de NSU autorizado. A trava local não protege entre computadores diferentes. O agendamento de consultas SEFAZ não deve ser ativado antes dessa revisão.
-
-### Agendamento preparado somente para Google (opcional, não instalado)
+### Exemplo legado de agendamento Google (não necessário à operação atual)
 
 Existe um exemplo Linux `integracoes/sefaz/exemplos/sincronizar_google_agendado.sh` que usa `flock` para impedir sobreposição e chama somente `--sincronizar-google`. **Nenhum cron ou serviço de fundo foi instalado ou habilitado** pelo projeto.
 
@@ -162,10 +178,10 @@ PASTA_PROJETO_NFE=/caminho/dados_nfe
 PYTHON_BIN=/caminho/projeto/.venv/bin/python
 ```
 
-Somente **após** testar o pipeline no terminal, pode-se agendar o exemplo no Linux (por exemplo, a cada duas horas). A frequência ilustrativa diz respeito **somente aos XMLs locais para Google** e não constitui autorização para consultas à SEFAZ.
+Esse exemplo permanece apenas como referência. **O usuário escolheu manter execução manual uma vez ao dia, sem cron ou serviço de fundo**. O exemplo diz respeito somente aos XMLs locais no Google e não consulta a SEFAZ.
 
-## Próximas verificações antes de qualquer ativação
+## Revisão e execução
 
-Realizar revisão de segurança, permissão do certificado, transações e retomadas de NSU, idempotência de arquivos e controle de duplicidades, validação de XML fiscal, atualização segura dos históricos e desenho de integração **controlada** com a V3. A ativação da SEFAZ exigirá alteração revisada do código. O upload de Drive é apenas para ensaios controlados até iniciar a produção real.
+As verificações do fluxo fiscal antigo foram confirmadas pelos históricos e logs locais disponibilizados pelo operador, não por uma nova conexão real nesta revisão. Testes unitários usam respostas simuladas. A rotina diária manual permanece separada de qualquer publicação comercial da Consolidadora. O upload de Drive e o Sheets seguem nos destinos de testes até decisão explícita de iniciar a produção comercial.
 
 **Segurança:** o código original recebido incluía credencial fixa; a versão versionada usa apenas variáveis de ambiente. Se aquela credencial corresponder à senha real do certificado, troque-a.
