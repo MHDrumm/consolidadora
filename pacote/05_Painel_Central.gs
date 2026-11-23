@@ -189,10 +189,10 @@ function ceHtmlPainel_() {
       }
       d.itens.forEach(i=>{const sug=sugestoes.get(i.id),auto=sug&&sug.estado==='UNICO'?sug.pedido:'';addLink(i,i.qtd,auto);if(sug&&sug.estado!=='UNICO')add(c,el('p',i.produto+': '+sug.motivo,'notice'));});
       button(c,'Marcar linhas sem vínculo como compra antiga',()=>{
-        inputs.filter(x=>x.active&&!x.sel.value).forEach(x=>{x.sel.value=d.compraAntiga;x.recebido.value='';});
+        inputs.filter(x=>x.active&&!x.sel.value&&!sugestoes.get(x.item)?.unidadeDivergente).forEach(x=>{x.sel.value=d.compraAntiga;x.recebido.value='';});
         invalidate();
       },true);
-      add(c,el('p','Use Compra antiga apenas para itens sem pedido recuperável. Informe a evidência da chegada e as quantidades conferidas.','muted'));
+      add(c,el('p','A marcação em lote deixa de fora linhas com divergência de unidade. Use Compra antiga apenas para itens sem pedido recuperável.','muted'));
       const check=add(c,el('label')),fiscal=add(check,el('input'));fiscal.type='checkbox';fiscal.onchange=invalidate;
       add(check,el('span',' Conferi o documento e a situação fiscal quando aplicável. O sistema não consulta a SEFAZ; dados fictícios são apenas de TESTE.'));
 

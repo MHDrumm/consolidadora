@@ -460,12 +460,17 @@ function ceSugerirVinculosNf_(c,chave) {
   const itens=[];
   for(const i of n.itens) {
     // Um segundo pedido com saldo parcial também torna o vínculo ambíguo.
-    const aptos=candidatos.filter(p=>p.codigo===i.codigo&&ceNorm_(p.unidade)===ceNorm_(i.unidade)&&ceData_(ceTxt_(i.data).slice(0,10))>=ceData_(ceTxt_(p.data).slice(0,10))); 
+    const mesmoCodigo=candidatos.filter(p=>p.codigo===i.codigo&&
+      ceData_(ceTxt_(i.data).slice(0,10))>=ceData_(ceTxt_(p.data).slice(0,10)));
+    const aptos=mesmoCodigo.filter(p=>ceNorm_(p.unidade)===ceNorm_(i.unidade));
+    const unidadesDivergentes=aptos.length?[]:[...new Set(mesmoCodigo.map(p=>p.unidade))];
     if(aptos.length===1&&aptos[0].disponivel>=i.qtd) {
       const escolhido=aptos[0];escolhido.disponivel=ceQtd_(escolhido.disponivel-i.qtd);
       itens.push({item:i.id,pedido:escolhido.id,qtd:i.qtd,estado:'UNICO',motivo:'Código, unidade, data e saldo disponível conferidos'});
     } else {
-      itens.push({item:i.id,pedido:'',qtd:i.qtd,estado:'REVISAR',motivo:aptos.length>1?'Mais de um pedido possível: escolha manualmente':'Nenhum pedido único com saldo suficiente'});
+      itens.push({item:i.id,pedido:'',qtd:i.qtd,estado:'REVISAR',unidadeDivergente:unidadesDivergentes.length>0,
+        motivo:unidadesDivergentes.length?'Pedido com saldo em '+unidadesDivergentes.join(' / ')+'; NF em '+i.unidade+'. Confira a unidade do pedido.':
+          aptos.length>1?'Mais de um pedido possível: escolha manualmente':'Nenhum pedido único com saldo suficiente'});
     }
   }
   return {itens,automaticos:itens.filter(x=>x.estado==='UNICO').length,
