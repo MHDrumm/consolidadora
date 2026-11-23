@@ -102,8 +102,8 @@ OPERACAO_MANIFESTACAO = 2
 TENTATIVAS_APOS_MANIFESTACAO = 3
 ESPERA_ENTRE_TENTATIVAS = 8
 
-# Bloqueio deliberado: revisar e aprovar antes de permitir QUALQUER chamada externa.
-# Não é uma opção por variável de ambiente. Exige alteração revisada do código.
+# Bloqueio padrão: NENHUMA chamada fiscal é possível em um modo genérico.
+# Apenas --atualizar-nfe faz liberação temporária após opt-ins e preflight.
 INTEGRACAO_SEFAZ_HABILITADA = False
 
 NAMESPACE_NFE = "http://www.portalfiscal.inf.br/nfe"
@@ -2134,9 +2134,11 @@ def _executar_fluxo_fiscal():
             pasta=PASTA_DOWNLOAD,
         )
 
-        salvar_ultimo_nsu(
-            proximo_nsu
-        )
+        if proximo_nsu is None or int(proximo_nsu) < nsu_inicial:
+            raise RuntimeError(
+                "Resposta SEFAZ recuou o NSU. Checkpoint mantido para revisão."
+            )
+        salvar_ultimo_nsu(int(proximo_nsu))
 
     except Exception as e:
         logger.exception(
