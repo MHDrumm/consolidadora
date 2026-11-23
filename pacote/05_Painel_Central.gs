@@ -55,7 +55,7 @@ function cePainelDetalhe(d) {
   const sugestoes=f?null:ceSugerirVinculosNf_(c,d.id);
   const candidatos=sugestoes?sugestoes.candidatos:[];
   const situacao=ceStatusNfPainel_(n.reg,ceTransitoNfs_(c).filter(i=>i.chave===d.id));
-  return {tipo:'NF',chave:d.id,numero:n.nf.numero,cnpj:n.nf.cnpj,total:n.nf.total,cobranca:n.nf.cobranca,candidatos,sugestoes,situacao,
+  return {tipo:'NF',chave:d.id,numero:n.nf.numero,cnpj:n.nf.cnpj,total:n.nf.total,cobranca:n.nf.cobranca,candidatos,sugestoes,situacao,compraAntiga:CE_COMPRA_SEM_PEDIDO,
     itens:n.itens.map(i=>({id:i.id,codigo:i.codigo,produto:i.produto,qtd:i.qtd,unidade:i.unidade,data:i.data})),
     faturamento:f?{estado:f.estado,documento:f.plano.documento,responsavel:f.plano.responsavel,linhas:f.plano.linhas.map(l=>Object.assign({},l,{recebido:ceRecebido_(c,l.item,l.pedido,''),restante:ceQtd_(l.qtd-ceRecebido_(c,l.item,l.pedido,''))}))}:null};
 }
@@ -169,7 +169,8 @@ function ceHtmlPainel_() {
       const referencia=field(c,'Referência única do recebimento físico','');
       // Além do código/UM, a NF deve ser posterior ao pedido. O servidor já excluiu
       // quantidades FAT/reservadas e pedidos sem saldo disponível.
-      const options=i=>[{value:'',text:'Selecione pedido com saldo disponível'}].concat(
+      const options=i=>[{value:'',text:'Selecione pedido com saldo disponível'},
+        {value:d.compraAntiga,text:'Sem pedido · compra antiga'}].concat(
         d.candidatos.filter(p=>p.codigo===i.codigo&&p.unidade===i.unidade&&
           String(p.data).slice(0,10)<=String(i.data).slice(0,10))
           .map(p=>({value:p.id,text:p.numero+' · '+p.codigo+' · '+p.disponivel+' '+p.unidade+' disponíveis'}))),inputs=[];
@@ -179,10 +180,19 @@ function ceHtmlPainel_() {
         [i.produto+' · '+i.codigo,i.qtd+' '+i.unidade,sel,qty,recebido].forEach(v=>{const td=add(tr,el('td'));v&&v.nodeType?td.appendChild(v):td.textContent=v;});
         const td=add(tr,el('td'));button(td,'Dividir',()=>{addLink(i,0,'');invalidate();},true);
         button(td,'Remover',()=>{entry.active=false;tr.remove();invalidate();},true);
+        sel.onchange=()=>{
+          if(sel.value===d.compraAntiga)recebido.value='';
+          invalidate();
+        };
         recebido.oninput=invalidate;qty.oninput=invalidate;
         return entry;
       }
       d.itens.forEach(i=>{const sug=sugestoes.get(i.id),auto=sug&&sug.estado==='UNICO'?sug.pedido:'';addLink(i,i.qtd,auto);if(sug&&sug.estado!=='UNICO')add(c,el('p',i.produto+': '+sug.motivo,'notice'));});
+      button(c,'Marcar linhas sem vínculo como compra antiga',()=>{
+        inputs.filter(x=>x.active&&!x.sel.value).forEach(x=>{x.sel.value=d.compraAntiga;x.recebido.value='';});
+        invalidate();
+      },true);
+      add(c,el('p','Use Compra antiga apenas para itens sem pedido recuperável. Informe a evidência da chegada e as quantidades conferidas.','muted'));
       const check=add(c,el('label')),fiscal=add(check,el('input'));fiscal.type='checkbox';fiscal.onchange=invalidate;
       add(check,el('span',' Conferi o documento e a situação fiscal quando aplicável. O sistema não consulta a SEFAZ; dados fictícios são apenas de TESTE.'));
 
@@ -191,6 +201,7 @@ function ceHtmlPainel_() {
         const ativos=inputs.filter(x=>x.active);
         return {chave:d.chave,modo:'RECEBIDO_JUNTO',responsavel:op.responsavel.value,documento:op.documento.value,
           situacaoFiscalConferida:fiscal.checked,referencia:referencia.value,
+          compraAntigaSemPedido:ativos.some(x=>x.sel.value===d.compraAntiga),
           vinculos:ativos.map(x=>({item:x.item,pedido:x.sel.value,qtd:Number(x.qty.value)})),
           recebimentos:ativos.map(x=>({item:x.item,pedido:x.sel.value,qtd:Number(x.recebido.value)}))};
       });
@@ -199,7 +210,7 @@ function ceHtmlPainel_() {
         add(c,el('p','Recebimento integral concluído. Esta NF não possui saldo em trânsito para baixar.','notice'));return;
       }
       const ref=field(c,'Referência única do recebimento (ex.: REC-001)',''),inputs=[];
-      table(c,['Item','Pedido','Faturado','Recebido','Em transporte','Recebido agora'],d.faturamento.linhas.map(l=>{const i=d.itens.find(i=>i.id===l.item),q=number(l.restante);inputs.push({l,q});return [i.produto,l.pedido.split('|').slice(-2).join(' / '),l.qtd,l.recebido,l.restante,q];}));
+      table(c,['Item','Pedido','Faturado','Recebido','Em transporte','Recebido agora'],d.faturamento.linhas.map(l=>{const i=d.itens.find(i=>i.id===l.item),q=number(l.restante);inputs.push({l,q});return [i.produto,l.pedido===d.compraAntiga?'Compra antiga sem pedido':l.pedido.split('|').slice(-2).join(' / '),l.qtd,l.recebido,l.restante,q];}));
       decision(c,'RECEBIMENTO',()=>({chave:d.chave,referencia:ref.value,responsavel:op.responsavel.value,documento:op.documento.value,linhas:inputs.map(x=>({item:x.l.item,pedido:x.l.pedido,qtd:Number(x.q.value)})).filter(x=>x.qtd!==0)}));
     }
   }

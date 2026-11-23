@@ -133,7 +133,8 @@ function ceTransitoNfs_(c) {
       lista.push({id:i.id,chave:nf.chave,numero:nf.numero,cnpj:nf.cnpj,codigo:i.codigo,produto:i.produto,
         unidade:i.unidade,qtd:i.qtd,recebido,transito,data:ceTxt_(i.data).slice(0,10),
         pedidos:vinculos.join(' ; '),
-        situacao:transito===0?'RECEBIDO INTEGRALMENTE':vinculos.length?'EM TRANSITO · VINCULADO':'EM TRANSITO · VINCULAR NO RECEBIMENTO',
+        situacao:transito===0?'RECEBIDO INTEGRALMENTE':vinculos.includes(CE_COMPRA_SEM_PEDIDO)?
+          'EM TRANSITO · COMPRA ANTIGA SEM PEDIDO':vinculos.length?'EM TRANSITO · VINCULADO':'EM TRANSITO · VINCULAR NO RECEBIMENTO',
         origem:'IMPORTAÇÃO NF · CEV3'});
     }
   }
@@ -155,7 +156,7 @@ function ceAtualizarTransitoNf_(c) {
   }
   const atual=sh.getRange(1,1,1,header.length).getDisplayValues()[0];
   ceAssert_(header.every((h,i)=>h===atual[i]),'Cabeçalho alterado na aba '+nome);
-  const linhas=ls.map(r=>[r.id,r.chave,r.numero,r.cnpj,r.codigo,r.produto,r.unidade,r.qtd,r.recebido,r.transito,r.pedidos,r.situacao,r.origem]);
+  const linhas=ls.map(r=>[r.id,r.chave,r.numero,r.cnpj,r.codigo,r.produto,r.unidade,r.qtd,r.recebido,r.transito,r.pedidos.split(' ; ').map(id=>id===CE_COMPRA_SEM_PEDIDO?'Compra antiga sem pedido':id).join(' ; '),r.situacao,r.origem]);
   const antigas=Math.max(0,sh.getLastRow()-1);
   const max=Math.max(antigas,linhas.length);
   ceAssert_(max+1<=CE_CONFIG.MAX_LINHAS,'Projeção de trânsito excedeu capacidade.');
