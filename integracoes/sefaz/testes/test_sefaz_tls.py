@@ -8,8 +8,22 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-import requests
 from lxml import etree
+
+
+class FakeSSLError(Exception):
+    pass
+
+
+class FakeHTTPError(Exception):
+    pass
+
+
+fake_requests = types.ModuleType("requests")
+fake_requests.exceptions = types.SimpleNamespace(
+    SSLError=FakeSSLError, HTTPError=FakeHTTPError,
+)
+fake_requests.post = mock.Mock()
 
 ROOT = Path(__file__).resolve().parents[1]
 spec = importlib.util.spec_from_file_location("sefaz_tls_test", ROOT / "sefaz_tls.py")
@@ -61,6 +75,7 @@ def modulos_pynfe_falsos():
         modulos[nome] = modulo
     modulos["pynfe.entidades.certificado"].CertificadoA1 = FakeCertificadoA1
     modulos["pynfe.processamento.comunicacao"].ComunicacaoSefaz = FakeComunicacaoSefaz
+    modulos["requests"] = fake_requests
     return modulos
 
 
@@ -86,8 +101,8 @@ class TesteTransporteSeguro(unittest.TestCase):
 
     def test_verifica_servidor_por_padrao_e_preserva_certificado_cliente(self):
         resposta = mock.Mock()
-        with mock.patch.dict(os.environ, {"SEFAZ_CA_BUNDLE": ""}), mock.patch(
-            "requests.post", return_value=resposta
+        with mock.patch.dict(os.environ, {"SEFAZ_CA_BUNDLE": ""}), mock.patch.object(
+            fake_requests, "post", return_value=resposta
         ) as requisicao:
             cliente = self._cliente()
             self.assertEqual(cliente._ambiente, 1)
@@ -111,7 +126,7 @@ class TesteTransporteSeguro(unittest.TestCase):
 
     def test_cadeia_ca_personalizada_sem_desabilitar_tlS(self):
         resposta = mock.Mock()
-        with mock.patch("requests.post", return_value=resposta) as requisicao:
+        with mock.patch.object(fake_requests, "post", return_value=resposta) as requisicao:
             cliente = self._cliente(str(self.caminho_ca))
             cliente._post(self.url, self.soap, timeout=45)
             self.assertEqual(
@@ -123,22 +138,22 @@ class TesteTransporteSeguro(unittest.TestCase):
         resposta = mock.Mock()
         with mock.patch.dict(os.environ, {
             "SEFAZ_CA_BUNDLE": str(self.caminho_ca)
-        }), mock.patch("requests.post", return_value=resposta) as requisicao:
+        }), mock.patch.object(fake_requests, "post", return_value=resposta) as requisicao:
             self._cliente()._post(self.url, self.soap)
             self.assertEqual(
                 requisicao.call_args.kwargs["verify"], str(self.caminho_ca)
             )
 
     def test_cadeia_ca_inexistente_falha_antes_da_rede(self):
-        with mock.patch.dict(os.environ, {"SEFAZ_CA_BUNDLE": ""}), mock.patch(
-            "requests.post"
+        with mock.patch.dict(os.environ, {"SEFAZ_CA_BUNDLE": ""}), mock.patch.object(
+            fake_requests, "post"
         ) as requisicao:
             with self.assertRaisesRegex(RuntimeError, "SEFAZ_CA_BUNDLE"):
                 self._cliente("/arquivo-inexistente.pem")
             requisicao.assert_not_called()
 
     def test_https_obrigatorio(self):
-        with mock.patch("requests.post") as requisicao:
+        with mock.patch.object(fake_requests, "post") as requisicao:
             cliente = self._cliente()
             with self.assertRaisesRegex(RuntimeError, "exige HTTPS"):
                 cliente._post("http://www1.nfe.fazenda.gov.br/", self.soap)
@@ -146,7 +161,7 @@ class TesteTransporteSeguro(unittest.TestCase):
             self.assertEqual(FakeCertificadoA1.instancias, [])
 
     def test_erro_de_certificado_interrompe_e_limpa_temporarios(self):
-        with mock.patch("requests.post", side_effect=requests.exceptions.SSLError(
+        with mock.patch.object(fake_requests, "post", side_effect=FakeSSLError(
             "certificate verify failed"
         )):
             cliente = self._cliente()
@@ -156,10 +171,10 @@ class TesteTransporteSeguro(unittest.TestCase):
 
     def test_erro_http_propaga_e_limpa_temporarios(self):
         resposta = mock.Mock()
-        resposta.raise_for_status.side_effect = requests.exceptions.HTTPError("503")
-        with mock.patch("requests.post", return_value=resposta):
+        resposta.raise_for_status.side_effect = FakeHTTPError("503")
+        with mock.patch.object(fake_requests, "post", return_value=resposta):
             cliente = self._cliente()
-            with self.assertRaises(requests.exceptions.HTTPError):
+            with self.assertRaises(FakeHTTPError):
                 cliente._post(self.url, self.soap)
             self.assertTrue(FakeCertificadoA1.instancias[-1].encerrado)
 
