@@ -49,6 +49,19 @@ class TesteOffline(unittest.TestCase):
         self.assertEqual(len(chamadas), 1)
         self.assertEqual(chamadas[0][0], nfe.PASTA_DOWNLOAD)
 
+    def test_modo_somente_planilha_nao_consulta_sefaz(self):
+        chamadas = []
+        def sincronizar(*args):
+            chamadas.append(args)
+            return {"status": "SINCRONIZADO", "notas_incluidas": 2}
+        modulo = types.SimpleNamespace(sincronizar_xmls_planilha=sincronizar)
+        with mock.patch.dict(sys.modules, {"sheets_sync": modulo}):
+            resultado = nfe.main(somente_planilha=True)
+        self.assertFalse(nfe.INTEGRACAO_SEFAZ_HABILITADA)
+        self.assertEqual(resultado["notas_incluidas"], 2)
+        self.assertEqual(len(chamadas), 1)
+        self.assertEqual(chamadas[0][0], nfe.PASTA_DOWNLOAD)
+
     def test_extrair_e_ler_xml_completo(self):
         self.assertEqual(nfe.extrair_chave_acesso(XML_COMPLETO), CHAVE)
         self.assertTrue(nfe.eh_nfe_completa(XML_COMPLETO))
