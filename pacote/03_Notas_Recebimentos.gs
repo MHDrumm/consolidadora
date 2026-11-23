@@ -297,19 +297,27 @@ function ceRegistroNf_(c,chave,exigirFat) {
   if(r.faturamento)ceAssert_(r.faturamento.hash===ceHash_(r.faturamento.plano),'Registro de faturamento alterado.');
   return {nf,reg:r,itens};
 }
-function ceValidarVinculos_(c,chave,vinculos,operacao) {
+const CE_COMPRA_SEM_PEDIDO = 'SEM_PEDIDO_LEGADO';
+
+function ceValidarVinculos_(c,chave,vinculos,operacao,autorizarCompraAntiga) {
   const n=ceRegistroNf_(c,chave,false),ids=new Set();
   ceAssert_(Array.isArray(vinculos)&&vinculos.length>0&&vinculos.length<=CE_CONFIG.MAX_ITENS_OPERACAO,'Informe os vínculos da NF.');
   const linhas=vinculos.map(v=>{
-    const item=n.itens.find(i=>i.id===v.item),pedido=cePedidoGerenciado_(c,ceTxt_(v.pedido)),qtd=ceNum_(v.qtd);
-    ceAssert_(item,'Item não pertence à NF.');ceAssert_(ceCnpj_(pedido.lote.cnpj)===ceCnpj_(n.nf.cnpj),'Fornecedor do pedido difere da NF.');
+    const item=n.itens.find(i=>i.id===v.item),pedidoId=ceTxt_(v.pedido),qtd=ceNum_(v.qtd);
+    ceAssert_(item,'Item não pertence à NF.');
+    const id=item.id+'|'+pedidoId;ceAssert_(!ids.has(id),'Par item/pedido repetido.');ids.add(id);
+    if(pedidoId===CE_COMPRA_SEM_PEDIDO) {
+      ceAssert_(autorizarCompraAntiga===true,'Selecione a opção de recebimento de compra antiga sem pedido.');
+      return {item:item.id,pedido:pedidoId,qtd};
+    }
+    const pedido=cePedidoGerenciado_(c,pedidoId);
+    ceAssert_(ceCnpj_(pedido.lote.cnpj)===ceCnpj_(n.nf.cnpj),'Fornecedor do pedido difere da NF.');
     ceAssert_(item.codigo===pedido.pedido.codigo&&ceNorm_(item.unidade)===pedido.pedido.unidade,'Código/unidade divergentes. Não há conversão automática.');
     ceAssert_(ceData_(ceTxt_(item.data).slice(0,10))>=pedido.pedido.data,'NF é anterior ao pedido. Vínculo bloqueado.');
-    const id=item.id+'|'+pedido.pedido.id;ceAssert_(!ids.has(id),'Par item/pedido repetido.');ids.add(id);
     return {item:item.id,pedido:pedido.pedido.id,qtd};
   }).sort((a,b)=>(a.item+'|'+a.pedido).localeCompare(b.item+'|'+b.pedido));
   n.itens.forEach(i=>ceAssert_(ceSomar_(linhas.filter(v=>v.item===i.id),v=>v.qtd)===i.qtd,'A NF precisa estar integralmente vinculada, sem sobra/excesso: '+i.id));
-  const pedidos=[...new Set(linhas.map(v=>v.pedido))];
+  const pedidos=[...new Set(linhas.map(v=>v.pedido).filter(id=>id!==CE_COMPRA_SEM_PEDIDO))];
   pedidos.forEach(id=>{
     const p=cePedidoGerenciado_(c,id).pedido,proposto=ceSomar_(linhas.filter(v=>v.pedido===id),v=>v.qtd);
     const efetivados=ceSomar_(ceMovimentosPedido_(c,id).filter(m=>m.tipo==='FAT'&&!ceMovDaOperacao_(m,operacao)),m=>ceNum_(m.qtd));
@@ -329,26 +337,30 @@ function ceMovimentosPedido_(c,id) {
   ceAssert_(lista.every(m=>ceTxt_(m.id).startsWith('CEV3|'+CE_CONFIG.AMBIENTE+'|')&&['FAT','REC'].includes(m.tipo)),'Pedido contém movimentações legadas/incompatíveis; não misturar fluxos.');return lista;
 }
 function ceMovimento_(c,tipo,op,l,data) {
-  const p=cePedidoGerenciado_(c,l.pedido).pedido;
-  return {id:ceMovId_(tipo,op,l.item,l.pedido),data,fornecedor:p.fornecedor,pedido:l.pedido,item:l.item,tipo,qtd:l.qtd,origem:ceEtiqueta_('TESTE · CEV3','PRODUÇÃO · CEV3'),obs:JSON.stringify({versao:3,operacao:op})};
+  const compraAntiga=l.pedido===CE_COMPRA_SEM_PEDIDO;
+  const fornecedor=compraAntiga?
+    ceFornecedor_(c,c.nfs.idx.get(c.nfItens.idx.get(l.item).chave).cnpj,false).cadastro.nome:
+    cePedidoGerenciado_(c,l.pedido).pedido.fornecedor;
+  return {id:ceMovId_(tipo,op,l.item,l.pedido),data,fornecedor,pedido:l.pedido,item:l.item,tipo,qtd:l.qtd,origem:ceEtiqueta_('TESTE · CEV3','PRODUÇÃO · CEV3'),obs:JSON.stringify(compraAntiga?{versao:3,operacao:op,motivo:'COMPRA_ANTERIOR_IMPLANTACAO'}:{versao:3,operacao:op})};
 }
-function cePlanejarFaturamento_(c,dados) {
+function cePlanejarFaturamento_(c,dados,autorizarCompraAntiga) {
   const chave=ceChaveNf_(dados.chave),n=ceRegistroNf_(c,chave,false),op=ceOperador_(dados);
   ceAssert_(dados.situacaoFiscalConferida===true,'Ateste a verificação da situação fiscal; o script não consulta cancelamentos na SEFAZ.');
-  const linhas=ceValidarVinculos_(c,chave,dados.vinculos,'FAT|'+chave);
+  const linhas=ceValidarVinculos_(c,chave,dados.vinculos,'FAT|'+chave,autorizarCompraAntiga);
   const p={tipo:'FATURAMENTO',ambiente:CE_CONFIG.AMBIENTE,chave,xmlHash:n.reg.xml.hash,linhas,responsavel:op.responsavel,documento:op.documento,situacaoFiscalConferida:true};
+  if(linhas.some(l=>l.pedido===CE_COMPRA_SEM_PEDIDO))p.motivo='COMPRA_ANTERIOR_IMPLANTACAO';
   if(n.reg.faturamento)ceMesmos_(p,n.reg.faturamento.plano,'NF já possui faturamento com outra proposta.');return p;
 }
 function ceAplicarFaturamento_(c,p,registro) {
   const n=ceRegistroNf_(c,p.chave,false),op='FAT|'+p.chave;
-  ceAssert_(n.reg.xml.hash===p.xmlHash,'XML mudou depois da prévia.');ceValidarVinculos_(c,p.chave,p.linhas,op);
+  ceAssert_(n.reg.xml.hash===p.xmlHash,'XML mudou depois da prévia.');ceValidarVinculos_(c,p.chave,p.linhas,op,p.motivo==='COMPRA_ANTERIOR_IMPLANTACAO');
   const fat=registro||n.reg.faturamento||{estado:'PREPARADO',plano:p,hash:ceHash_(p),data:ceAgora_()};
   ceAssert_(fat.hash===ceHash_(p),'Registro de faturamento inválido.');
   if(n.reg.faturamento)ceAssert_(n.reg.faturamento.hash===fat.hash,'Faturamento conflitante.');
   // Valida conflitos em todas as linhas antes de escrever qualquer FAT.
   const movimentos=p.linhas.map(l=>ceMovimento_(c,'FAT',op,l,fat.data));
   movimentos.forEach(m=>{const old=c.movimentos.idx.get(m.id);if(old)ceMesmos_(CE_TABELAS.movimentos.keys.map(k=>old[k]),CE_TABELAS.movimentos.keys.map(k=>m[k]),'Movimento FAT alterado.');});
-  const conferencias=p.linhas.map(l=>({item:l.item,pedido:l.pedido,qtdNF:c.nfItens.idx.get(l.item).qtd,qtdVinculada:l.qtd,diferenca:0,status:ceEtiqueta_('CONFERIDO TESTE · CEV3','CONFERIDO · CEV3'),decisao:'VÍNCULO EXPLÍCITO',data:fat.data,obs:p.responsavel+' | '+p.documento}));
+  const conferencias=p.linhas.map(l=>({item:l.item,pedido:l.pedido,qtdNF:c.nfItens.idx.get(l.item).qtd,qtdVinculada:l.qtd,diferenca:0,status:ceEtiqueta_('CONFERIDO TESTE · CEV3','CONFERIDO · CEV3'),decisao:l.pedido===CE_COMPRA_SEM_PEDIDO?'COMPRA ANTIGA SEM PEDIDO':'VÍNCULO EXPLÍCITO',data:fat.data,obs:p.responsavel+' | '+p.documento}));
   const relevantes=c.conferencia.lista.filter(r=>n.itens.some(i=>i.id===r.item));
   ceAssert_(relevantes.every(r=>conferencias.some(e=>e.item===r.item&&e.pedido===r.pedido)),'Conferência anterior contém vínculos fora da proposta.');
   conferencias.forEach(row=>{const old=c.conferencia.idx.get(row.item+'|'+row.pedido);if(old)ceMesmos_(CE_TABELAS.conferencia.keys.map(k=>old[k]),CE_TABELAS.conferencia.keys.map(k=>row[k]),'Conferência anterior incompatível.');});
@@ -374,7 +386,12 @@ function cePlanejarRecebimento_(c,dados) {
   ceAssert_(Array.isArray(dados.linhas)&&dados.linhas.length>0&&dados.linhas.length<=CE_CONFIG.MAX_ITENS_OPERACAO,'Informe as quantidades recebidas, dentro do limite de itens.');
   const linhas=dados.linhas.map(v=>{
     const key=v.item+'|'+v.pedido;ceAssert_(!seen.has(key),'Vínculo repetido no recebimento.');seen.add(key);const l=fat.linhas.find(l=>l.item===v.item&&l.pedido===v.pedido);ceAssert_(l,'Vínculo fora do faturamento.');
-    cePedidoGerenciado_(c,l.pedido);ceMovimentosPedido_(c,l.pedido).forEach(m=>ceVerificarMovimento_(c,m));const qtd=ceNum_(v.qtd);
+    if(l.pedido===CE_COMPRA_SEM_PEDIDO) {
+      c.movimentos.lista.filter(m=>m.item===l.item&&m.pedido===l.pedido).forEach(m=>ceVerificarMovimento_(c,m));
+    } else {
+      ceMovimentosPedido_(c,l.pedido).forEach(m=>ceVerificarMovimento_(c,m));
+    }
+    const qtd=ceNum_(v.qtd);
     const reservados=ceSomar_(c.recebimentos.lista.filter(r=>r.chave===chave&&r.id!==id&&ceTxt_(r.id).startsWith('CEV3|')),r=>ceSomar_(ceRecRegistro_(r).plano.linhas.filter(x=>x.item===l.item&&x.pedido===l.pedido),x=>ceNum_(x.qtd)));
     ceAssert_(ceRecebido_(c,l.item,l.pedido,id)<=reservados,'REC existente sem reserva compatível.');
     ceAssert_(ceQtd_(reservados+qtd)<=l.qtd,'Recebimento excede o saldo em transporte ou está reservado por outro protocolo pendente.');return {item:l.item,pedido:l.pedido,qtd};
@@ -461,7 +478,7 @@ function ceSugerirVinculosNf_(c,chave) {
 function cePlanejarFluxoNf_(c,dados) {
   const modo=ceNorm_(dados.modo);
   ceAssert_(['EM_TRANSITO','RECEBIDO_JUNTO'].includes(modo),'Escolha Em trânsito ou Mercadoria recebida junto.');
-  const fat=cePlanejarFaturamento_(c,dados);
+  const fat=cePlanejarFaturamento_(c,dados,modo==='RECEBIDO_JUNTO'&&dados.compraAntigaSemPedido===true);
   const p={tipo:'FLUXO_NF',ambiente:CE_CONFIG.AMBIENTE,chave:fat.chave,modo,faturamento:fat,recebimento:null};
   if(modo==='RECEBIDO_JUNTO') {
     const referencia=ceTxt_(dados.referencia);

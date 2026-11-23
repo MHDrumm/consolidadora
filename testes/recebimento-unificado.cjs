@@ -99,4 +99,48 @@ test('Fluxo apenas EM_TRANSITO continua compatível',()=>{
  ev.length=0;const p=ctx.cePlanejarFluxoNf_(context(),{...dados,modo:'EM_TRANSITO'});
  const r=ctx.ceAplicarFluxoNf_(context(),p);assert.equal(r.status,'NF_EM_TRANSITO_TESTE');assert.deepStrictEqual(ev,['FAT']);
 });
+test('NF antiga pode ser recebida em duas chegadas sem consumir saldo de outro pedido',()=>{
+ const local=vm.createContext({console});
+ for(const file of ['01_Configuracoes_Nucleo.gs','03_Notas_Recebimentos.gs','04_Saldos_Financeiro.gs']){
+   vm.runInContext(fs.readFileSync(path.join(base,file),'utf8'),local);
+ }
+ const key='NF-ANTIGA',item={id:key+'|1',chave:key,qtd:5,codigo:'3402',unidade:'PT',data:'2026-11-01'};
+ const pedido={id:'P1',qtd:4,codigo:item.codigo,unidade:item.unidade,data:'2026-10-30',fornecedor:'CIRCULO'};
+ const nf={chave:key,numero:'2441399',cnpj:'84043009000170'},reg={tipo:'NF',xml:{hash:'XML',estado:'CONCLUIDO'}};
+ reg.ambiente=vm.runInContext('CE_CONFIG.AMBIENTE',local);
+ const store=(key,rows=[])=>({lista:rows,idx:new Map(rows.map(row=>[key(row),row])),key});
+ const c={nfs:store(x=>x.chave,[nf]),nfItens:store(x=>x.id,[item]),movimentos:store(x=>x.id),
+   conferencia:store(x=>x.item+'|'+x.pedido),recebimentos:store(x=>x.id)};
+ Object.assign(local,{
+   ceChaveNf_:x=>x,ceRegistroNf_:()=>({nf,reg,itens:[item]}),
+   ceFornecedor_:()=>({cadastro:{nome:'CIRCULO'}}),
+   cePedidoGerenciado_:(unused,id)=>{assert.equal(id,pedido.id);return {pedido,lote:{cnpj:nf.cnpj}}},
+   ceHash_:x=>require('node:crypto').createHash('sha256').update(local.ceStable_(x)).digest('hex'),
+   ceAgora_:()=> '2026-11-23T12:00:00Z',ceCell_:(t,row,k,val)=>{row[k]=val},
+   cePut_:(t,o)=>{const k=t.key(o),old=t.idx.get(k);if(old)return old;t.lista.push(o);t.idx.set(k,o);return o},
+   ceComMeta_:()=>'',ceMeta_:()=>({registro:reg}),ceAtualizarSaldos_:()=>{},
+   ceAtualizarTransitoNf_:()=>{},ceConciliarFinanceiro_:()=>({})
+ });
+ const legado='SEM_PEDIDO_LEGADO';
+ const d={chave:key,modo:'RECEBIDO_JUNTO',referencia:'REC-001',responsavel:'Operador',documento:'Canhoto NF',
+   situacaoFiscalConferida:true,compraAntigaSemPedido:true,
+   vinculos:[{item:item.id,pedido:'P1',qtd:2},{item:item.id,pedido:legado,qtd:3}],
+   recebimentos:[{item:item.id,pedido:'P1',qtd:2},{item:item.id,pedido:legado,qtd:1}]};
+ assert.throws(()=>local.cePlanejarFaturamento_(c,d),/compra antiga/);
+ assert.throws(()=>local.cePlanejarFluxoNf_(c,{...d,compraAntigaSemPedido:false}),/compra antiga/);
+ assert.throws(()=>local.cePlanejarFluxoNf_(c,{...d,recebimentos:[d.recebimentos[0],{...d.recebimentos[1],qtd:4}]}),/excede/);
+ const plano=local.cePlanejarFluxoNf_(c,d);
+ assert.equal(c.movimentos.lista.length,0);
+ local.ceAplicarFluxoNf_(c,plano);
+ local.ceAplicarFluxoNf_(c,plano);
+ assert.equal(c.movimentos.lista.length,4);
+ assert.equal(local.ceSaldoPedido_(c,'P1').fabrica,2);
+ assert.equal(local.ceTransitoNfs_(c)[0].transito,2);
+ const complemento={...d,referencia:'REC-002',linhas:[{item:item.id,pedido:legado,qtd:2}]};
+ assert.throws(()=>local.cePlanejarRecebimento_(c,{...complemento,linhas:[{...complemento.linhas[0],qtd:3}]}),/excede/);
+ local.ceAplicarRecebimento_(c,local.cePlanejarRecebimento_(c,complemento));
+ assert.equal(local.ceTransitoNfs_(c)[0].transito,0);
+ assert.equal(local.ceSaldoPedido_(c,'P1').fabrica,2);
+ c.movimentos.lista.forEach(m=>local.ceVerificarMovimento_(c,m));
+});
 console.log('TESTES DE REGRESSÃO: '+total+' aprovados');
