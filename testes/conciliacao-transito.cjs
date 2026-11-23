@@ -57,6 +57,19 @@ test('FAT vinculada nao duplica NF; NF restante e conciliada so uma vez',()=>{co
 test('Projecao nao altera movimentos originais nem cria FAT/REC',()=>{assert.equal(ctx.transitos.length,2);assert.equal(ctx.saldos[0].fabrica,2);assert.equal(ctx.saldos[0].transporte,4)});
 setScenario(4,0,[{id:uidPedido,data:'2026-11-14',qtd:4}],[]);
 test('Sem NF pendente restaura saldo formal de 4/0',()=>{const a=labSync();assert.equal(a.fornecedores[0].conciliacoesProvisorias,0);assert.equal(pedido.rows[10][5],4);assert.equal(pedido.rows[10][6],0)});
+test('NF sem SKU fica em pendência e mantém a projeção de códigos conhecidos',()=>{
+  setScenario(4,0,[{id:uidPedido,data:'2026-11-14',qtd:4}],[
+    item('2441399',2),item('2441399',1,{codigo:'SEM-CADASTRO',unidade:'PT'})
+  ]);
+  const plano=labPlan().plano;
+  assert.equal(plano.avisos.length,0);
+  assert.deepEqual(asPlain(plano.nfsSemCadastro),[
+    {nf:'2441399',codigo:'SEM-CADASTRO',unidade:'PT',quantidade:1}
+  ]);
+  const coberta=plano.linhas.find(l=>l.codigo===key);
+  assert.equal(coberta.transporte,2);
+  assert.equal(plano.transporteCoberto,2);
+});
 ctx.saldos=[];ctx.transitos=[];
 test('Ausencia completa de cobertura continua bloqueada',()=>{expectReject(labSync,'Nenhum SKU')});
 console.log('TESTES DE CONCILIACAO APROVADOS: '+checks);

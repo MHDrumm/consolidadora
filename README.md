@@ -1,21 +1,21 @@
-# Consolidadora — referência V3.1.4 (produção assistida)
+# Consolidadora — V3.1.4 (produção assistida)
 
-Os seis módulos centrais vêm configurados para produção assistida. Importação de XML fiscal, homologação, recebimento e sincronização F/G são manuais. Gatilhos da Consolidadora, XML fictício e publicação comercial automática ficam desativados.
+O ciclo F135 sincroniza os históricos concluídos, importa novos XMLs fiscais autorizados e atualiza Saldo Fábrica e Em Transporte (F/G) nas montagens de Círculo e EuroRoma. Homologação de pedidos, vínculos de NF e recebimento físico exigem confirmação no painel. Itens de NF sem SKU ativo ficam em trânsito para conferência e aparecem no diagnóstico de F/G.
 
-Instale os módulos no Apps Script vinculado à Consolidadora assistida e execute `diagnosticarConsolidadoraV3()` e `testarRegrasConsolidadoraV3()`. O diagnóstico deve indicar produção assistida, zero gatilhos centrais e integridade OK. A suíte em memória tem 46 verificações. Os módulos de pedidos em `pedidos/comum/` são compartilhados por Círculo e EuroRoma.
+| Rotina | Instalação no Apps Script vinculado | Frequência |
+| --- | --- | --- |
+| Ciclo F135 | `instalarSincronizacaoAutomaticaF13_5()` | A cada 15 minutos |
+| Arquivamento fiscal, módulo 07 | `instalarGatilhoArquivamentoXmlMensalV3()` | Dia 1, a partir das 3h, horário de Brasília |
 
-Antes da primeira operação, reconcilie os dados usados nos ensaios na Consolidadora, nas montagens, nos históricos e na pasta de entrada de XML. Separe os registros de teste de cada origem antes da primeira sincronização. A configuração de produção não limpa dados anteriores e um commit não atualiza o projeto Apps Script instalado.
+Execute `diagnosticarConsolidadoraV3()` e `testarRegrasConsolidadoraV3()` na Consolidadora. Gere `previaArquivamentoXmlMensalV3()` antes de instalar o acionador mensal. Essa rotina verifica importação oficial concluída, mês fechado, integridade e colisões no destino. A instalação dos módulos preserva os dados existentes e requer a atualização do projeto vinculado no Apps Script.
 
-O [pacote financeiro](financeiro/laboratorio/README.md) lê a fila da Consolidadora em produção manualmente. Exige uma NF registrada no perfil oficial e mantém os dados de ensaio fora da Fila de NFs.
-
-O [guia de modo de testes livres](docs/MODO_TESTES_LIVRES_V314.md) documenta a configuração anterior.
-
+`MODO_TESTES_LIVRES`, `PERMITIR_XML_FICTICIO`, as rotinas de escrita LAB e a publicação comercial de saldos ficam desligados. As três etapas do F135 têm controles próprios no módulo 01. O [Financeiro](financeiro/laboratorio/README.md) importa a fila elegível com acionador próprio. O [guia de modo de testes livres](docs/MODO_TESTES_LIVRES_V314.md) documenta a configuração anterior.
 
 ---
 
 ## Histórico de desenvolvimento — V3.1.2 / V3.0.5 LAB e implantação inicial
 
-_O texto abaixo foi preservado como registro histórico e não substitui o estado atual V3.1.2._
+_O texto abaixo foi preservado como registro histórico e não substitui o estado atual V3.1.4._
 
 > **Branch de implantação assistida:** o pacote nesta branch é a **V3.1.2**. A fila financeira nasce na importação do XML e só é lida por outro sistema, sem envio pela Consolidadora. Consulte [contrato da fila financeira](docs/CONTRATO_FILA_FINANCEIRA_SOMENTE_LEITURA_V312.md). A descrição histórica V3.0.5 abaixo refere-se ao ambiente LAB e à branch `main`; nenhum Apps Script instalado foi atualizado por esta alteração.\n\n# Consolidadora V3
 

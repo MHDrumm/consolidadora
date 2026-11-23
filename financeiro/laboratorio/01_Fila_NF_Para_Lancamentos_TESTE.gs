@@ -1,14 +1,4 @@
-/**
- * CONTROLE FINANCEIRO — FILA DE NF -> LANCAMENTOS
- * V1.0 · SOMENTE LABORATORIO · 2026-11-19
- *
- * Importante:
- *   - Arquivo preparado para ser colado no Apps Script vinculado à COPIA DE TESTE.
- *   - A instalacao do gatilho nao ocorre so por colar este codigo.
- *   - Instale executando financeiroInstalarGatilhoNfTeste() UMA vez no editor.
- *   - Nao cria receitas/despesas reais nem interage com bancos.
- *   - Nao toca no arquivamento legado, nem cria menu onOpen.
- */
+/** Fila de NFs: transferência de parcelas programadas para Lançamentos. */
 const FIN_NF_TESTE_CONFIG = Object.freeze({
   spreadsheetId: '1e1Yj7KmtGwI4x6fgOlupJ-4N99C4gToYghqQcbUcMMI',
   fila: 'Fila de NFs',
@@ -57,52 +47,92 @@ function financeiroDesativarGatilhoNfTeste() {
  * Nao executar pelo botao Executar: nesse contexto nao ha evento de edicao.
  */
 function financeiroAoEditarFilaNfTeste(e) {
-  if (!e || !e.range || !e.source || e.source.getId() !== FIN_NF_TESTE_CONFIG.spreadsheetId) return;
-  const conf = e.source.getSheetByName(FIN_NF_TESTE_CONFIG.configuracoes);
-  if (!conf || String(conf.getRange('B16').getValue()) !== 'TESTE') return;
-  // O gatilho de edicao ja instalado atende tambem a sincronizacao de transferencias.
-  // Nao executa movimentacao bancaria nem cria gatilhos adicionais.
-  if (typeof financeiroSincronizarStatusTransferenciaAoEditarTeste === 'function') {
-    try { financeiroSincronizarStatusTransferenciaAoEditarTeste(e); }
-    catch (err) { Logger.log('TESTE: sincronizacao de transferencia falhou: '+String(err && err.stack || err)); }
-  }
-  // A agenda usa o MESMO onEdit, sem instalar outro acionador.
-  if (typeof financeiroSincronizarProvisaoAoEditarTeste === 'function') {
-    try { financeiroSincronizarProvisaoAoEditarTeste(e); }
-    catch (err) { Logger.log('TESTE: sincronizacao de provisao falhou: '+String(err && err.stack || err)); }
-  }
-  if (typeof financeiroAtualizarCadastroProvisoesAoEditarTeste === 'function') {
-    try { financeiroAtualizarCadastroProvisoesAoEditarTeste(e); }
-    catch (err) { Logger.log('TESTE: atualizacao de cadastro de provisões falhou: '+String(err && err.stack || err)); }
-  }
-  const r = e.range;
-  if (r.getSheet().getName() !== FIN_NF_TESTE_CONFIG.fila ||
-      r.getColumn() !== 8 || r.getNumRows() !== 1 || r.getNumColumns() !== 1 ||
-      r.getRow() < FIN_NF_TESTE_CONFIG.primeiraParcela ||
-      r.getRow() > FIN_NF_TESTE_CONFIG.ultimaParcela ||
-      String(e.value || '') !== 'Programado') return;
-  if (String(conf.getRange('B17').getValue()) !== 'ATIVA_TESTE') return;
+  return financeiroAoEditarFilaNf_(e,false);
+}
+function financeiroAoEditarFilaNfProducao(e) {
+  return financeiroAoEditarFilaNf_(e,true);
+}
+function financeiroAoEditarFilaNf_(e,producao) {
+  if(!e||!e.range||!e.source||e.source.getId()!==FIN_NF_TESTE_CONFIG.spreadsheetId)return;
+  const ambiente=producao?'PRODUÇÃO':'TESTE',ativo=producao?'ATIVA_PRODUCAO':'ATIVA_TESTE';
+  const conf=e.source.getSheetByName(FIN_NF_TESTE_CONFIG.configuracoes);
+  const ambienteValido=()=>conf&&String(conf.getRange('B16').getValue()).trim()===ambiente;
+  const ativa=()=>String(conf.getRange('B17').getValue())===ativo;
+  if(!ambienteValido()||(producao&&!ativa()))return;
 
-  const lock = LockService.getDocumentLock() || LockService.getScriptLock();
-  if (!lock.tryLock(30000)) {
-    r.setNote('Nao transferido: nao foi possivel obter o bloqueio. Revise e reprograme manualmente.');
+  const callbacks=[
+    typeof financeiroSincronizarStatusTransferenciaAoEditarTeste==='function'&&financeiroSincronizarStatusTransferenciaAoEditarTeste,
+    typeof financeiroSincronizarProvisaoAoEditarTeste==='function'&&financeiroSincronizarProvisaoAoEditarTeste,
+    typeof financeiroAtualizarCadastroProvisoesAoEditarTeste==='function'&&financeiroAtualizarCadastroProvisoesAoEditarTeste
+  ];
+  for(const callback of callbacks.filter(Boolean)){
+    try { callback(e); }
+    catch(err){Logger.log(ambiente+' '+callback.name+': '+String(err&&err.stack||err));}
+  }
+  const r=e.range;
+  if(r.getSheet().getName()!==FIN_NF_TESTE_CONFIG.fila||
+      r.getColumn()!==8||r.getNumRows()!==1||r.getNumColumns()!==1||
+      r.getRow()<FIN_NF_TESTE_CONFIG.primeiraParcela||
+      r.getRow()>FIN_NF_TESTE_CONFIG.ultimaParcela||
+      String(e.value||'')!=='Programado'||!ativa())return;
+
+  const lock=LockService.getDocumentLock()||LockService.getScriptLock();
+  if(!lock.tryLock(30000)){
+    r.setNote('Não transferido: bloqueio indisponível. Revise e use o menu Financeiro.');
     return;
   }
   try {
-    // Ler tudo novamente sob o lock impede uma edicao concorrente de gravar duas linhas.
-    if (String(r.getValue()) !== 'Programado') return;
-    const res = financeiroTransferirParcelaNfTeste_(e.source, r.getRow());
-    r.setNote(`Transferencia conferida em ${new Date().toLocaleString('pt-BR')}: ${res.id} -> Lançamentos!A${res.row}:G${res.row}${res.reutilizado ? ' (ja existente)' : ''}.\nA efetivacao bancária NAO e automatica.`);
-    e.source.toast(`Parcela ${res.id} vinculada ao Lançamento da linha ${res.row}.`, 'NF em TESTE', 7);
-    Logger.log(JSON.stringify({acao:'NF_TRANSFERIDA',...res}));
-  } catch (err) {
-    // Mantem 'Programado' para que o erro fique visivel e possa ser corrigido.
-    r.setNote('NAO TRANSFERIDA: ' + String(err && err.message || err));
-    e.source.toast('NF nao transferida. Verifique o aviso na celula da situacao.', 'ERRO NF TESTE', 10);
-    Logger.log('NF TESTE erro na linha ' + r.getRow() + ': ' + String(err && err.stack || err));
-  } finally {
+    if(!ambienteValido()||!ativa()||String(r.getValue())!=='Programado')return;
+    const res=financeiroTransferirParcelaNf_(e.source,r.getRow(),conf);
+    r.setNote('Parcela '+res.id+' vinculada a Lançamentos, linha '+res.row+
+      (res.reutilizado?' (registro existente).':'.'));
+    e.source.toast('Parcela vinculada a Lançamentos, linha '+res.row+'.','Financeiro '+ambiente,7);
+    Logger.log(JSON.stringify({acao:'NF_TRANSFERIDA',ambiente,...res}));
+  }catch(err){
+    r.setNote('NÃO TRANSFERIDA: '+String(err&&err.message||err));
+    e.source.toast('Verifique a nota na célula da situação.','Financeiro '+ambiente,10);
+    Logger.log('NF '+ambiente+' linha '+r.getRow()+': '+String(err&&err.stack||err));
+  }finally{
     lock.releaseLock();
   }
+}
+
+function financeiroInstalarGatilhoNfProducao() {
+  return finCoreLock_(()=>{
+    const {ss,cfg}=finNfContextoProducao_(),ts=finNfGatilhosProducao_(ss);
+    if(ts.length>1)throw new Error('Acionadores de edição de produção duplicados.');
+    if(!ts.length)ScriptApp.newTrigger('financeiroAoEditarFilaNfProducao')
+      .forSpreadsheet(ss).onEdit().create();
+    cfg.getRange('B17').setValue('ATIVA_PRODUCAO');
+    return financeiroDiagnosticoGatilhoNfProducao();
+  });
+}
+function financeiroDesativarGatilhoNfProducao() {
+  return finCoreLock_(()=>{
+    const {ss,cfg}=finNfContextoProducao_(),ts=finNfGatilhosProducao_(ss);
+    cfg.getRange('B17').setValue('INATIVA');
+    SpreadsheetApp.flush();
+    ts.forEach(t=>ScriptApp.deleteTrigger(t));
+    return financeiroDiagnosticoGatilhoNfProducao();
+  });
+}
+function financeiroDiagnosticoGatilhoNfProducao() {
+  const {ss,cfg}=finNfContextoProducao_(),total=finNfGatilhosProducao_(ss).length;
+  const automacao=String(cfg.getRange('B17').getValue());
+  const r={ambiente:'PRODUCAO',automacao,gatilhosDestaRotina:total,
+    status:total===1&&automacao==='ATIVA_PRODUCAO'?'ATIVO':'INATIVO_OU_INCOMPLETO'};
+  Logger.log(JSON.stringify(r));
+  return r;
+}
+function finNfContextoProducao_() {
+  const ss=SpreadsheetApp.getActiveSpreadsheet(),ctx=finCoreAmbiente_(ss);
+  if(ctx.ambiente!=='PRODUCAO')throw new Error('Configurações!B16 deve ser PRODUÇÃO.');
+  return {ss,cfg:ctx.cfg};
+}
+function finNfGatilhosProducao_(ss) {
+  return ScriptApp.getProjectTriggers().filter(t=>
+    t.getHandlerFunction()==='financeiroAoEditarFilaNfProducao'&&
+    t.getEventType()===ScriptApp.EventType.ON_EDIT&&t.getTriggerSourceId()===ss.getId());
 }
 
 function financeiroValidarAmbienteNfTeste_(ss, exigirAtivo) {
@@ -166,8 +196,8 @@ function financeiroTransferirParcelaNf_(ss, row, conf) {
   }
   const contas = conf.getRange('J2:J5').getValues().flat().map(String);
   const grupos = conf.getRange('H2:H7').getValues().flat().map(String);
-  if (!contas.includes(String(conta))) throw new Error('Conta invalida: selecione em Configuracoes!J2:J5.');
-  if (!grupos.includes(String(grupo))) throw new Error('Grupo invalido: selecione em Configuracoes!H2:H7.');
+  if (!String(conta||'').trim() || !contas.includes(String(conta))) throw new Error('Conta invalida: selecione em Configuracoes!J2:J5.');
+  if (!String(grupo||'').trim() || !grupos.includes(String(grupo))) throw new Error('Grupo invalido: selecione em Configuracoes!H2:H7.');
 
   const marcador = `[${id}]`;
   const valores = lanc.getRange(cfg.primeiraLinhaAtiva,1,cfg.ultimaLinhaPesquisa-cfg.primeiraLinhaAtiva+1,7).getValues();

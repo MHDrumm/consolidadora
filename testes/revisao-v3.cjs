@@ -70,14 +70,21 @@ test('Gatilho e painel importam o histórico concluído uma única vez e rejeita
     Logger:{log() {}},
     SpreadsheetApp: {openById: () => ({getSheets: () => incluirLegado ? abas : abas.slice(0,2), getSheetByName: () => indice}), flush() {}},
     LockService: {getScriptLock: () => ({tryLock: () => true, releaseLock() {}})}
-  }, habilitarTestesLivres);
+  });
   const c = {fontes: {lista: [{id: 'EUROROMA', nome: 'EuroRoma', cnpj, ativo: 'SIM', montagem: 'M', historico: 'H'}]},
     itens: {idx: new Map()}, lotes: {idx: new Map()}};
   ctx.ceContexto_ = () => c;
   ctx.ceFornecedor_ = () => ({cadastro: true});
   ctx.ceCatalogo_ = () => new Set(['120/100|UN']);
   ctx.cePut_ = (t, r) => t.idx.set(r.id, r);
-  assert.throws(()=>ctx.f135SincronizacaoAgendada(), /Historico nao foi concluido/);
+  ctx.ceSS_ = () => ({});
+  const etapas=[];
+  ctx.ceImportarXmlsAutomaticamente_ = () => {etapas.push('XML');return {nfsNovas:0};};
+  ctx.ceSaldosAssistidosSincronizarAutomaticamente_ = () => {etapas.push('F/G');return {linhasAtualizadas:0};};
+  const legado=ctx.f135SincronizacaoAgendada();
+  assert.match(legado.pedidos.motivo,/Historico nao foi concluido/);
+  assert.deepEqual(etapas,['XML','F/G'],'Falha de histórico não deve interromper as etapas independentes.');
+  assert.equal(legado.dadosDeTeste,false);
   assert.equal(c.itens.idx.size, 0);
   incluirLegado = false;
   const primeira = ctx.f135SincronizacaoAgendada();

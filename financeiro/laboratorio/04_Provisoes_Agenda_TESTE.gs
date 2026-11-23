@@ -1,7 +1,7 @@
 /**
  * FINANCEIRO — PROVISÕES E AGENDA POR COMPETÊNCIA
  * Provisões = cadastro; Agenda = competências; Lançamentos = efeitos financeiros.
- * Nenhuma conexão bancária e nenhum novo gatilho.
+ * A agenda pode ser atualizada diariamente por acionador de produção.
  */
 const FIN_PROV_TESTE = Object.freeze({
   ID:'1e1Yj7KmtGwI4x6fgOlupJ-4N99C4gToYghqQcbUcMMI',
@@ -161,6 +161,33 @@ function financeiroAtualizarAgendaProvisoesTeste(){
     const r=finProvGerarAgendaInterna_(SpreadsheetApp.getActiveSpreadsheet(),false);
     Logger.log(JSON.stringify(r,null,2));return r;
   });
+}
+const FIN_PROV_DIARIA_PRODUCAO=Object.freeze({
+  AMBIENTE:'PRODUCAO',FUNCAO_GATILHO:'financeiroAtualizarAgendaProvisoesProducao',
+  HORA_EXECUCAO:7,FUSO:FIN_PROV_TESTE.FUSO,DESTINO_PLANILHA_ID:FIN_PROV_TESTE.ID
+});
+function finProvContextoProducao_() {
+  const ctx=finProvAmbiente_(SpreadsheetApp.getActiveSpreadsheet());
+  if(ctx.ambiente!=='PRODUCAO')throw new Error('Configurações!B16 deve ser PRODUÇÃO.');
+  return ctx;
+}
+function financeiroAtualizarAgendaProvisoesProducao() {
+  return finCoreLock_(()=>{
+    const {ss}=finProvContextoProducao_();
+    const r={ambiente:'PRODUCAO',agenda:finProvGerarAgendaInterna_(ss,false),
+      sincronizacao:finProvSincronizarInterna_(ss)};
+    Logger.log(JSON.stringify(r));
+    return r;
+  });
+}
+function financeiroInstalarAgendaProvisoesProducao() {
+  return finRotinaDiaria_('INSTALAR',FIN_PROV_DIARIA_PRODUCAO);
+}
+function financeiroDesativarAgendaProvisoesProducao() {
+  return finRotinaDiaria_('DESATIVAR',FIN_PROV_DIARIA_PRODUCAO);
+}
+function financeiroDiagnosticoAgendaProvisoesProducao() {
+  return finRotinaDiaria_('DIAGNOSTICAR',FIN_PROV_DIARIA_PRODUCAO);
 }
 function finProvLancamentos_(ctx){
   const dados=ctx.lan.getRange(10,1,4991,7).getValues(),map=new Map();

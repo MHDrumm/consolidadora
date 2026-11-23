@@ -84,9 +84,9 @@ test('Consolidadora tem os IDs, flags e 13 tabelas do perfil assistido',()=>{
  assert.equal(cfg.PASTA_XML_ID,XML_ENTRADA);
  assert.equal(cfg.PASTA_XML_ID,isol.PRODUCAO_ASSISTIDA_XML);
  assert.equal(Object.keys(vm.runInContext('CE_TABELAS',c)).length,13);
- for(const k of ['MODO_TESTES_LIVRES','AUTORIZAR_GATILHO','IMPORTAR_XMLS_AUTOMATICO',
-  'PERMITIR_XML_FICTICIO','SINCRONIZAR_SALDOS_MONTAGENS_AUTOMATICO'])
-  assert.equal(cfg[k],false,k);
+ for(const k of ['MODO_TESTES_LIVRES','PERMITIR_XML_FICTICIO'])assert.equal(cfg[k],false,k);
+ for(const k of ['AUTORIZAR_GATILHO','IMPORTAR_XMLS_AUTOMATICO','SINCRONIZAR_HISTORICOS_AUTOMATICO',
+  'SINCRONIZAR_SALDOS_MONTAGENS_AUTOMATICO','ARQUIVAR_XMLS_AUTOMATICO'])assert.equal(cfg[k],true,k);
  assert.equal(cfg.GRAVAR_SALDOS_MONTAGENS_ASSISTIDO,true);
  for(const k of ['PUBLICAR_SALDOS','GRAVAR_SALDOS_LAB',
   'SINCRONIZAR_SALDOS_LAB_AUTOMATICO'])

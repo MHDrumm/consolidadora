@@ -192,46 +192,35 @@ function ceAtualizarTriagem_(c) {
   });
 }
 
-// O gatilho e o painel compartilham a mesma entrada de importação.
-/**
- * Gatilho único V3: importa históricos, XMLs novos na pasta LAB e sincroniza
- * F/G nos destinos autorizados. Não homologa pedidos nem executa FAT/REC.
- * Todas as operações compartilham o mesmo lock. Erros de XML ou saldos
- * são registrados sem invalidar a importação anterior.
- */
+/** Ciclo periódico de preparação. As três etapas compartilham o lock. */
 function f135SincronizacaoAgendada() {
-  // Mesmo que um gatilho legado exista por engano, nao executa na PRE_PRODUCAO.
   ceGatilhoPermitido_(CE_CONFIG);
   return ceLock_(()=>{
-    const pedidos=ceSincronizar_(ceContexto_(),true);
-    SpreadsheetApp.flush();
-    let xmlsAuto;
-    try {
-      xmlsAuto=ceImportarXmlsAutomaticamente_(ceContexto_());
-    } catch(e) {
-      const motivo=String(e&&e.message||e);
-      xmlsAuto={resultado:'BLOQUEADO',motivo,nfsNovas:0,itensNovos:0,
-        publicacaoComercial:false};
-      Logger.log('CEV3 gatilho: XML LAB bloqueado — '+motivo);
+    ceSS_();
+    const lab=CE_CONFIG.PERFIL_INSTALACAO==='LAB';
+    function etapa(nome,ativa,executar) {
+      if(!ativa)return {resultado:'DESATIVADO'};
+      try {
+        const resultado=executar(ceContexto_());
+        SpreadsheetApp.flush();
+        return resultado;
+      }catch(e){
+        const motivo=String(e&&e.message||e);
+        Logger.log('CEV3 F135 '+nome+' bloqueado: '+motivo);
+        return {resultado:'BLOQUEADO',motivo};
+      }
     }
-    SpreadsheetApp.flush();
-    let saldosLab;
-    try {
-      saldosLab=CE_CONFIG.PERFIL_INSTALACAO==='PRODUCAO_ASSISTIDA'?
-        ceSaldosAssistidosSincronizarAutomaticamente_(ceContexto_()):
-        ceSaldosLabSincronizarAutomaticamente_(ceContexto_());
-    } catch(e) {
-      const motivo=String(e&&e.message||e);
-      saldosLab={resultado:'BLOQUEADO',motivo,linhasAtualizadas:0,
-        publicacaoComercial:false};
-      Logger.log('CEV3 gatilho: saldos LAB bloqueados — '+motivo);
-    }
-    const resultado=Object.assign({},pedidos,{
-      versao:CE_CONFIG.VERSAO,ambiente:CE_CONFIG.AMBIENTE,
+    const pedidos=etapa('historicos',lab||CE_CONFIG.SINCRONIZAR_HISTORICOS_AUTOMATICO===true,
+      c=>ceSincronizar_(c,true));
+    const xmlsAuto=etapa('XML',CE_CONFIG.IMPORTAR_XMLS_AUTOMATICO===true,
+      ceImportarXmlsAutomaticamente_);
+    const saldosLab=etapa('saldos F/G',lab?CE_CONFIG.SINCRONIZAR_SALDOS_LAB_AUTOMATICO===true:
+      CE_CONFIG.SINCRONIZAR_SALDOS_MONTAGENS_AUTOMATICO===true,
+      lab?ceSaldosLabSincronizarAutomaticamente_:ceSaldosAssistidosSincronizarAutomaticamente_);
+    const resultado={...pedidos,pedidos,versao:CE_CONFIG.VERSAO,ambiente:CE_CONFIG.AMBIENTE,
       dadosDeTeste:CE_CONFIG.MODO_TESTES_LIVRES===true||CE_CONFIG.AMBIENTE==='TESTE',
       xmlsAuto,xmlsImportadosPeloGatilho:xmlsAuto.nfsNovas||0,
-      saldosLab,publicacaoComercial:false
-    });
+      saldosLab,publicacaoComercial:false};
     Logger.log(JSON.stringify(resultado));
     return resultado;
   });

@@ -2,12 +2,15 @@
 
 ## Produção assistida
 
-Os mesmos quatro módulos atendem o arquivo financeiro de trabalho. Na aba Configurações, `B16=PREPARAÇÃO` libera a prévia de produção. Depois de conferir a instalação e a origem, `B16=PRODUÇÃO` libera as operações manuais. A automação em `B17` fica `INATIVA`.
+Os quatro módulos atendem o Controle Financeiro com `Configurações!B16=PRODUÇÃO`. A prévia de importação também está disponível em `PREPARAÇÃO`. A importação confere a origem oficial e mantém dados de ensaio fora da Fila de NFs.
 
-- Origem autorizada em produção: [Consolidadora V3](https://docs.google.com/spreadsheets/d/1igcHzQU4DYGAerIFFSBfGwk-BJffP5scvLpuO2DFxRA/edit).
-- Verifique a prévia com `financeiroPreviaImportacaoProducao()`. A rotina exige a fila `CEV3|PRODUCAO|FIN|…`, cobrança conferida e a confirmação de que a NF foi importada no perfil oficial após a atualização. Registros antigos ou marcados como teste ficam fora da importação.
-- Use **Financeiro → Importar NFs agora** para gravar parcelas pendentes. A repetição deve retornar zero novas parcelas e reconhecer as parcelas existentes.
-- Em **Fila de NFs**, preencha conta e data, marque a parcela como **Programado** e use **Financeiro → Transferir parcela programada**. O lançamento fica **Programado**.
+| Rotina | Instalar | Diagnosticar | Desativar |
+| --- | --- | --- | --- |
+| Importação de NFs, diária às 6h | `financeiroInstalarImportacaoDiariaProducao()` | `financeiroDiagnosticoImportacaoDiariaProducao()` | `financeiroDesativarImportacaoDiariaProducao()` |
+| Agenda de provisões, diária às 7h | `financeiroInstalarAgendaProvisoesProducao()` | `financeiroDiagnosticoAgendaProvisoesProducao()` | `financeiroDesativarAgendaProvisoesProducao()` |
+| Edição da planilha | `financeiroInstalarGatilhoNfProducao()` | `financeiroDiagnosticoGatilhoNfProducao()` | `financeiroDesativarGatilhoNfProducao()` |
+
+Os horários seguem Brasília. O acionador de edição define `Configurações!B17=ATIVA_PRODUCAO` durante a instalação. Na **Fila de NFs**, preencha conta e data e marque uma única parcela como **Programado**. Uma parcela válida gera um lançamento **Programado**. O menu **Financeiro → Transferir parcela programada** permite retomar uma parcela já programada. O mesmo acionador atualiza situações de transferências e provisões. A agenda diária gera previsões e sincroniza vínculos existentes. A confirmação bancária e a programação de provisões são ações do operador.
 
 ## Laboratório
 

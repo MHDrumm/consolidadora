@@ -66,6 +66,28 @@ test('gatilho existente sincroniza somente apos os dois lados Efetivado',()=>{
  e.env.financeiroAoEditarFilaNfTeste({source:e.ss,range:e.lan.getRange(11,7),value:'Efetivado'});
  assert.equal(e.tra.rows[6][5],'Efetivado');
 });
+test('onEdit de produção registra apenas parcela válida, sem duplicar nem efetivar',()=>{
+ const e=newEnv(),dt=new Date('2026-11-23T12:00:00Z');
+ e.conf.rows[15][1]='PRODUÇÃO';
+ e.conf.rows[16][1]='INATIVA';
+ e.fila.set(7,['NF-1',dt,'Mercadoria','Nota de teste em memória','','Saida',25,'Programado',dt]);
+ const ev={source:e.ss,range:e.fila.getRange(7,8),value:'Programado'};
+ e.env.financeiroAoEditarFilaNfProducao(ev);
+ assert.equal(e.lan.getLastRow(),9);
+ e.conf.rows[16][1]='ATIVA_PRODUCAO';
+ e.env.financeiroAoEditarFilaNfProducao(ev);
+ assert.equal(e.lan.getLastRow(),9,'conta é obrigatória');
+ e.fila.rows[6][4]='Banri';
+ e.env.financeiroAoEditarFilaNfTeste(ev);
+ assert.equal(e.lan.getLastRow(),9,'gatilho legado ignora dados de produção');
+ e.env.financeiroAoEditarFilaNfProducao({...ev,value:'Pendente'});
+ assert.equal(e.lan.getLastRow(),9);
+ e.env.financeiroAoEditarFilaNfProducao(ev);
+ e.env.financeiroAoEditarFilaNfProducao(ev);
+ assert.equal(e.lan.getLastRow(),10);
+ assert.equal(e.lan.rows[9][6],'Programado');
+ assert.equal(e.lan.rows[9][5],25);
+});
 test('sincronizacao manual encontra movimentos historicos',()=>{
  const e=newEnv(),dt=new Date('2026-11-21T13:00:00Z');e.tra.set(7,['TRF-HIST-01',dt,'Banri','Bling',17,'Programado']);
  e.lan.set(100,[dt,'Transferencia','Transferencia Banri → Bling [TRF-HIST-01]','Banri','Saida',17,'Efetivado']);

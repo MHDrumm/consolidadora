@@ -36,7 +36,9 @@ const lab = Object.assign({}, assistida, {
 const pre = Object.assign({}, lab, {
   PERFIL_INSTALACAO: 'PRE_PRODUCAO', PLANILHA_ID: PRE, PASTA_XML_ID: XML_PRE,
   GRAVAR_SALDOS_LAB: false, SINCRONIZAR_SALDOS_LAB_AUTOMATICO: false,
-  IMPORTAR_XMLS_AUTOMATICO: false, AUTORIZAR_GATILHO: false
+  IMPORTAR_XMLS_AUTOMATICO: false, AUTORIZAR_GATILHO: false,
+  ARQUIVAR_XMLS_AUTOMATICO:false,SINCRONIZAR_HISTORICOS_AUTOMATICO:false,
+  SINCRONIZAR_SALDOS_MONTAGENS_AUTOMATICO:false
 });
 function valido(cfg, book){return ctx.ceValidarInstalacao_(cfg, book);}
 
@@ -58,7 +60,8 @@ test('PRE_PRODUCAO so aceita planilha propria e pasta XML segregada', () => {
 
 test('PRE_PRODUCAO falha fechada para qualquer flag automatica ou externa', () => {
   for(const flag of ['GRAVAR_SALDOS_LAB','SINCRONIZAR_SALDOS_LAB_AUTOMATICO',
-    'IMPORTAR_XMLS_AUTOMATICO','AUTORIZAR_GATILHO']) {
+    'IMPORTAR_XMLS_AUTOMATICO','AUTORIZAR_GATILHO','ARQUIVAR_XMLS_AUTOMATICO',
+    'SINCRONIZAR_HISTORICOS_AUTOMATICO','SINCRONIZAR_SALDOS_MONTAGENS_AUTOMATICO']) {
     assert.throws(()=>valido({...pre,[flag]:true},PRE), /rotinas legadas de escrita F\/G|automatizacoes nao autorizados/,flag);
   }
   assert.equal(Object.prototype.hasOwnProperty.call(pre,'ENVIAR_FINANCEIRO'),false);
@@ -84,13 +87,11 @@ test('PRE_PRODUCAO rejeita originais de montagens, historicos e historico altern
 
 test('Gatilho automatico bloqueado em PRE_PRODUCAO, inclusive se chamado diretamente', () => {
   assert.equal(ctx.ceGatilhoPermitido_(lab),true);
-  assert.throws(()=>ctx.ceGatilhoPermitido_(pre),/habilitacao explicita em LAB ou testes livres/);
+  assert.throws(()=>ctx.ceGatilhoPermitido_(pre),/habilitacao explicita em LAB ou producao assistida/);
   const code = (core+'\n'+pedido+'\n'+painel)
     .replace("AMBIENTE: 'PRODUCAO'", "AMBIENTE: 'TESTE'")
     .replace("PERFIL_INSTALACAO: 'PRODUCAO_ASSISTIDA'", "PERFIL_INSTALACAO: 'PRE_PRODUCAO'")
-    .replace('AUTORIZAR_GATILHO: true','AUTORIZAR_GATILHO: false')
-    .replace('IMPORTAR_XMLS_AUTOMATICO: true','IMPORTAR_XMLS_AUTOMATICO: false')
-    .replace('SINCRONIZAR_SALDOS_MONTAGENS_AUTOMATICO: true','SINCRONIZAR_SALDOS_MONTAGENS_AUTOMATICO: false')
+    .replace(/(AUTORIZAR_GATILHO|IMPORTAR_XMLS_AUTOMATICO|SINCRONIZAR_HISTORICOS_AUTOMATICO|ARQUIVAR_XMLS_AUTOMATICO|SINCRONIZAR_SALDOS_MONTAGENS_AUTOMATICO): true/g,'$1: false')
     .replace("PASTA_XML_ID: '"+XML_PRODUCAO+"'", "PASTA_XML_ID: '"+XML_PRE+"'");
   const eventos = [];
   const sim = vm.createContext({
@@ -99,8 +100,8 @@ test('Gatilho automatico bloqueado em PRE_PRODUCAO, inclusive se chamado diretam
     Logger:{log:()=>{}}
   });
   vm.runInContext(code,sim);
-  assert.throws(()=>sim.f135SincronizacaoAgendada(),/habilitacao explicita em LAB ou testes livres/);
-  assert.throws(()=>sim.instalarSincronizacaoAutomaticaF13_5(),/habilitacao explicita em LAB ou testes livres/);
+  assert.throws(()=>sim.f135SincronizacaoAgendada(),/habilitacao explicita em LAB ou producao assistida/);
+  assert.throws(()=>sim.instalarSincronizacaoAutomaticaF13_5(),/habilitacao explicita em LAB ou producao assistida/);
   assert.deepEqual(eventos,[],'O bloqueio precisa ocorrer antes de abrir lock/servicos');
   assert.throws(()=>sim.ceSincronizarHistoricosManualV3(),/Confirme a sincronizacao manual/);
   sim.ceContexto_=()=>({fontes:{lista:[]}});
@@ -132,7 +133,7 @@ test('Fornecedores inativos sem IDs sao aceitos na PRE_PRODUCAO e PROD_ASSISTIDA
 });
 
 
-test('PRODUCAO_ASSISTIDA usa planilha propria, Entrada XML original e automacoes desligadas',()=>{
+test('PRODUCAO_ASSISTIDA usa planilha propria, Entrada XML original e automações de produção autorizadas',()=>{
   assert.equal(valido(assistida,PRE).perfil,'PRODUCAO_ASSISTIDA');
   assert.equal(assistida.AMBIENTE,'PRODUCAO');
   assert.throws(()=>valido({...assistida,PLANILHA_ID:LAB},LAB),/IDs exatos/);
@@ -140,10 +141,11 @@ test('PRODUCAO_ASSISTIDA usa planilha propria, Entrada XML original e automacoes
   assert.throws(()=>valido({...assistida,PASTA_XML_ID:'1ytOZyuA2pvT70YbL0RThT1CE3sthU9XK'},PRE),/IDs exatos/);
   assert.throws(()=>valido({...assistida,AMBIENTE:'TESTE'},PRE),/incompativeis/);
   for(const flag of ['GRAVAR_SALDOS_LAB','SINCRONIZAR_SALDOS_LAB_AUTOMATICO',
-    'IMPORTAR_XMLS_AUTOMATICO','AUTORIZAR_GATILHO','PUBLICAR_SALDOS']){
-    assert.throws(()=>valido({...assistida,[flag]:true},PRE),/Publicacao externa de saldos|rotinas legadas de escrita F\/G|automatizacoes nao autorizados/,flag);
+    'PERMITIR_XML_FICTICIO','PUBLICAR_SALDOS']){
+    assert.throws(()=>valido({...assistida,[flag]:true},PRE),/Publicacao externa de saldos|rotinas legadas de escrita F\/G|XML ficticio exige/,flag);
   }
-  assert.throws(()=>ctx.ceGatilhoPermitido_(assistida),/habilitacao explicita em LAB ou testes livres/);
+  assert.equal(ctx.ceGatilhoPermitido_(assistida),true);
+  assert.throws(()=>ctx.ceGatilhoPermitido_({...assistida,AUTORIZAR_GATILHO:false}),/habilitacao explicita em LAB ou producao assistida/);
   assert.equal(ctx.ceGatilhoPermitido_(testesLivres),true);
 });
 
