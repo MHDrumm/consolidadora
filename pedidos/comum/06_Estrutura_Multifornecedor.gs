@@ -512,17 +512,28 @@ function pedEstrBlocoPreencher_(linhas,cap,colunas){
   });
 }
 function pedEstrAplicarMontagem_(p){
-  const m=p.montagem,sh=m.pedido,ini=m.ini,cap=m.cap;
+  const m=p.montagem,sh=m.pedido,ini=m.ini,cap=m.cap,total=m.total;
+  // As linhas sem SKU devem ficar vazias. Enviar '' a setFormulasR1C1
+  // grava uma formula invalida e gera #ERROR! no Sheets (E/H/O).
+  // Limpa somente colunas gerenciadas pelo reconstrutor; preserva F/G/I.
+  const livres=cap-total;
+  if(livres>0){
+    const inicioLivre=ini+total;
+    [[5,1],[8,1],[10,5],[15,1]].forEach(function(bloco){
+      sh.getRange(inicioLivre,bloco[0],livres,bloco[1]).clearContent();
+    });
+  }
   sh.getRange(ini,1,cap,4).setValues(pedEstrBlocoPreencher_(m.a4,cap,4));
-  sh.getRange(ini,10,cap,5).setFormulas(pedEstrBlocoPreencher_(m.jn,cap,5));
   sh.getRange(ini,16,cap,3).setValues(pedEstrBlocoPreencher_(m.pr,cap,3));
-  sh.getRange(ini,5,cap,1).setFormulasR1C1(pedEstrBlocoPreencher_(m.contar,cap,1));
-  sh.getRange(ini,8,cap,1).setFormulasR1C1(pedEstrBlocoPreencher_(m.h,cap,1));
-  sh.getRange(ini,15,cap,1).setFormulasR1C1(pedEstrBlocoPreencher_(m.o,cap,1));
+  // Nunca usar setFormulas(R1C1) nas linhas vazias de reserva.
+  sh.getRange(ini,10,total,5).setFormulas(m.jn);
+  sh.getRange(ini,5,total,1).setFormulasR1C1(m.contar);
+  sh.getRange(ini,8,total,1).setFormulasR1C1(m.h);
+  sh.getRange(ini,15,total,1).setFormulasR1C1(m.o);
   SpreadsheetApp.flush();
   const sku=sh.getRange(ini,17,cap,1).getDisplayValues();
   for(let i=0;i<cap;i++)
-    if(pedEstrTexto_(sku[i][0])!==(i<m.total?m.pr[i][1]:''))
+    if(pedEstrTexto_(sku[i][0])!==(i<total?m.pr[i][1]:''))
       pedEstrErr_('Conferencia de SKU falhou na linha '+(i+ini)+'.');
 }
 function pedEstrExecutar_(tipo){

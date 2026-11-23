@@ -38,7 +38,15 @@ function fakeSheet(title,initial,config={}){
         cells[row+i-1][col+j-1]='';
       }));},
       setValues(v){v.forEach((r,i)=>r.forEach((x,j)=>{cells[row+i-1][col+j-1]=x;}));},
-      setFormulasR1C1(v){v.forEach((r,i)=>r.forEach((x,j)=>{formulas[row+i-1][col+j-1]=x;}));}
+      setFormulasR1C1(v){v.forEach((r,i)=>r.forEach((x,j)=>{
+         if(!x)throw new Error('Formula R1C1 vazia enviada ao Sheets');
+         formulas[row+i-1][col+j-1]=x;
+         cells[row+i-1][col+j-1]='';
+       }));},
+       clearContent(){for(let i=0;i<nr;i++)for(let j=0;j<nc;j++){
+         cells[row+i-1][col+j-1]='';
+         formulas[row+i-1][col+j-1]='';
+       }}
     };
   },cells,formulas};
 }
@@ -160,7 +168,7 @@ test('Montagem escreve parâmetros vivos J:N, com consulta exata pelo SKU da lin
     assert.ok(formulas[i].includes('MATCH($Q37;Cadastro!$A$2:$A;0)'));
     assert.ok(formulas[i].includes('ISBLANK'));
   });
-  assert.match(code,/getRange\(ini,10,cap,5\)\.setFormulas\(/);
+  assert.match(code,/getRange\(ini,10,total,5\)\.setFormulas\(m\.jn\)/);
 });
 test('Montagem rejeita pedidos com quantidade preenchida antes de reorganizar',()=>{
   const c=cat([row('X1','SIM','Amigurumi')]);
@@ -237,6 +245,40 @@ test('Montagem comporta 327 ativos até a linha 337 e usa o limite da aba de con
   assert.equal(montagem.pr[326][1],'ER-327');
   assert.match(montagem.jn[326][0],/MATCH\(\$Q337/);
   assert.match(montagem.contar[326][0],/R3C6:R330C6/);
+});
+
+test('Reconstrucao evita formulas vazias na reserva e preserva quantidade manual',()=>{
+  const catalogo=cat([row('X1','SIM','Amigurumi')]);
+  const contagem=countSheet('Amigurumi',[]);
+  const pedido=fakeSheet('Pedido',[],{maxRows:30,maxColumns:18});
+  pedido.cells[9]=['COD FORN','PRODUTO','COR','NOME COR','CONTAGEM',
+    'SALDO FÁBRICA','EM TRANSPORTE','SUGERIDO','QTD PEDIR','UNIDADE',
+    'UN/PACOTE','ESTOQUE MÍN.','ESTOQUE MÁX.','PREÇO UN (R$)',
+    'TOTAL (R$)','COD INTERNO','SKU','FAMÍLIA'];
+  pedido.cells[10][8]=0;
+  [11,12,13].forEach(i=>{
+    pedido.formulas[i][4]='=FORMULA_ANTIGA_INVALIDA';
+    pedido.formulas[i][7]='=FORMULA_ANTIGA_INVALIDA';
+    pedido.formulas[i][14]='=FORMULA_ANTIGA_INVALIDA';
+  });
+  const ss=fakeSpreadsheet([contagem,pedido]),map=ctx.pedEstrMapeamento_(ss,catalogo);
+  const contagens=ctx.pedEstrPlanejarContagem_(ss,catalogo,map);
+  const p=ctx.pedEstrPlanejarMontagem_(ss,{primeiraLinha:11,ultimaLinha:14},
+    catalogo,map,contagens);
+  ctx.SpreadsheetApp={flush(){}};
+  ctx.pedEstrAplicarMontagem_({montagem:p});
+  assert.equal(pedido.cells[10][8],0);
+  assert.equal(pedido.cells[10][16],'X1');
+  assert.match(pedido.formulas[10][4],/^=IF\(/);
+  assert.match(pedido.formulas[10][7],/^=IF\(/);
+  assert.match(pedido.formulas[10][14],/^=IF\(/);
+  for(let i=11;i<=13;i++){
+    assert.equal(pedido.cells[i][16],'');
+    for(const col of [4,7,9,10,11,12,13,14]){
+      assert.equal(pedido.formulas[i][col],'');
+      assert.equal(pedido.cells[i][col],'');
+    }
+  }
 });
 
 test('Limpeza do pedido acompanha o mapa e preserva fórmulas, abas fora do padrão e contagens sem SKU válido',()=>{
