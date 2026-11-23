@@ -81,7 +81,7 @@ function ceConfirmarOperacao(req) {
   return ceLock_(()=>ceOperacao_(req,true));
 }
 function ceManutencao(req) {
-  ceAssert_(req&&req.confirmado===true,'Confirme a operação de teste.');
+  ceAssert_(req&&req.confirmado===true,'Confirme a operação.');
   if(req.acao==='INSTALAR_F135')return instalarSincronizacaoAutomaticaF13_5();
   if(req.acao==='REMOVER_F135')return desinstalarSincronizacaoAutomaticaF13_5();
   if(req.acao==='EXECUTAR_F135')return f135SincronizacaoAgendada();
@@ -228,7 +228,7 @@ function ceHtmlPainel_() {
     if(data&&data.ambiente==='PRODUCAO'){
       const assistido=add(root,el('div',undefined,'card'));
       add(assistido,el('h3','Saldos da Consolidadora → montagens de Pedidos (F/G)'));
-      add(assistido,el('p','Atualização MANUAL de TESTES: somente as colunas F (Saldo Fábrica) e G (Em Transporte) das montagens autorizadas. Não muda quantidade pedida, não cria pedidos, não fatura, não recebe NF e não ativa automações. É necessária prévia assinada e uma confirmação por clique.','notice'));
+      add(assistido,el('p',(data.modoTestesLivres?'Sincronização de teste. ':'')+'A atualização manual grava Saldo Fábrica e Em Transporte (F/G) nas montagens autorizadas. Gere a prévia e confira as quantidades antes de confirmar.','notice'));
       const opcoes=[{value:'TODOS',text:'Todos os fornecedores ativos'}].concat((data.fontesSaldos||[]).map(f=>({value:f.id,text:f.nome})));
       const fonte=select(opcoes,'TODOS');
       add(assistido,el('p','Selecione os fornecedores cujos saldos serão enviados para as respectivas abas Pedido.','muted'));add(assistido,fonte);
@@ -251,7 +251,7 @@ function ceHtmlPainel_() {
         if(!ultimoTokenAssistido||!ultimoFornecedorAssistido||fonte.value!==ultimoFornecedorAssistido){
           msg('Gere nova prévia do fornecedor escolhido antes de confirmar.',true);return;
         }
-        if(!confirm('Confirmar a gravação de TESTE em F/G das montagens selecionadas? Somente os saldos calculados na Consolidadora serão transferidos. Esta operação não tem desfazer automático.'))return;
+        if(!confirm('Confirmar a gravação '+(data.modoTestesLivres?'de teste ':'')+'em F/G das montagens selecionadas?'))return;
         const token=ultimoTokenAssistido,fornecedor=ultimoFornecedorAssistido;
         ultimoTokenAssistido='';ultimoFornecedorAssistido='';
         setBusy(true);
