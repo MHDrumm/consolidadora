@@ -540,8 +540,10 @@ def consultar_dfe_ambiente_nacional(
             )
             xml_texto = resposta.text
         except Exception as e:
-            logger.error(f"Erro na consulta DFe: {e}")
-            break
+            # Erros de rede/TLS não podem parecer consulta concluída. Pare
+            # a rotina fiscal sem avançar NSU ou manifestar documentos.
+            logger.error("Falha de comunicação na consulta DFe: %s", e)
+            raise RuntimeError("Consulta DFe não concluída; checkpoint preservado.") from e
 
         timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
         nome_resposta = (
@@ -2107,18 +2109,17 @@ def _executar_fluxo_fiscal():
     )
 
     try:
-        from pynfe.processamento.comunicacao import ComunicacaoSefaz
-        con = ComunicacaoSefaz(
+        from sefaz_tls import criar_comunicacao_sefaz_tls
+        con = criar_comunicacao_sefaz_tls(
             UF,
             CERTIFICADO_PFX,
             SENHA_CERTIFICADO,
             HOMOLOGACAO,
         )
+        logger.info("Transporte SEFAZ: validação HTTPS do servidor habilitada.")
     except Exception as e:
-        logger.exception(
-            f"Erro ao criar conexão com a SEFAZ: {e}"
-        )
-        return
+        logger.exception("Erro ao preparar transporte HTTPS seguro da SEFAZ: %s", e)
+        raise RuntimeError("Não foi possível preparar conexão segura com a SEFAZ.") from e
 
     # ------------------------------------------------------------------------
     # ETAPA 1 - Buscar documentos novos por NSU.
@@ -2138,12 +2139,21 @@ def _executar_fluxo_fiscal():
             raise RuntimeError(
                 "Resposta SEFAZ recuou o NSU. Checkpoint mantido para revisão."
             )
-        salvar_ultimo_nsu(int(proximo_nsu))
+
+        # A rotina de paginação já gravou cada NSU após salvar seus XMLs.
+        # Só gravar aqui se um retorno terminal, como 137, tiver avançado o
+        # checkpoint sem passar pelo bloco de persistência por página.
+        persistido = carregar_ultimo_nsu()
+        if int(proximo_nsu) < persistido:
+            raise RuntimeError(
+                "Checkpoint em disco está à frente do retorno SEFAZ; não retroceder."
+            )
+        if int(proximo_nsu) > persistido:
+            salvar_ultimo_nsu(int(proximo_nsu))
 
     except Exception as e:
-        logger.exception(
-            f"Falha na consulta DFe: {e}"
-        )
+        logger.exception("Falha na consulta DFe: %s", e)
+        raise  # Sem continuar para manifestação/Google após falha fiscal.
 
     # ------------------------------------------------------------------------
     # ETAPA 2 - Completar resNFe -> XML completo.
