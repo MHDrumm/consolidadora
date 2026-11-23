@@ -1,6 +1,5 @@
 /**
- * FINANCEIRO LAB — PROVISÕES E AGENDA POR COMPETÊNCIA
- * V1.0 · 20/11/2026 · SOMENTE TESTE
+ * FINANCEIRO — PROVISÕES E AGENDA POR COMPETÊNCIA
  * Provisões = cadastro; Agenda = competências; Lançamentos = efeitos financeiros.
  * Nenhuma conexão bancária e nenhum novo gatilho.
  */
@@ -15,17 +14,18 @@ const FIN_PROV_TESTE = Object.freeze({
 });
 function finProvAmbiente_(ss) {
   const c=FIN_PROV_TESTE;
-  if(!ss||ss.getId()!==c.ID)throw new Error('Provisões: somente a planilha de TESTE.');
+  if(!ss||ss.getId()!==c.ID)throw new Error('Provisões: planilha financeira fora do ID autorizado.');
   const cfg=ss.getSheetByName(c.CFG),cad=ss.getSheetByName(c.CADASTRO),
     ag=ss.getSheetByName(c.AGENDA),lan=ss.getSheetByName(c.LAN),nf=ss.getSheetByName(c.NF);
-  if(!cfg||cfg.getRange('B16').getValue()!=='TESTE'||!cad||!ag||!lan||!nf)
-    throw new Error('Provisões: abas obrigatórias ou ambiente TESTE ausentes.');
+  const rotulo=cfg?String(cfg.getRange('B16').getValue()).trim():'';
+  if(!['TESTE','PRODUÇÃO'].includes(rotulo)||!cad||!ag||!lan||!nf)
+    throw new Error('Provisões: abas obrigatórias ou ambiente TESTE/PRODUÇÃO ausentes.');
   if(ag.getMaxRows()<c.FIM||ag.getMaxColumns()!==17||lan.getMaxRows()<5000)
     throw new Error('Provisões: limites da agenda ou do histórico inesperados.');
   const cab=ag.getRange(6,1,1,17).getValues()[0];
   if(cab.some((x,i)=>String(x)!==c.CAB[i]))
     throw new Error('Provisões: cabeçalho da Agenda foi alterado.');
-  return {ss,cfg,cad,ag,lan,nf};
+  return {ss,cfg,cad,ag,lan,nf,ambiente:rotulo==='TESTE'?'TESTE':'PRODUCAO'};
 }
 function finProvData_(v){return v instanceof Date&&!isNaN(v.getTime());}
 function finProvDia_(d){return Utilities.formatDate(d,FIN_PROV_TESTE.FUSO,'yyyy-MM-dd');}
@@ -133,7 +133,7 @@ function finProvGerarAgendaInterna_(ss,preview) {
     }
   });
   if(novo.length>livres.length)throw new Error('Agenda sem espaço para '+novo.length+' competências.');
-  if(preview)return {ambiente:'TESTE',modo:'PREVIA',novas:novo.length,atualizacoes:ajustes.length,avisos,semEscrita:true};
+  if(preview)return {ambiente:ctx.ambiente,modo:'PREVIA',novas:novo.length,atualizacoes:ajustes.length,avisos,semEscrita:true};
   const writes=novo.map((o,i)=>({row:livres[i],data:finProvNovaLinha_(o,livres[i])}));
   // Agrupar linhas consecutivas para reduzir chamadas ao Sheets.
   for(let k=0;k<writes.length;){
@@ -149,7 +149,7 @@ function finProvGerarAgendaInterna_(ss,preview) {
     ctx.ag.getRange(a.row,9).setValue(a.estado);
   });
   if(writes.length||ajustes.length)SpreadsheetApp.flush();
-  return {ambiente:'TESTE',status:'AGENDA_ATUALIZADA',geradas:writes.length,atualizadas:ajustes.length,
+  return {ambiente:ctx.ambiente,status:'AGENDA_ATUALIZADA',geradas:writes.length,atualizadas:ajustes.length,
     avisos,janela:'12 meses',totalExistente:ids.size+writes.length};
 }
 function financeiroPreviaAgendaProvisoesTeste() {
@@ -174,7 +174,7 @@ function finProvLancamentos_(ctx){
 }
 function finProvSincronizarInterna_(ss,filtrarIds) {
   const {ctx,ids}=finProvIndexar_(ss),mov=finProvLancamentos_(ctx);
-  const res={ambiente:'TESTE',avaliadas:0,atualizadas:0,semLancamento:0,divergentes:[]};
+  const res={ambiente:ctx.ambiente,avaliadas:0,atualizadas:0,semLancamento:0,divergentes:[]};
   for(const [id,item]of ids){
     if(filtrarIds&&!filtrarIds.has(id))continue;
     const encontrados=mov.get(id)||[],r=item.r,row=item.row;
@@ -245,7 +245,7 @@ function financeiroProgramarProvisaoSelecionadaTeste(){
     if(existentes.length===1){
       const s=finProvSincronizarInterna_(ss,new Set([id]));
       if(s.divergentes.length)throw new Error('Lançamento com este ID já existe, mas diverge dos dados da provisão: '+JSON.stringify(s.divergentes));
-      return {ambiente:'TESTE',status:'JA_PROGRAMADO',id,linha:existentes[0].row,sincronizacao:s};
+      return {ambiente:ctx.ambiente,status:'JA_PROGRAMADO',id,linha:existentes[0].row,sincronizacao:s};
     }
     if(stat!=='Previsto')throw new Error('Somente competências Previsto sem lançamento podem ser programadas. Situação: '+stat);
     if(!finProvData_(occ[4])||!finProvNumero_(occ[7])||!occ[3]||!occ[5]||!occ[6])
@@ -271,9 +271,9 @@ function financeiroProgramarProvisaoSelecionadaTeste(){
     ctx.ag.getRange(row,9).setValue('Programado');
     ctx.ag.getRange(row,12).setValue(id);
     ctx.ag.getRange(row,17).setValue(new Date());
-    Logger.log(JSON.stringify({ambiente:'TESTE',status:'PROGRAMADO',id,linha:dest,valor:occ[7]}));
-    ss.toast('Provisão '+id+' programada em Lançamentos!'+dest,'Financeiro TESTE',7);
-    return {ambiente:'TESTE',status:'PROGRAMADO',id,linha:dest,valor:occ[7]};
+    Logger.log(JSON.stringify({ambiente:ctx.ambiente,status:'PROGRAMADO',id,linha:dest,valor:occ[7]}));
+    ss.toast('Provisão '+id+' programada em Lançamentos!'+dest,'Financeiro',7);
+    return {ambiente:ctx.ambiente,status:'PROGRAMADO',id,linha:dest,valor:occ[7]};
   });
 }
 /** Usa o onEdit já instalado, sem criar novo acionador. */
@@ -305,7 +305,7 @@ function financeiroDiagnosticoProvisoesTeste(){
   const ctx=finProvAmbiente_(SpreadsheetApp.getActiveSpreadsheet());
   const a=ctx.ag.getRange(7,1,994,17).getValues(),total={};
   a.forEach(r=>{if(r[0]){const s=String(r[8]||'SEM_SITUACAO');total[s]=(total[s]||0)+1;}});
-  const res={ambiente:'TESTE',competencias:a.filter(r=>r[0]).length,porSituacao:total,
+  const res={ambiente:ctx.ambiente,competencias:a.filter(r=>r[0]).length,porSituacao:total,
     comLancamento:a.filter(r=>r[11]).length,
     comAlerta:a.filter(r=>r[0]&&['VENCIDO'].includes(r[14])).length,
     integridade:ctx.cfg.getRange('B16').getValue()};

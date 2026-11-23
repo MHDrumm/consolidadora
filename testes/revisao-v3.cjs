@@ -13,6 +13,10 @@ function carregar(pasta, globals = {}, configurar = s=>s) {
   return ctx;
 }
 
+function habilitarTestesLivres(source) {
+  return source.replace(/\b(MODO_TESTES_LIVRES|AUTORIZAR_GATILHO|PERMITIR_XML_FICTICIO|IMPORTAR_XMLS_AUTOMATICO|SINCRONIZAR_SALDOS_MONTAGENS_AUTOMATICO): false/g, '$1: true');
+}
+
 test('Metadados sem observações, antigos e novos, conservam estado ao atualizar', () => {
   const ctx = carregar('pacote');
   const preparado = {versao: 3, tipo: 'NF', xml: {estado: 'PREPARADO'}};
@@ -66,7 +70,7 @@ test('Gatilho e painel importam o histórico concluído uma única vez e rejeita
     Logger:{log() {}},
     SpreadsheetApp: {openById: () => ({getSheets: () => incluirLegado ? abas : abas.slice(0,2), getSheetByName: () => indice}), flush() {}},
     LockService: {getScriptLock: () => ({tryLock: () => true, releaseLock() {}})}
-  });
+  }, habilitarTestesLivres);
   const c = {fontes: {lista: [{id: 'EUROROMA', nome: 'EuroRoma', cnpj, ativo: 'SIM', montagem: 'M', historico: 'H'}]},
     itens: {idx: new Map()}, lotes: {idx: new Map()}};
   ctx.ceContexto_ = () => c;
@@ -142,7 +146,7 @@ test('Importação manual de XML fictício retoma falha e rejeita chave divergen
     }})},
     LockService: {getScriptLock: () => ({tryLock: () => true, releaseLock() {}})},
     SpreadsheetApp: {flush() {}}
-  });
+  }, habilitarTestesLivres);
   const tabela = () => ({idx:new Map(), lista:[]});
   const c = {nfs:tabela(), nfItens:tabela(), parcelas:tabela(), movimentos:tabela(), fila:tabela()};
   const {createHash} = require('node:crypto');

@@ -79,12 +79,12 @@ assert(snippet, 'Função de opções do dropdown não localizada');
 const selectFn=vm.runInNewContext('i=>'+snippet[1],{d:detail});
 const visible=selectFn(input).slice(1);
 check('dropdown exibe apenas código/UM/data compatíveis',()=>{
-  assert.deepEqual(visible.map(x=>x.value).sort(),['E-A','E-B']);
-  assert(visible[0].text.includes('2 UN disponíveis'));
-  assert(visible[1].text.includes('3 UN disponíveis'));
+  assert.deepEqual(visible.map(x=>x.value).sort(),['E-A','E-B','SEM_PEDIDO_LEGADO']);
+  assert(visible.find(x=>x.value==='E-A').text.includes('2 UN disponíveis'));
+  assert(visible.find(x=>x.value==='E-B').text.includes('3 UN disponíveis'));
 });
 check('NF de outro código não oferece pedidos de 120/100',()=>{
-  assert.equal(selectFn({...input,codigo:'NENHUM'}).length,1);
+  assert.deepEqual(selectFn({...input,codigo:'NENHUM'}).slice(1).map(x=>x.value),['SEM_PEDIDO_LEGADO']);
 });
 check('NF antes da data do pedido não oferece pedido futuro',()=>{
   assert(!visible.some(x=>x.value==='E-Y'));

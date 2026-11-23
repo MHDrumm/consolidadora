@@ -1,8 +1,7 @@
 /**
- * CONTROLE FINANCEIRO (LAB) — MENU, TRANSFERENCIAS E ARQUIVAMENTO A:G
- * Versao 1.1 | 20/11/2026 | SOMENTE TESTE
+ * CONTROLE FINANCEIRO — MENU, TRANSFERÊNCIAS E ARQUIVAMENTO A:G
  *
- * DESTINO FIXO: copia de laboratorio do financeiro. NUNCA instalar na original.
+ * Destino fixo: arquivo financeiro habilitado em Configurações!B16.
  * Nenhum gatilho e criado ao carregar este arquivo.
  * Os modulos FilaNF e Importacao Diaria complementam este modulo.
  *
@@ -28,13 +27,21 @@ function onOpen(e) {
 }
 function financeiroCriarMenuTeste() {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
-  // Ignora qualquer planilha que nao seja a copia de laboratorio.
+  // Limita o menu ao arquivo financeiro autorizado.
   if (!ss || ss.getId() !== FIN_CORE_TESTE.ID) return;
-  SpreadsheetApp.getUi().createMenu('Financeiro TESTE')
+  const cfg=ss.getSheetByName(FIN_CORE_TESTE.CONFIG);
+  const ambiente=cfg?String(cfg.getRange('B16').getValue()).trim():'';
+  const teste=ambiente==='TESTE',producao=ambiente==='PRODUÇÃO';
+  const menu=SpreadsheetApp.getUi().createMenu(teste?'Financeiro TESTE':'Financeiro');
+  menu.addItem('Prévia: importar NFs da Consolidadora',teste?
+    'financeiroPreviaImportacaoDiariaTeste':'financeiroPreviaImportacaoProducao');
+  if(!teste&&!producao){menu.addToUi();return;}
+  menu
     .addItem('Diagnóstico geral (leitura)', 'financeiroDiagnosticoGeralTeste')
     .addSeparator()
-    .addItem('Prévia: importar NFs da Consolidadora', 'financeiroPreviaImportacaoDiariaTeste')
-    .addItem('Importar NFs agora (TESTE)', 'financeiroExecutarImportacaoDiariaTeste')
+    .addItem('Importar NFs agora',teste?'financeiroExecutarImportacaoDiariaTeste':'financeiroImportarNfsProducao');
+  if(producao)menu.addItem('Transferir parcela programada', 'financeiroTransferirParcelaSelecionadaProducao');
+  menu
     .addSeparator()
     .addItem('Gerar par da transferência selecionada', 'financeiroGerarTransferenciaSelecionadaTeste')
     .addItem('Sincronizar situação das transferências', 'financeiroSincronizarTransferenciasTeste')
@@ -53,18 +60,19 @@ function financeiroCriarMenuTeste() {
 
 function finCoreAmbiente_(ss) {
   const c = FIN_CORE_TESTE;
-  if (!ss || ss.getId() !== c.ID) throw new Error('BLOQUEADO: nao e a copia financeira de TESTE autorizada.');
+  if (!ss || ss.getId() !== c.ID) throw new Error('BLOQUEADO: planilha financeira fora do ID autorizado.');
   const cfg = ss.getSheetByName(c.CONFIG), lan = ss.getSheetByName(c.LANCAMENTOS);
   if (!cfg || !lan || !ss.getSheetByName(c.TRANSFERENCIAS) || !ss.getSheetByName(c.FILA))
     throw new Error('BLOQUEADO: faltam abas obrigatorias da planilha financeira.');
-  if (String(cfg.getRange('B16').getValue()).trim() !== 'TESTE')
-    throw new Error('BLOQUEADO: Configuracoes!B16 deve ser TESTE.');
+  const rotulo=String(cfg.getRange('B16').getValue()).trim();
+  if (rotulo!=='TESTE'&&rotulo!=='PRODUÇÃO')
+    throw new Error('BLOQUEADO: Configurações!B16 deve ser TESTE ou PRODUÇÃO.');
   if (lan.getMaxColumns() !== 7 || lan.getMaxRows() < c.ULTIMA_LINHA_HISTORICO)
-    throw new Error('BLOQUEADO: Lançamentos deve conter A:G e ao menos 5000 linhas no LAB.');
+    throw new Error('BLOQUEADO: Lançamentos deve conter A:G e ao menos 5000 linhas.');
   const cab = lan.getRange(9,1,1,7).getValues()[0];
   if (cab.some((x,i) => String(x).trim() !== c.HEADERS[i]))
     throw new Error('BLOQUEADO: cabecalho de Lançamentos!A9:G9 diverge do esperado.');
-  return {ss,cfg,lan};
+  return {ss,cfg,lan,ambiente:rotulo==='TESTE'?'TESTE':'PRODUCAO'};
 }
 function finCoreAtivo_() {return finCoreAmbiente_(SpreadsheetApp.getActiveSpreadsheet());}
 function finCoreLock_(fn) {
@@ -87,7 +95,7 @@ function finCoreDigest_(row) {
 }
 function finCorePropriedades_() {
   const p = PropertiesService.getDocumentProperties();
-  if (!p) throw new Error('Projeto deve estar VINCULADO a planilha financeira de TESTE.');
+  if (!p) throw new Error('Vincule o projeto à planilha financeira autorizada.');
   return p;
 }
 function finCoreParametros_(ctx) {
@@ -148,7 +156,7 @@ function finCorePlanoArquivo_(ctx) {
 function financeiroPreviaArquivamentoTeste() {
   const ctx=finCoreAtivo_(),p=finCorePlanoArquivo_(ctx);
   const journal=finCorePropriedades_().getProperty(FIN_CORE_TESTE.PROPRIEDADE_JORNAL);
-  const r={ambiente:'TESTE',modo:'PREVIA',efetivados:p.candidates.length,
+  const r={ambiente:ctx.ambiente,modo:'PREVIA',efetivados:p.candidates.length,
     programadosMantidos:p.mantidos.Programado,canceladosMantidos:p.mantidos.Cancelado,
     destino:p.destino,erros:p.errors,interrompido:!!journal,
     status:journal?'ARQUIVAMENTO_INTERROMPIDO':p.errors.length?'BLOQUEADO_POR_INTEGRIDADE':'PREVIA_OK'};
@@ -166,7 +174,7 @@ function financeiroArquivarEfetivadosTeste() {
       throw new Error('Jornal de arquivamento pendente. Execute financeiroDiagnosticoArquivamentoTeste.');
     const p=finCorePlanoArquivo_(ctx);
     if (p.errors.length)throw new Error('Arquivamento bloqueado: '+JSON.stringify(p.errors.slice(0,12)));
-    if (!p.candidates.length) return {ambiente:'TESTE',status:'SEM_EFETIVADOS',arquivados:0};
+    if (!p.candidates.length) return {ambiente:ctx.ambiente,status:'SEM_EFETIVADOS',arquivados:0};
     const dest=ctx.lan.getRange(p.destino,1,p.candidates.length,7);
     if(dest.getValues().some(finCoreOcupada_)) throw new Error('Destino não vazio. Origem preservada.');
     const linhas=p.candidates.map(x=>x.valores),indexes=p.candidates.map(x=>x.linha);
@@ -191,21 +199,21 @@ function financeiroArquivarEfetivadosTeste() {
       try { sincronizacaoProvisoes=finProvSincronizarInterna_(ctx.ss); }
       catch(err) { sincronizacaoProvisoes={aviso:String(err&&err.message||err)};Logger.log('Aviso sincronizacao provisões pós-arquivo: '+sincronizacaoProvisoes.aviso); }
     }
-    const resultado={ambiente:'TESTE',status:'ARQUIVADO',arquivados:linhas.length,
+    const resultado={ambiente:ctx.ambiente,status:'ARQUIVADO',arquivados:linhas.length,
       historicoInicio:p.destino,programadosPreservados:p.mantidos.Programado,sincronizacaoTransferencias:sincronizacao,sincronizacaoProvisoes};
-    Logger.log(JSON.stringify(resultado));ctx.ss.toast(linhas.length+' lançamentos arquivados (A:G).','Financeiro TESTE',6);
+    Logger.log(JSON.stringify(resultado));ctx.ss.toast(linhas.length+' lançamentos arquivados (A:G).','Financeiro',6);
     return resultado;
   });
 }
 
 function financeiroDiagnosticoArquivamentoTeste() {
   const ctx=finCoreAtivo_(),str=finCorePropriedades_().getProperty(FIN_CORE_TESTE.PROPRIEDADE_JORNAL);
-  if(!str){const r={ambiente:'TESTE',status:'SEM_INTERRUPCAO'};Logger.log(JSON.stringify(r));return r;}
+  if(!str){const r={ambiente:ctx.ambiente,status:'SEM_INTERRUPCAO'};Logger.log(JSON.stringify(r));return r;}
   const j=JSON.parse(str),hist=ctx.lan.getRange(j.destino,1,j.origens.length,7).getValues();
   const estado=hist.map((row,i)=>({origem:j.origens[i],destino:j.destino+i,
     destinoConferido:finCoreDigest_(row)===j.hashes[i],
     origemVazia:!finCoreOcupada_(ctx.lan.getRange(j.origens[i],1,1,7).getValues()[0])}));
-  const r={ambiente:'TESTE',status:'REVISAR_INTERRUPCAO',inicio:j.inicio,estado,
+  const r={ambiente:ctx.ambiente,status:'REVISAR_INTERRUPCAO',inicio:j.inicio,estado,
     instrucao:'Não repita o arquivamento. Se TODO destino estiver conferido, execute financeiroRecuperarArquivamentoTeste. Se o destino estiver vazio, use financeiroDescartarJornalSemDestinoTeste.'};
   Logger.log(JSON.stringify(r,null,2));return r;
 }
@@ -292,7 +300,7 @@ function finCoreGerarTransferencia_(ctx,row) {
   if(encontrados.length>2)throw new Error('Há mais de dois movimentos com este ID. Duplicidade bloqueada.');
   if(status==='A programar'||status==='Cancelado') {
     if(encontrados.length)throw new Error('Este ID ja possui movimentos; nao e seguro cancelar nem reprogramar pelo cadastro.');
-    return {ambiente:'TESTE',id,status:status==='Cancelado'?'CANCELADO_SEM_MOVIMENTOS':'A_PROGRAMAR_SEM_MOVIMENTOS',novos:0};
+    return {ambiente:ctx.ambiente,id,status:status==='Cancelado'?'CANCELADO_SEM_MOVIMENTOS':'A_PROGRAMAR_SEM_MOVIMENTOS',novos:0};
   }
   const partes=[
     {conta:origem,tipo:'Saida',descricao:'Transferencia '+origem+' → '+destino+' '+marcador},
@@ -324,9 +332,9 @@ function finCoreGerarTransferencia_(ctx,row) {
   if(resultadoPar.estado!==status)throw new Error('Par nao conferido ('+resultadoPar.estado+
     '). Nao repita antes de verificar os lançamentos pelo ID.');
   const resultado={status:faltam.length?'PAR_CRIADO_OU_COMPLETADO':'PAR_JA_EXISTENTE',
-    situacao:status,id,jaExistentes:jaPresentes.length,novos:faltam.length,ambiente:'TESTE'};
+    situacao:status,id,jaExistentes:jaPresentes.length,novos:faltam.length,ambiente:ctx.ambiente};
   Logger.log(JSON.stringify(resultado));
-  ctx.ss.toast('Transferência '+id+': '+resultado.novos+' novo(s) lado(s).','Financeiro TESTE',6);
+  ctx.ss.toast('Transferência '+id+': '+resultado.novos+' novo(s) lado(s).','Financeiro',6);
   return resultado;
 }
 
@@ -373,7 +381,7 @@ function finCoreSincronizarTransferencias_(ctx,ids) {
     idx=finCoreIndexarTransferencias_(ctx);
   const vistos=new Set(),repetidos=new Set();
   rows.forEach(r=>{const k=String(r[0]||'').trim().toUpperCase();if(k){if(vistos.has(k))repetidos.add(k);vistos.add(k);}});
-  const res={ambiente:'TESTE',avaliadas:0,atualizadas:0,jaCoerentes:0,pendentes:[]};
+  const res={ambiente:ctx.ambiente,avaliadas:0,atualizadas:0,jaCoerentes:0,pendentes:[]};
   rows.forEach((r,i)=>{
     const id=String(r[0]||'').trim();
     if(!id||(ids&&!ids.has(id)))return;
@@ -425,12 +433,12 @@ function financeiroDiagnosticoGeralTeste() {
   const fila=nf.getRange(7,1,300,13).getValues(),tipos={};
   fila.forEach(r=>{if(r[0])tipos[String(r[7]||'SEM_SITUACAO')]=(tipos[String(r[7]||'SEM_SITUACAO')]||0)+1;});
   const gatilhos=ScriptApp.getProjectTriggers().map(t=>({funcao:t.getHandlerFunction(),tipo:String(t.getEventType())}));
-  const r={ambiente:'TESTE',planilha:ctx.ss.getId(),fila:{total:fila.filter(x=>x[0]).length,porSituacao:tipos},
+  const r={ambiente:ctx.ambiente,planilha:ctx.ss.getId(),fila:{total:fila.filter(x=>x[0]).length,porSituacao:tipos},
     lancamentos:{efetivadosArquivaveis:p.candidates.length,programados:p.mantidos.Programado,
       erros:p.errors.slice(0,20)},
     arquivoInterrompido:!!finCorePropriedades_().getProperty(FIN_CORE_TESTE.PROPRIEDADE_JORNAL),
     importadorPresente:typeof financeiroPreviaImportacaoDiariaTeste==='function',
     gatilhoNfPresente:typeof financeiroAoEditarFilaNfTeste==='function',gatilhos,
-    observacao:'Diagnostico sem escrita. Nenhum dado de TESTE representa fluxo financeiro de producao.'};
+    observacao:'Diagnóstico sem escrita.'};
   Logger.log(JSON.stringify(r,null,2));return r;
 }

@@ -69,6 +69,17 @@ test('Reimportação e conciliação repetida não duplicam nem reescrevem a fil
   assert.equal(estado.escritas,antes);
 });
 
+test('A fila distingue a importação oficial dos registros anteriores à mudança',()=>{
+  const ensaio=ambiente();
+  ensaio.ctx.ceConciliarFinanceiro_(ensaio.c,ensaio.chave);
+  assert.equal(JSON.parse(ensaio.c.fila.lista[0].obs).dadosDeTeste,true);
+
+  const oficial=ambiente();
+  oficial.estado.n.reg.dadosDeTeste=false;
+  oficial.ctx.ceConciliarFinanceiro_(oficial.c,oficial.chave);
+  assert.equal(JSON.parse(oficial.c.fila.lista[0].obs).dadosDeTeste,false);
+});
+
 test('Sem duplicatas o valor da NF fica visível, mas a cobrança permanece pendente',()=>{
   const {ctx,c,chave}=ambiente({duplicatas:[]});
   const out=ctx.ceConciliarFinanceiro_(c,chave);

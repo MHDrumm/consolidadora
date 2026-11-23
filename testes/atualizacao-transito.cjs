@@ -2,6 +2,7 @@ const fs=require('fs'),vm=require('vm'),assert=require('assert'),path=require('p
 const src=fs.readFileSync(path.join(__dirname,'../pacote/04_Saldos_Financeiro.gs'),'utf8');
 const cx=vm.createContext({
  console,Map,Set,CE_CONFIG:{AMBIENTE:'TESTE',MAX_LINHAS:10000},
+ CE_COMPRA_SEM_PEDIDO:'SEM_PEDIDO_LEGADO',
  ceTxt_:v=>String(v??'').trim(),
  ceAssert_:(ok,msg)=>{if(!ok)throw Error(msg)},
  ceMeta_:text=>({registro:JSON.parse(text).registro}),

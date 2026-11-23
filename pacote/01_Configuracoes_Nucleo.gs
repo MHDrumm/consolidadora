@@ -7,12 +7,12 @@ const CE_CONFIG = Object.freeze({
   // Perfil controla os IDs e as operacoes permitidas.
   // Nunca copiar esta configuracao para LAB nem trocar os IDs sem atualizar as validacoes.
   PERFIL_INSTALACAO: 'PRODUCAO_ASSISTIDA',
-  // Todos os registros permanecem TESTE. Habilitar nao cria gatilhos nem inicia rotinas.
-  MODO_TESTES_LIVRES: true,
-  AUTORIZAR_GATILHO: true, // Permite instalacao MANUAL pelo painel, nao instala ao carregar.
-  PERMITIR_XML_FICTICIO: true, // Somente envelopes CEV3 explicitamente sem validade fiscal.
-  IMPORTAR_XMLS_AUTOMATICO: true,
-  SINCRONIZAR_SALDOS_MONTAGENS_AUTOMATICO: true,
+  // Produção assistida opera pelo painel, com importação de XML fiscal e sincronização F/G manuais.
+  MODO_TESTES_LIVRES: false,
+  AUTORIZAR_GATILHO: false,
+  PERMITIR_XML_FICTICIO: false,
+  IMPORTAR_XMLS_AUTOMATICO: false,
+  SINCRONIZAR_SALDOS_MONTAGENS_AUTOMATICO: false,
   PLANILHA_ID: '1igcHzQU4DYGAerIFFSBfGwk-BJffP5scvLpuO2DFxRA',
   PASTA_XML_ID: '1EC43U2jyUUBV9aM2a-TzuV5exoqsNKIF',
   INTERVALO_MINUTOS: 15, MAX_LINHAS: 10000, MAX_ITENS_OPERACAO: 300, MAX_ITENS_HOMOLOGACAO_PEDIDO: 350,

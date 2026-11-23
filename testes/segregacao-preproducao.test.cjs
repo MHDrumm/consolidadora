@@ -21,10 +21,10 @@ const XML_LAB = '1EC43U2jyUUBV9aM2a-TzuV5exoqsNKIF';
 const XML_PRE = '1PREPRODUCAO_XML_NOVO_ISOLADO_FAKE_123456';
 const ctx = vm.createContext({});
 vm.runInContext(core, ctx);
-const testesLivres = vm.runInContext('({...CE_CONFIG})', ctx);
-const assistida = {...testesLivres,
-  MODO_TESTES_LIVRES:false, AUTORIZAR_GATILHO:false, IMPORTAR_XMLS_AUTOMATICO:false,
-  SINCRONIZAR_SALDOS_MONTAGENS_AUTOMATICO:false,
+const assistida = vm.runInContext('({...CE_CONFIG})', ctx);
+const testesLivres = {...assistida,
+  MODO_TESTES_LIVRES:true, AUTORIZAR_GATILHO:true, IMPORTAR_XMLS_AUTOMATICO:true,
+  SINCRONIZAR_SALDOS_MONTAGENS_AUTOMATICO:true, PERMITIR_XML_FICTICIO:true
 };
 const XML_PRODUCAO = XML_LAB; // A mesma Entrada preexistente, agora sem XMLs de teste na raiz.
 const lab = Object.assign({}, assistida, {

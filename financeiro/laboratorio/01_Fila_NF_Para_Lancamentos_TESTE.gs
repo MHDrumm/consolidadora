@@ -57,6 +57,9 @@ function financeiroDesativarGatilhoNfTeste() {
  * Nao executar pelo botao Executar: nesse contexto nao ha evento de edicao.
  */
 function financeiroAoEditarFilaNfTeste(e) {
+  if (!e || !e.range || !e.source || e.source.getId() !== FIN_NF_TESTE_CONFIG.spreadsheetId) return;
+  const conf = e.source.getSheetByName(FIN_NF_TESTE_CONFIG.configuracoes);
+  if (!conf || String(conf.getRange('B16').getValue()) !== 'TESTE') return;
   // O gatilho de edicao ja instalado atende tambem a sincronizacao de transferencias.
   // Nao executa movimentacao bancaria nem cria gatilhos adicionais.
   if (typeof financeiroSincronizarStatusTransferenciaAoEditarTeste === 'function') {
@@ -72,17 +75,13 @@ function financeiroAoEditarFilaNfTeste(e) {
     try { financeiroAtualizarCadastroProvisoesAoEditarTeste(e); }
     catch (err) { Logger.log('TESTE: atualizacao de cadastro de provisões falhou: '+String(err && err.stack || err)); }
   }
-  if (!e || !e.range || !e.source || e.source.getId() !== FIN_NF_TESTE_CONFIG.spreadsheetId) return;
   const r = e.range;
   if (r.getSheet().getName() !== FIN_NF_TESTE_CONFIG.fila ||
       r.getColumn() !== 8 || r.getNumRows() !== 1 || r.getNumColumns() !== 1 ||
       r.getRow() < FIN_NF_TESTE_CONFIG.primeiraParcela ||
       r.getRow() > FIN_NF_TESTE_CONFIG.ultimaParcela ||
       String(e.value || '') !== 'Programado') return;
-
-  const conf = e.source.getSheetByName(FIN_NF_TESTE_CONFIG.configuracoes);
-  if (!conf || String(conf.getRange('B16').getValue()) !== 'TESTE' ||
-      String(conf.getRange('B17').getValue()) !== 'ATIVA_TESTE') return;
+  if (String(conf.getRange('B17').getValue()) !== 'ATIVA_TESTE') return;
 
   const lock = LockService.getDocumentLock() || LockService.getScriptLock();
   if (!lock.tryLock(30000)) {
@@ -120,9 +119,28 @@ function financeiroValidarAmbienteNfTeste_(ss, exigirAtivo) {
   return conf;
 }
 
+/** Transfere a parcela selecionada por solicitação do operador. */
+function financeiroTransferirParcelaSelecionadaProducao() {
+  return finCoreLock_(()=>{
+    const ss=SpreadsheetApp.getActiveSpreadsheet();
+    const ctx=finCoreAmbiente_(ss);
+    if(ctx.ambiente!=='PRODUCAO')throw new Error('Configurações!B16 deve ser PRODUÇÃO.');
+    const r=ss.getActiveRange(),cfg=FIN_NF_TESTE_CONFIG;
+    if(!r||r.getSheet().getName()!==cfg.fila||r.getNumRows()!==1||
+        r.getRow()<cfg.primeiraParcela||r.getRow()>cfg.ultimaParcela)
+      throw new Error('Selecione uma única parcela na Fila de NFs.');
+    const res=financeiroTransferirParcelaNf_(ss,r.getRow(),ctx.cfg);
+    ss.toast('Parcela registrada como Programado em Lançamentos, linha '+res.row+'.','Financeiro',7);
+    return res;
+  });
+}
+
 function financeiroTransferirParcelaNfTeste_(ss, row) {
+  return financeiroTransferirParcelaNf_(ss,row,financeiroValidarAmbienteNfTeste_(ss,true));
+}
+
+function financeiroTransferirParcelaNf_(ss, row, conf) {
   const cfg = FIN_NF_TESTE_CONFIG;
-  const conf = financeiroValidarAmbienteNfTeste_(ss, true);
   const fila = ss.getSheetByName(cfg.fila);
   const lanc = ss.getSheetByName(cfg.lancamentos);
   if (!fila || !lanc || lanc.getMaxColumns() !== 7 || lanc.getMaxRows() < cfg.ultimaLinhaPesquisa) {
