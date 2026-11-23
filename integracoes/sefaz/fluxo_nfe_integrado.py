@@ -15,6 +15,9 @@ Este script junta os dois fluxos:
 8) Quando autorizado, atualiza incrementalmente NFs, Pagamentos e Produtos no Sheets.
    --sincronizar-drive e --sincronizar-planilha funcionam sem consultar a SEFAZ.
 9) --sincronizar-google executa Drive e Sheets na mesma rotina, sem consulta SEFAZ.
+10) --atualizar-nfe executa manualmente o fluxo fiscal completo (SEFAZ,
+    manifestação, Excel e, quando habilitadas, integrações Google), com
+    opt-in explícito e recuperação dos históricos locais.
 
 Melhoria importante:
 - O controle de "já planilhado" é separado do controle de "já manifestado".
@@ -67,7 +70,9 @@ SENHA_CERTIFICADO = os.environ.get("SENHA_CERTIFICADO", "")
 
 CNPJ = os.environ.get("CNPJ_DESTINATARIO", "")
 UF = os.environ.get("UF_DESTINATARIO", "rs")
-HOMOLOGACAO = True  # Ambiente da SEFAZ (homologação), nunca produção nesta revisão.
+# A execução fiscal nasce sempre bloqueada. --atualizar-nfe permite
+# excepcionalmente produção SEFAZ SOMENTE com dois opt-ins explícitos.
+HOMOLOGACAO = True
 
 PASTA_PROJETO = os.environ.get("PASTA_PROJETO_NFE", str(Path(__file__).resolve().parent / "dados_locais"))
 
@@ -1902,8 +1907,99 @@ def gerar_relatorio_incremental():
 # FLUXO INTEGRADO
 # ============================================================================
 
+def validar_estado_fiscal_manual():
+    """Confere históricos obrigatórios sem rede e sem redefinir o NSU.
+
+    Os arquivos de controle são LOCAIS, não devem ir para o GitHub.
+    A presença dos históricos antigos impede o recomeço silencioso em 0
+    caso PASTA_PROJETO_NFE aponte para a pasta errada.
+    """
+    if os.environ.get("SEFAZ_CONSULTA_MANUAL_HABILITADA", "").strip() != "1":
+        raise RuntimeError(
+            "Consulta fiscal manual bloqueada. Configure "
+            "SEFAZ_CONSULTA_MANUAL_HABILITADA=1 na execução do PyCharm."
+        )
+    if os.environ.get("SEFAZ_AMBIENTE", "").strip().lower() != "producao":
+        raise RuntimeError(
+            "Informe SEFAZ_AMBIENTE=producao explicitamente, pois os históricos "
+            "fornecidos são da SEFAZ de produção. Homologação exige históricos separados."
+        )
+    if not CNPJ or len(CNPJ) != 14 or not CNPJ.isdigit():
+        raise RuntimeError("CNPJ_DESTINATARIO inválido ou ausente.")
+    if not CERTIFICADO_PFX or not Path(CERTIFICADO_PFX).is_file():
+        raise RuntimeError("CERTIFICADO_PFX não encontrado.")
+    if not SENHA_CERTIFICADO:
+        raise RuntimeError("SENHA_CERTIFICADO ausente. Nunca grave a senha no código.")
+
+    estados = {}
+    for descricao, arquivo in (
+        ("NSU", ARQUIVO_NSU),
+        ("manifestações", ARQUIVO_MANIFESTADAS),
+        ("relatórios Excel", ARQUIVO_PLANILHADAS),
+    ):
+        caminho = Path(arquivo)
+        if not caminho.is_file():
+            raise RuntimeError(
+                f"Histórico obrigatório de {descricao} ausente em {caminho}. "
+                "Confira PASTA_PROJETO_NFE antes de consultar a SEFAZ."
+            )
+        try:
+            dados = json.loads(caminho.read_text(encoding="utf-8"))
+        except (OSError, ValueError) as exc:
+            raise RuntimeError(f"Histórico de {descricao} ilegível: {caminho}") from exc
+        if not isinstance(dados, dict):
+            raise RuntimeError(f"Histórico de {descricao} precisa ser objeto JSON.")
+        estados[descricao] = dados
+
+    numero_nsu = estados["NSU"].get("ultimo_nsu")
+    if (isinstance(numero_nsu, bool) or
+            not str(numero_nsu).isdigit() or int(numero_nsu) < 0):
+        raise RuntimeError("Checkpoint NSU inválido. Não reiniciar a consulta em zero.")
+    if not estados["manifestações"] or not estados["relatórios Excel"]:
+        raise RuntimeError(
+            "Históricos de manifestações ou relatórios vazios. "
+            "Confira se está usando a pasta original antes de prosseguir."
+        )
+    for tipo in ("manifestações", "relatórios Excel"):
+        chaves_invalidas = [
+            chave for chave in estados[tipo]
+            if not isinstance(chave, str) or not re.fullmatch(r"\\d{44}", chave)
+        ]
+        if chaves_invalidas:
+            raise RuntimeError(f"Histórico de {tipo} contém chaves fiscais inválidas.")
+
+    # Não duplicar o checkpoint para uma nova pasta sem conservar o restante
+    # dos controles. Não manipular a agenda: uma execução manual por dia basta.
+    from nsu_guard import verificar_intervalo
+    verificar_intervalo(ARQUIVO_GUARDA_NSU)
+    logger.info(
+        "Históricos fiscais preservados: NSU=%s, manifestações=%s, Excel=%s",
+        int(numero_nsu), len(estados["manifestações"]), len(estados["relatórios Excel"]),
+    )
+    return {
+        "ultimo_nsu": int(numero_nsu),
+        "manifestacoes_registradas": len(estados["manifestações"]),
+        "nfs_relatorios": len(estados["relatórios Excel"]),
+    }
+
+
 def main(somente_drive=False, somente_planilha=False, somente_google=False,
-         somente_diagnostico_nsu=False):
+         somente_diagnostico_nsu=False, atualizacao_manual=False):
+    global HOMOLOGACAO, INTEGRACAO_SEFAZ_HABILITADA
+
+    if atualizacao_manual:
+        # O comando sem argumentos continua incapaz de chamar a SEFAZ.
+        # O ambiente fiscal original era PRODUÇÃO, não homologação.
+        validar_estado_fiscal_manual()
+        modo_anterior = HOMOLOGACAO
+        try:
+            HOMOLOGACAO = False
+            INTEGRACAO_SEFAZ_HABILITADA = True
+            return _executar_fluxo_fiscal()
+        finally:
+            INTEGRACAO_SEFAZ_HABILITADA = False
+            HOMOLOGACAO = modo_anterior
+
     if somente_diagnostico_nsu:
         from nsu_guard import diagnosticar
         resultado = diagnosticar(
@@ -1940,9 +2036,15 @@ def main(somente_drive=False, somente_planilha=False, somente_google=False,
         return resumo_drive
 
     if not INTEGRACAO_SEFAZ_HABILITADA:
-        logger.warning("MODO TESTE: conexão e manifestação SEFAZ BLOQUEADAS. Nenhuma consulta será feita.")
+        logger.warning(
+            "SEFAZ BLOQUEADA por padrão. Para a rotina fiscal diária, "
+            "use --atualizar-nfe com opt-in explícito."
+        )
         return
 
+
+def _executar_fluxo_fiscal():
+    """Rotina fiscal pré-existente, acionada só mediante comando manual."""
     logger.info("=" * 70)
     logger.info(
         "FLUXO INTEGRADO NF-e - INÍCIO"
@@ -2120,11 +2222,13 @@ if __name__ == "__main__":
             raise SystemExit(2)
     elif sys.argv[1:] == ["--diagnosticar-nsu"]:
         main(somente_diagnostico_nsu=True)
+    elif sys.argv[1:] == ["--atualizar-nfe"]:
+        main(atualizacao_manual=True)
     elif len(sys.argv) == 1:
         main()
     else:
         raise SystemExit(
             "Uso: python fluxo_nfe_integrado.py "
             "[--sincronizar-drive | --sincronizar-planilha | "
-            "--sincronizar-google | --diagnosticar-nsu]"
+            "--sincronizar-google | --diagnosticar-nsu | --atualizar-nfe]"
         )
