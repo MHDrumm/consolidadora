@@ -6,6 +6,7 @@ Utilitário Python independente do pacote Google Apps Script. O script foi forne
 
 - **SEFAZ desativada no código:** `INTEGRACAO_SEFAZ_HABILITADA = False` impede consulta, manifestação e download, inclusive no ambiente fiscal de homologação. A rotina principal termina antes de criar conexão.
 - **Google Drive com envio opcional:** `drive_upload.py` envia XMLs completos de NF-e para a pasta solicitada **somente** com `GOOGLE_DRIVE_UPLOAD_HABILITADO=1`, credenciais OAuth configuradas e execução explícita. Sem a variável, não ocorre autenticação nem upload. A V3 não recebe XMLs automaticamente; o fluxo de importação manual permanece inalterado.
+- **Google Sheets incremental opcional:** `sheets_sync.py` mantém uma planilha acumulada com abas `NFs`, `Pagamentos` e `Produtos`. Exige `GOOGLE_SHEETS_SYNC_HABILITADO=1` e OAuth; nunca publica saldos ou altera o financeiro da Consolidadora.
 - **Consolidadora V3 isolada:** não acessa planilhas, Apps Script, estoque ou saldos da Consolidadora. A única escrita externa possível é o envio de XMLs à pasta Drive, com opt-in explícito.
 - É um script Python independente do Apps Script. O envio local ao Drive pode ser ativado para ensaio controlado; **a conexão SEFAZ segue bloqueada**.
 
@@ -23,6 +24,11 @@ Utilitário Python independente do pacote Google Apps Script. O script foi forne
 | `GOOGLE_DRIVE_UPLOAD_HABILITADO` | Defina `1` para autorizar o envio via Drive (padrão: desativado). Aceita também `true` ou `sim` |
 | `GOOGLE_DRIVE_CLIENT_SECRET_JSON` | Caminho local do arquivo OAuth do tipo **Aplicativo para computador** criado no Google Cloud |
 | `GOOGLE_DRIVE_TOKEN_JSON` | Caminho para token OAuth local (opcional; arquivo confidencial) |
+| `GOOGLE_SHEETS_SYNC_HABILITADO` | `1` autoriza escrita incremental no Sheets; por padrão desativado |
+| `GOOGLE_SHEETS_SPREADSHEET_ID` | Destino opcional, padrão: nova [cópia de TESTE](https://docs.google.com/spreadsheets/d/1uV-q7QC68hNtILrL189iZ8bmbCguOmKkTt6ircYuQfs/edit) |
+| `GOOGLE_SHEETS_CLIENT_SECRET_JSON` | Caminho OAuth local, se diferente do JSON do Drive |
+| `GOOGLE_SHEETS_TOKEN_JSON` | Token OAuth próprio do Sheets, armazenado localmente, diferente do token Drive |
+| `GOOGLE_SHEETS_MAX_NFS_POR_EXECUCAO` | Máximo de novas NFs por execução, padrão 50, intervalo 1–500 |
 
 Instalação futura das bibliotecas: `pip install pynfe lxml signxml cryptography requests openpyxl`.
 
@@ -63,6 +69,39 @@ python integracoes/sefaz/fluxo_nfe_integrado.py
 ```
 
 O segundo comando mostra somente um aviso de bloqueio da SEFAZ e não efetua consulta. Os testes utilizam XMLs fictícios e **um cliente Google Drive simulado, sem rede**. O comando `--sincronizar-drive` só envia dados de fato quando o usuário configura o opt-in e o OAuth.
+
+### Relatório incremental no Google Sheets — novo destino de TESTE
+
+Planilha preparada e **separada do exemplo histórico**: [Importação SEFAZ - NF-e incremental (TESTE)](https://docs.google.com/spreadsheets/d/1uV-q7QC68hNtILrL189iZ8bmbCguOmKkTt6ircYuQfs/edit). A cópia mantém cabeçalhos, abas e formatos do modelo original; os registros históricos foram apagados **somente na cópia**, sem tocar na origem.
+
+- **NFs (10 colunas):** uma linha por chave de acesso, com emissão, número, fornecedor, CNPJ, total, parcelas, chave, dados adicionais, nome do XML e origem.
+- **Pagamentos (9 colunas):** uma linha por duplicata efetivamente informada em `cobr/dup`, incluindo vencimento, número da parcela e valor. Não inventa vencimento quando a NF-e não inclui duplicatas.
+- **Produtos (21 colunas):** uma linha por `det`, incluindo código original do fornecedor (como texto), quantidade, preço comercial unitário (`vUnCom`), tributos, `nItem` e identificador `chave:nItem`.
+- A chave fiscal tem sempre 44 dígitos e é gravada como texto; CNPJ, número da NF, código e NCM também preservam zeros à esquerda. Datas e valores são gravados como tipos numéricos formatados em pt-BR (não como texto).
+- **Idempotência:** o script verifica as chaves já existentes na aba NFs; acrescenta somente chaves novas. NFs, parcelas e produtos entram em **uma única requisição `spreadsheets.batchUpdate`**, evitando parcialidade entre abas. Se a resposta se perder após uma gravação concluída, a próxima execução detecta a chave e não duplica.
+- A própria pasta local impede duas sincronizações na mesma máquina; **instâncias em computadores diferentes podem concorrer** e não possuem trava distribuída. É necessário usar apenas um executor.
+- Arquivos XML completos são reprocessados localmente a cada execução para localizar novidades, mas nenhum histórico do Excel é excluído. XMLs de resumos/eventos são ignorados; mesma chave com conteúdos locais diferentes gera conflito e não é gravada.
+- O script valida os três cabeçalhos antes de escrever. Se alguém mudar o esquema do destino, falha sem modificar o arquivo.
+
+**Preparação no PyCharm:** instalar `pip install google-api-python-client google-auth-httplib2 google-auth-oauthlib`. Na Run Configuration do script Python, inserir as variáveis de ambiente a seguir. O acesso à nova planilha deve ser permitido à conta OAuth autorizada.
+
+```text
+GOOGLE_SHEETS_SYNC_HABILITADO=1
+GOOGLE_SHEETS_SPREADSHEET_ID=1uV-q7QC68hNtILrL189iZ8bmbCguOmKkTt6ircYuQfs
+GOOGLE_SHEETS_CLIENT_SECRET_JSON=C:\\caminho\\local\\oauth_client.json
+PASTA_PROJETO_NFE=C:\\caminho\\local\\dados_nfe
+GOOGLE_SHEETS_MAX_NFS_POR_EXECUCAO=50
+```
+
+Os XMLs devem estar em `PASTA_PROJETO_NFE/xmls_nfe/`. Execute:
+
+```sh
+python integracoes/sefaz/fluxo_nfe_integrado.py --sincronizar-planilha
+```
+
+Esse comando **não consulta, manifesta ou baixa nada da SEFAZ**: somente examina XMLs locais. Sem opt-in, retorna `BLOQUEADO` e não autentica. O primeiro acesso via OAuth pode abrir navegador. Use uma conta de testes, pois o escopo `spreadsheets` autoriza edição das planilhas acessíveis pela conta. O token é salvo localmente e não deve ser enviado ao GitHub.
+
+Quando a conexão à SEFAZ for habilitada numa revisão separada, o fluxo principal também executará essa etapa após o relatório Excel e envio Drive, **mas só quando a flag do Sheets estiver ativa**. Não existe agendamento instalado aqui: cada execução do script acrescenta, no máximo, 50 NFs novas por padrão.
 
 ## Próximas verificações antes de qualquer ativação
 
