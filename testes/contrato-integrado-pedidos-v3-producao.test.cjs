@@ -86,7 +86,8 @@ test('Consolidadora tem os IDs, flags e 13 tabelas do perfil assistido',()=>{
  assert.equal(Object.keys(vm.runInContext('CE_TABELAS',c)).length,13);
  for(const k of ['MODO_TESTES_LIVRES','AUTORIZAR_GATILHO','IMPORTAR_XMLS_AUTOMATICO',
   'PERMITIR_XML_FICTICIO','SINCRONIZAR_SALDOS_MONTAGENS_AUTOMATICO'])
-  assert.equal(cfg[k],true,k);
+  assert.equal(cfg[k],false,k);
+ assert.equal(cfg.GRAVAR_SALDOS_MONTAGENS_ASSISTIDO,true);
  for(const k of ['PUBLICAR_SALDOS','GRAVAR_SALDOS_LAB',
   'SINCRONIZAR_SALDOS_LAB_AUTOMATICO'])
   assert.equal(cfg[k],false,k);
@@ -139,7 +140,7 @@ test('Perfil assistido distingue XML fiscal e envelope de simulacao',()=>{
  c.ideMock=ide('1');
  assert.equal(vm.runInContext('ceValidarAmbienteFiscal_(ideMock,false)',c),true);
  c.ideMock=ide('2');
- assert.equal(vm.runInContext('ceValidarAmbienteFiscal_(ideMock,true)',c),true);
+ assert.throws(()=>vm.runInContext('ceValidarAmbienteFiscal_(ideMock,true)',c),/formato ficticio CEV3/);
  assert.throws(()=>vm.runInContext('ceValidarAmbienteFiscal_(ideMock,false)',c),/formato ficticio CEV3/);
  c.ideMock=ide('1');
  assert.throws(()=>vm.runInContext('ceValidarAmbienteFiscal_(ideMock,true)',c),/formato ficticio CEV3/);

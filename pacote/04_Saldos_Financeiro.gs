@@ -77,6 +77,8 @@ function ceConciliarFinanceiro_(c,chave) {
   const ultimo=completo?confirmados[confirmados.length-1]:null;
   const unidades=new Set(e.n.itens.map(i=>ceNorm_(i.unidade))),agora=old?old.data:ceAgora_();
   const registro={versao:3,ambiente:CE_CONFIG.AMBIENTE,hashXml:e.n.nf.hash,origem:'IMPORTACAO_XML',cobranca:e.n.nf.cobranca};
+  if(CE_CONFIG.AMBIENTE==='PRODUCAO')registro.dadosDeTeste=
+    CE_CONFIG.MODO_TESTES_LIVRES===true||e.n.reg.dadosDeTeste!==false;
   const row={id,chave,numero:e.n.nf.numero,cnpj:e.n.nf.cnpj,dataCompleto:ultimo?ultimo.data:'',
     itens:e.n.itens.length,qtd:unidades.size===1?ceSomar_(e.n.itens,i=>i.qtd):'',produtos:e.n.nf.produtos,
     total:e.n.nf.total,parcelas:e.parcelas.length,
@@ -868,7 +870,7 @@ function cePainelPreviaSaldosMontagensAssistida(req) {
   return ceLock_(()=>{
     const p=ceSaldosAssistidosPreparar_(ceContexto_(),req&&req.fornecedor||'TODOS');
     return {ambiente:CE_CONFIG.AMBIENTE,perfil:CE_CONFIG.PERFIL_INSTALACAO,
-      dadosDeTeste:true,modo:'PREVIA_SEM_GRAVACAO',escritaAutomatica:false,
+      dadosDeTeste:CE_CONFIG.MODO_TESTES_LIVRES===true,modo:'PREVIA_SEM_GRAVACAO',escritaAutomatica:false,
       fornecedores:p.aprovados.map(({ctx,tarefas})=>({
         fornecedor:ctx.alvo.fornecedor,cobertos:ctx.plano.prontos,
         semCobertura:tarefas.semCobertura,pendencias:tarefas.pendentesConciliacao,
@@ -896,7 +898,7 @@ function cePainelSincronizarSaldosMontagensAssistida(req) {
         motivo:String(e&&e.message||e),aviso:'Confira as células F/G antes de repetir.'});}
     });
     return {ambiente:CE_CONFIG.AMBIENTE,perfil:CE_CONFIG.PERFIL_INSTALACAO,
-      dadosDeTeste:true,escritaAutomatica:false,publicacaoComercial:false,
+      dadosDeTeste:CE_CONFIG.MODO_TESTES_LIVRES===true,escritaAutomatica:false,publicacaoComercial:false,
       resultado:bloqueados.length?'PARCIAL_OU_BLOQUEADO':'SINCRONIZADO',
       fornecedores:resultados,bloqueados,linhasAtualizadas:resultados.reduce((n,r)=>
         n+r.linhasAtualizadas,0)};

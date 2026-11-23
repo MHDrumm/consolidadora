@@ -152,6 +152,9 @@ function ceImportarXmlsSelecionados_(c,gravar,arquivos,atualizarTransito) {
     const now=ceAgora_(); if(!meta){
       meta={versao:3,tipo:'NF',ambiente:CE_CONFIG.AMBIENTE,
         xml:{hash:d.docHash,estado:'PREPARADO'},faturamento:null};
+      // Só uma importação nova sob o perfil oficial pode liberar uma NF à integração.
+      if(!row&&CE_CONFIG.AMBIENTE==='PRODUCAO'&&
+          CE_CONFIG.MODO_TESTES_LIVRES!==true&&!d.simulado)meta.dadosDeTeste=false;
       if(d.simulado){meta.simulado=true;meta.xml.origem='SIMULACAO_XML_CEV3';
         meta.nota='XML FICTICIO. SEM ASSINATURA OU PROTOCOLO SEFAZ.';}
     }

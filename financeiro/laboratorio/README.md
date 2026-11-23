@@ -1,6 +1,17 @@
 # Controle Financeiro — Laboratório, Apps Script
 
-**Status: TESTE · Não instalado automaticamente · Não é produção.**
+## Produção assistida
+
+Os mesmos quatro módulos atendem o arquivo financeiro de trabalho. Na aba Configurações, `B16=PREPARAÇÃO` libera a prévia de produção. Depois de conferir a instalação e a origem, `B16=PRODUÇÃO` libera as operações manuais. A automação em `B17` fica `INATIVA`.
+
+- Origem autorizada em produção: [Consolidadora V3](https://docs.google.com/spreadsheets/d/1igcHzQU4DYGAerIFFSBfGwk-BJffP5scvLpuO2DFxRA/edit).
+- Verifique a prévia com `financeiroPreviaImportacaoProducao()`. A rotina exige a fila `CEV3|PRODUCAO|FIN|…`, cobrança conferida e a confirmação de que a NF foi importada no perfil oficial após a atualização. Registros antigos ou marcados como teste ficam fora da importação.
+- Use **Financeiro → Importar NFs agora** para gravar parcelas pendentes. A repetição deve retornar zero novas parcelas e reconhecer as parcelas existentes.
+- Em **Fila de NFs**, preencha conta e data, marque a parcela como **Programado** e use **Financeiro → Transferir parcela programada**. O lançamento fica **Programado**.
+
+## Laboratório
+
+As instruções abaixo descrevem o perfil anterior de TESTE.
 
 Pacote independente destinado **exclusivamente** à cópia de laboratório da planilha financeira:
 

@@ -51,7 +51,7 @@ function ensaioPedido(ponto) {
       ()=>new Set(['SKU|UN']),()=> 'original',
       x=>[x.id,x.lote,x.codigo,x.unidade,x.qtd],
       (l,i,v)=>({id:i.id,lote:l.id,codigo:v.codigo,unidade:v.unidade,qtd:v.qtd}),
-      mesmo,cell,(o,r)=>JSON.stringify({registro:r}),put,()=>{},()=>{},(teste,producao)=>teste);
+      mesmo,cell,(o,r)=>JSON.stringify({registro:r}),put,()=>{},()=>{},(teste,producao)=>teste,'SEM_PEDIDO_LEGADO');
   let primeiro='',segundo='',terceiro='';
   try{aplicar(c,p);}catch(e){primeiro=e.message;}
   try{aplicar(c,p);}catch(e){segundo=e.message;}
@@ -121,7 +121,7 @@ function ensaioRecebimento(ponto) {
     'ceVerificarMovimento_','ceNum_','ceSomar_','ceRecebido_','ceQtd_',
     'ceJson_','ceMesmos_','ceMovimento_','ceAgora_','cePut_','ceCell_',
     'ceNotaCompleta_','ceAtualizarSaldos_','ceAtualizarTransitoNf_',
-    'ceConciliarFinanceiro_','ceEtiqueta_'];
+    'ceConciliarFinanceiro_','ceEtiqueta_','CE_COMPRA_SEM_PEDIDO'];
   const funcoes=new Function(...deps,corpo(modNf,'cePlanejarRecebimento_','ceNotaCompleta_')+
     '\nreturn {planejar:cePlanejarRecebimento_,aplicar:ceAplicarRecebimento_};')(
       {AMBIENTE:'TESTE',MAX_ITENS_OPERACAO:300},
@@ -137,7 +137,7 @@ function ensaioRecebimento(ponto) {
       ()=>momento,put,cell,
       context=>linhas.every(l=>recQ(context,l.item,l.pedido,'')===l.qtd),
       ()=>falha('saldos'),()=>falha('transito'),
-      ()=>{falha('financeiro');return {status:'FILA_PREPARADA_EM_TESTE'};},(teste,producao)=>teste);
+      ()=>{falha('financeiro');return {status:'FILA_PREPARADA_EM_TESTE'};},(teste,producao)=>teste,'SEM_PEDIDO_LEGADO');
   const p=funcoes.planejar(c,{chave:'CH',referencia:'REC-G2-001',
     linhas,responsavel:'OPERADOR',documento:'DOC-G2'});
   let primeiro='',segundo='',terceiro='';

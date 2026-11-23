@@ -1,15 +1,15 @@
 /**
- * CONTROLE FINANCEIRO — IMPORTACAO DIARIA DA CONSOLIDADORA V3 (LAB)
- * v1.1 | 20/11/2026 | SOMENTE TESTE | compativel com CEV3.1.2
+ * CONTROLE FINANCEIRO — IMPORTAÇÃO DA CONSOLIDADORA V3
+ * v1.2 | LAB e produção assistida em perfis separados
  *
- * INSTALAR: este arquivo pertence ao Apps Script da COPIA FINANCEIRA DE TESTE.
- * Nao instalar no Apps Script da Consolidadora ou da planilha financeira original.
+ * Instalar no Apps Script vinculado ao arquivo financeiro validado pelos IDs abaixo.
+ * Produção usa prévia e importação manual. As rotinas diárias continuam exclusivas do LAB.
  *
  * Origem (SOMENTE LEITURA):
  *   Financeiro - Fila     : uma linha por NF, com estado de disponibilidade
  *   NF - Parcelas XML     : uma linha por parcela (vencimento, valor e ID)
  *   NF - Financeiro XML   : conferencia do fornecedor, hash e total de duplicatas
- * Destino (SOMENTE TESTE): Fila de NFs!A:J da copia financeira.
+ * Destino: Fila de NFs!A:J do arquivo financeiro autorizado.
  *   A = ID normalizado; B = vencimento; C = grupo; D = numero NF/fornecedor;
  *   E = conta EM BRANCO; F = Saida; G = valor; H = Pendente;
  *   I/J = datas programada/efetivada EM BRANCO; K:M sao formulas intocadas.
@@ -52,6 +52,13 @@ const FIN_IMPORT_DIARIA_TESTE = Object.freeze({
   FUNCAO_GATILHO: 'financeiroExecutarImportacaoDiariaTeste'
 });
 
+const FIN_IMPORT_PRODUCAO = Object.freeze({
+  ...FIN_IMPORT_DIARIA_TESTE,
+  AMBIENTE: 'PRODUCAO',
+  ORIGEM_PLANILHA_ID: '1igcHzQU4DYGAerIFFSBfGwk-BJffP5scvLpuO2DFxRA',
+  ORIGEM_AUTORIZADA_ID: '1igcHzQU4DYGAerIFFSBfGwk-BJffP5scvLpuO2DFxRA'
+});
+
 // Alias para os cabecalhos esperados na Consolidadora e na planilha financeira.
 const FIN_IMPORT_CABECALHOS = Object.freeze({
   FILA: [
@@ -82,19 +89,36 @@ const FIN_IMPORT_CABECALHOS = Object.freeze({
 
 /** Prévia sem alteracoes em qualquer planilha. */
 function financeiroPreviaImportacaoDiariaTeste() {
-  const resumo = finImportPlanejar_(true);
+  return finImportPrevia_(FIN_IMPORT_DIARIA_TESTE);
+}
+
+function financeiroPreviaImportacaoProducao() {
+  return finImportPrevia_(FIN_IMPORT_PRODUCAO);
+}
+
+function finImportPrevia_(cfg) {
+  const resumo = finImportPlanejar_(true,cfg);
   Logger.log(JSON.stringify(resumo, null, 2));
   return resumo;
 }
 
 /** Execucao manual ou por gatilho horario. Nao instala nenhum gatilho. */
 function financeiroExecutarImportacaoDiariaTeste() {
+  return finImportExecutar_(FIN_IMPORT_DIARIA_TESTE);
+}
+
+/** Operação manual. O agendamento existente chama apenas o perfil TESTE. */
+function financeiroImportarNfsProducao() {
+  return finImportExecutar_(FIN_IMPORT_PRODUCAO);
+}
+
+function finImportExecutar_(cfg) {
   const lock = LockService.getDocumentLock() || LockService.getScriptLock();
   if (!lock.tryLock(30000)) throw new Error('Importacao em andamento: lock indisponivel.');
   try {
-    const plano = finImportPlanejar_(false);
-    const ss = SpreadsheetApp.openById(FIN_IMPORT_DIARIA_TESTE.DESTINO_PLANILHA_ID);
-    const sh = ss.getSheetByName(FIN_IMPORT_DIARIA_TESTE.ABA_DESTINO);
+    const plano = finImportPlanejar_(false,cfg);
+    const ss = SpreadsheetApp.openById(cfg.DESTINO_PLANILHA_ID);
+    const sh = ss.getSheetByName(cfg.ABA_DESTINO);
     if (!sh) throw new Error('Aba de destino nao encontrada.');
     const novos = plano._novos;
     if (novos.length > plano._livres.length) {
@@ -107,10 +131,10 @@ function financeiroExecutarImportacaoDiariaTeste() {
       // Preserva as colunas K:M de conferencia e as datas I:J.
       sh.getRange(row, 1, 1, 8).setValues([p.campos]);
       sh.getRange(row, 1).setNote(
-        'Importado da Consolidadora V3 LAB em '+new Date().toISOString()+'\n'+
+        'Importado da Consolidadora V3 ('+cfg.AMBIENTE+') em '+new Date().toISOString()+'\n'+
         'ID original: '+p.origemId+'\nChave: '+p.chave+'\n'+
         'ID da fila: '+p.filaId+'\nHash XML: '+p.hash+'\n'+
-        'TESTE: a conta e a programacao bancaria sao manuais.');
+        'A conta e a programação bancária são preenchidas manualmente.');
     }
     if (novos.length) SpreadsheetApp.flush();
     // Confirmar cada ID escrito antes de registrar sucesso.
@@ -121,8 +145,8 @@ function financeiroExecutarImportacaoDiariaTeste() {
         '. Reexecute somente depois de conferir os IDs; nao duplicar manualmente.');
     }
     const resultado = {
-      versao:'1.1', compatibilidade:'CEV3.1.2', ambiente:'TESTE', origem:FIN_IMPORT_DIARIA_TESTE.ORIGEM_PLANILHA_ID,
-      destino:FIN_IMPORT_DIARIA_TESTE.DESTINO_PLANILHA_ID,
+      versao:'1.2', compatibilidade:'CEV3.1.4', ambiente:cfg.AMBIENTE, origem:cfg.ORIGEM_PLANILHA_ID,
+      destino:cfg.DESTINO_PLANILHA_ID,
       data:new Date().toISOString(), status:plano.bloqueados.length?'IMPORTACAO_COM_PENDENCIAS':'IMPORTACAO_OK',
       filasLidas:plano.filasLidas, nfsHabilitadas:plano.nfsHabilitadas,
       parcelasElegiveis:plano.parcelasElegiveis, inseridas:novos.length,
@@ -132,7 +156,7 @@ function financeiroExecutarImportacaoDiariaTeste() {
     };
     // Reutiliza o gatilho diário instalado para gerar previsões, SEM programar pagamentos.
     // Falha da agenda não invalida a importação fiscal já concluída.
-    if (typeof finProvGerarAgendaInterna_ === 'function') {
+    if (cfg.AMBIENTE==='TESTE'&&typeof finProvGerarAgendaInterna_ === 'function') {
       try {
         resultado.agendaProvisoes=finProvGerarAgendaInterna_(ss,false);
         if (typeof finProvSincronizarInterna_ === 'function')
@@ -197,15 +221,20 @@ function financeiroDiagnosticoImportacaoDiariaTeste() {
   return r;
 }
 
-function finImportChecarAmbiente_() {
-  const c=FIN_IMPORT_DIARIA_TESTE;
-  if (c.AMBIENTE!=='TESTE' || c.ORIGEM_PLANILHA_ID!==c.ORIGEM_AUTORIZADA_ID ||
+function finImportChecarAmbiente_(c=FIN_IMPORT_DIARIA_TESTE,previa=false) {
+  if (c.ORIGEM_PLANILHA_ID!==c.ORIGEM_AUTORIZADA_ID ||
       c.ORIGEM_PLANILHA_ID===c.DESTINO_PLANILHA_ID)
-    throw new Error('Bloqueado: origem/destino fora do LAB autorizado.');
+    throw new Error('Bloqueado: origem ou destino fora do perfil autorizado.');
+  if(c.AMBIENTE==='PRODUCAO'){
+    const vinculo=SpreadsheetApp.getActiveSpreadsheet();
+    if(!vinculo||vinculo.getId()!==c.DESTINO_PLANILHA_ID)
+      throw new Error('Execute no Apps Script vinculado ao Controle Financeiro autorizado.');
+  }
   const ss=SpreadsheetApp.openById(c.DESTINO_PLANILHA_ID);
   const cfg=ss.getSheetByName(c.ABA_CONFIG);
-  if (!cfg || String(cfg.getRange('B16').getValue()).trim()!=='TESTE')
-    throw new Error('Planilha financeira nao esta marcada como TESTE em Configuracoes!B16.');
+  const ambiente=cfg?finImportNormalizar_(cfg.getRange('B16').getValue()):'';
+  if(ambiente!==c.AMBIENTE&&!(previa&&c.AMBIENTE==='PRODUCAO'&&ambiente==='PREPARACAO'))
+    throw new Error('Configurações!B16 precisa corresponder ao perfil '+c.AMBIENTE+'.');
   return ss;
 }
 function finImportNormalizar_(v) {
@@ -272,8 +301,9 @@ function finImportLer_(ss,nome,cabecalhos) {
  * O status legado "SIMULACAO - NAO ENVIAR · CEV3" era usado pelo LAB
  * indistintamente; so e permitido com comprovacao adicional de XML autorizado.
  */
-function finImportStatusAceito_(s) {
+function finImportStatusAceito_(s,ambiente) {
   const n=finImportNormalizar_(s);
+  if(ambiente==='PRODUCAO')return n==='DISPONIVEL PARA CONFERENCIA';
   if(!n || /PENDENTE|BLOQUEAD|CANCELAD|ERRO|NAO PROCESSAR/.test(n))return false;
   if(n==='SIMULACAO - NAO ENVIAR · CEV3')return true; // legado: segunda verificacao fiscal obrigatoria
   if(/SIMULACAO/.test(n))return false;
@@ -294,9 +324,8 @@ function finImportDocumentoAutorizado_(nf,obs) {
   if(obs.cobranca && finImportNormalizar_(obs.cobranca)!=='PARCELAS CONFERIDAS')return false;
   return true;
 }
-function finImportPlanejar_(previa) {
-  const cfg=FIN_IMPORT_DIARIA_TESTE;
-  const ss=finImportChecarAmbiente_();
+function finImportPlanejar_(previa,cfg=FIN_IMPORT_DIARIA_TESTE) {
+  const ss=finImportChecarAmbiente_(cfg,previa);
   const origem=SpreadsheetApp.openById(cfg.ORIGEM_PLANILHA_ID);
   if(origem.getId()!==cfg.ORIGEM_AUTORIZADA_ID)throw new Error('Origem nao autorizada.');
   const filas=finImportLer_(origem,cfg.ABA_FILA_ORIGEM,FIN_IMPORT_CABECALHOS.FILA);
@@ -344,16 +373,21 @@ function finImportPlanejar_(previa) {
     if(!idFila||!chave)continue;
     if(filaIds.has(idFila)){bloqueados.push({nf:chave,motivo:'ID Fila duplicado'});continue;}
     filaIds.add(idFila);
-    if(!/^CEV3\|TESTE\|FIN\|[0-9]{44}$/.test(idFila) || idFila!=='CEV3|TESTE|FIN|'+chave){
-      bloqueados.push({nf:chave,motivo:'Fila nao e CEV3 TESTE ou chave diverge'});continue;
+    if(!/^[0-9]{44}$/.test(chave)||idFila!=='CEV3|'+cfg.AMBIENTE+'|FIN|'+chave){
+      bloqueados.push({nf:chave,motivo:'Fila CEV3 fora do ambiente autorizado ou chave divergente'});continue;
     }
-    if(!finImportStatusAceito_(linha[11])){
+    if(!finImportStatusAceito_(linha[11],cfg.AMBIENTE)){
       bloqueados.push({nf:chave,motivo:'Status nao disponivel para importar: '+finImportTexto_(linha[11]).slice(0,90)});continue;
     }
     let obs;
     try{obs=JSON.parse(String(linha[14]||''));}catch(e){bloqueados.push({nf:chave,motivo:'Metadados da fila invalidos'});continue;}
-    if(obs.ambiente!=='TESTE' || !finImportTexto_(obs.hashXml)){
-      bloqueados.push({nf:chave,motivo:'Metadados nao pertencem ao TESTE ou sem hash'});continue;
+    if(!obs||obs.ambiente!==cfg.AMBIENTE||!finImportTexto_(obs.hashXml)){
+      bloqueados.push({nf:chave,motivo:'Metadados de outro ambiente ou sem hash'});continue;
+    }
+    if(cfg.AMBIENTE==='PRODUCAO'&&
+      (obs.versao!==3||obs.dadosDeTeste!==false||obs.origem!=='IMPORTACAO_XML'||
+        finImportNormalizar_(obs.cobranca)!=='PARCELAS CONFERIDAS')){
+      bloqueados.push({nf:chave,motivo:'NF sem confirmação de origem na produção assistida'});continue;
     }
     const nf=nfMap.get(chave);const ps=partMap.get(chave)||[];
     if(!nf){bloqueados.push({nf:chave,motivo:'NF nao encontrada em NF - Financeiro XML'});continue;}
@@ -414,7 +448,7 @@ function finImportPlanejar_(previa) {
   }
   // Se o lote precisa de mais vagas do que ha, abortar SEM escrever parcialmente.
   if(novos.length>livres.length)throw new Error('Fila sem capacidade para '+novos.length+' novas parcelas. Livres: '+livres.length+'.');
-  const resultado={versao:'1.1',compatibilidade:'CEV3.1.2',modo:previa?'SOMENTE_PREVIA':'IMPORTAR',ambiente:'TESTE',
+  const resultado={versao:'1.2',compatibilidade:'CEV3.1.4',modo:previa?'SOMENTE_PREVIA':'IMPORTAR',ambiente:cfg.AMBIENTE,
     origem:cfg.ORIGEM_PLANILHA_ID,destino:cfg.DESTINO_PLANILHA_ID,
     filasLidas:filas.length,nfsHabilitadas:habilitadas,parcelasElegiveis:totalElegiveis,
     novas:novos.length,jaExistentes,bloqueados,livres:livres.length,totalNaFila:existentes.size,
@@ -435,7 +469,7 @@ function finImportRegistrarLog_(ss,resultado) {
       ]]);
       sh.setFrozenRows(1);
     }
-    sh.appendRow([new Date(),'TESTE',resultado.status,resultado.filasLidas,
+    sh.appendRow([new Date(),resultado.ambiente,resultado.status,resultado.filasLidas,
       resultado.inseridas,resultado.jaExistentes,resultado.bloqueadas,
       JSON.stringify(resultado.motivos).slice(0,35000)]);
   }catch(err){Logger.log('Falha somente no log de importacao: '+String(err));}

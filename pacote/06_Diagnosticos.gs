@@ -316,12 +316,12 @@ function testarRegrasConsolidadoraV3() {
   });
   teste('Modo livre exige isolamento e publicacao comercial generica desligada',()=>{
     ceAssert_(CE_CONFIG.PUBLICAR_SALDOS===false,'Publicacao comercial generica habilitada.');
-    ceAssert_(CE_CONFIG.PERFIL_INSTALACAO!=='PRODUCAO_ASSISTIDA'||
-      CE_CONFIG.MODO_TESTES_LIVRES===true&&
-      CE_CONFIG.IMPORTAR_XMLS_AUTOMATICO===true&&
-      CE_CONFIG.PERMITIR_XML_FICTICIO===true&&
-      CE_CONFIG.SINCRONIZAR_SALDOS_MONTAGENS_AUTOMATICO===true,
-      'Funcionalidades de testes livres incompletas.');
+    if(CE_CONFIG.PERFIL_INSTALACAO==='PRODUCAO_ASSISTIDA'){
+      const livre=CE_CONFIG.MODO_TESTES_LIVRES===true;
+      ceAssert_([CE_CONFIG.IMPORTAR_XMLS_AUTOMATICO,CE_CONFIG.PERMITIR_XML_FICTICIO,
+        CE_CONFIG.SINCRONIZAR_SALDOS_MONTAGENS_AUTOMATICO,CE_CONFIG.AUTORIZAR_GATILHO]
+        .every(flag=>flag===livre),'Configuração incompatível com o modo de operação.');
+    }
   });
 
   const r={modo:'TESTES_EM_MEMORIA',total:testes.length,aprovados:testes.filter(t=>t.ok).length,falhas:testes.filter(t=>!t.ok),dadosAlterados:0};
