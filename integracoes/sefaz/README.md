@@ -7,7 +7,7 @@ Utilitário Python independente do pacote Google Apps Script. O script foi forne
 - **SEFAZ desativada no código:** `INTEGRACAO_SEFAZ_HABILITADA = False` impede consulta, manifestação e download, inclusive no ambiente fiscal de homologação. A rotina principal termina antes de criar conexão.
 - **Google Drive com envio opcional:** `drive_upload.py` envia XMLs completos de NF-e para a pasta solicitada **somente** com `GOOGLE_DRIVE_UPLOAD_HABILITADO=1`, credenciais OAuth configuradas e execução explícita. Sem a variável, não ocorre autenticação nem upload. A V3 não recebe XMLs automaticamente; o fluxo de importação manual permanece inalterado.
 - **Google Sheets incremental opcional:** `sheets_sync.py` mantém uma planilha acumulada com abas `NFs`, `Pagamentos` e `Produtos`. Exige `GOOGLE_SHEETS_SYNC_HABILITADO=1` e OAuth; nunca publica saldos ou altera o financeiro da Consolidadora.
-- **Consolidadora V3 isolada:** não acessa planilhas, Apps Script, estoque ou saldos da Consolidadora. A única escrita externa possível é o envio de XMLs à pasta Drive, com opt-in explícito.
+- **Consolidadora V3 isolada:** não acessa o Apps Script, estoque, saldos nem financeiro. As escritas externas independentes são o envio de XMLs ao Drive e o registro no Google Sheets **de testes**, cada uma com opt-in explícito.
 - É um script Python independente do Apps Script. O envio local ao Drive pode ser ativado para ensaio controlado; **a conexão SEFAZ segue bloqueada**.
 
 ## Configuração prevista (não necessária para os testes offline)
@@ -101,7 +101,68 @@ python integracoes/sefaz/fluxo_nfe_integrado.py --sincronizar-planilha
 
 Esse comando **não consulta, manifesta ou baixa nada da SEFAZ**: somente examina XMLs locais. Sem opt-in, retorna `BLOQUEADO` e não autentica. O primeiro acesso via OAuth pode abrir navegador. Use uma conta de testes, pois o escopo `spreadsheets` autoriza edição das planilhas acessíveis pela conta. O token é salvo localmente e não deve ser enviado ao GitHub.
 
-Quando a conexão à SEFAZ for habilitada numa revisão separada, o fluxo principal também executará essa etapa após o relatório Excel e envio Drive, **mas só quando a flag do Sheets estiver ativa**. Não existe agendamento instalado aqui: cada execução do script acrescenta, no máximo, 50 NFs novas por padrão.
+Quando a conexão à SEFAZ for habilitada numa revisão separada, o fluxo principal usará o mesmo pipeline coordenado quando **as duas** flags Google estiverem ativas. Não existe agendamento instalado aqui: cada execução do script acrescenta, no máximo, 50 NFs novas por padrão.
+
+## Pipeline único de Google Drive + Sheets (sem SEFAZ)
+
+Após validar separadamente o envio ao Drive e a escrita da planilha, a execução dos **dois** serviços pode ser feita em um só comando:
+
+```bash
+python fluxo_nfe_integrado.py --sincronizar-google
+```
+
+Esse modo usa somente os XMLs já existentes em `PASTA_PROJETO_NFE/xmls_nfe/`, executando:
+
+1. Pré-validação do diretório local: chave fiscal de 44 dígitos e recusa de XMLs com a mesma chave mas conteúdos divergentes.
+2. Upload idempotente de XMLs completos no Drive configurado (sem alterar arquivos locais).
+3. Se não houver conflito de upload, atualização idempotente de `NFs`, `Pagamentos` e `Produtos` no Sheets.
+
+**As duas flags são obrigatórias:** `GOOGLE_DRIVE_UPLOAD_HABILITADO=1` **e** `GOOGLE_SHEETS_SYNC_HABILITADO=1`. Se qualquer uma estiver desativada, o comando integrado não autentica nem escreve em nenhum serviço. Os comandos individuais antigos continuam disponíveis.
+
+Resultado de cada execução:
+
+| Status | Significado |
+| --- | --- |
+| `SINCRONIZADO` | Drive e Sheets executados, com ao menos uma mudança |
+| `SEM_NOVIDADES` | Nenhuma inclusão nova nos dois destinos |
+| `PARCIAL` | Lote foi processado, mas existem notas acima do limite incremental do Sheets (padrão 50) |
+| `BLOQUEADO` | Flags necessárias desligadas |
+| `SEM_XMLS_COMPLETOS` | Nenhum XML de NF-e completa encontrado no diretório |
+| `CONFLITOS_DRIVE` / `CONFLITOS_PLANILHA` | Divergência a investigar antes de prosseguir |
+| `PENDENCIA_SHEETS` / `BLOQUEADO_DRIVE` | Etapa não pôde ser concluída |
+
+Se o Drive gravar com sucesso, mas o Sheets falhar, **não há transação global entre os serviços**. Por isso, a próxima execução retoma a partir dos registros remotos: o Drive compara chave e hash; o Sheets verifica a chave antes de acrescentar. Não é necessário apagar os registros que já foram gravados. A sincronização é controlada por uma trava local e pressupõe um único executor para a mesma pasta/planilha.
+
+**Importante:** `--sincronizar-google` **não** executa NSU, manifestação, downloads, Excel, Apps Script ou movimento de estoque. Os comandos antigos `--sincronizar-drive` e `--sincronizar-planilha` permanecem independentes.
+
+### Pré-produção da consulta por NSU
+
+O NSU existente no Python ainda está intencionalmente **bloqueado** por `INTEGRACAO_SEFAZ_HABILITADA=False`. Para auditar **sem consultar a SEFAZ**, execute:
+
+```bash
+python fluxo_nfe_integrado.py --diagnosticar-nsu
+```
+
+O diagnóstico consulta apenas os arquivos locais de checkpoint e restrição, e indica se há configurações de certificado/CNPJ ausentes. Nunca exibe senha ou conteúdo do certificado. `nsu_guard.py` adiciona proteção preparada para consultas futuras: 65 minutos de pausa após cStat 137, cStat 656 ou fim do backlog (ultNSU=maxNSU), checkpoint a cada página salva, detecção de NSU sem avanço e limite máximo de 50 páginas por execução. A API fiscal **não foi ligada** nesta alteração.
+
+**Antes de liberar consultas reais:** validar com XMLs e respostas simuladas, revisar regras vigentes da NT 2014.002, testar certificado no ambiente fiscal correto, resolver possíveis consultas simultâneas por contabilidade/outros sistemas para o mesmo CNPJ e estabelecer um ponto inicial de NSU autorizado. A trava local não protege entre computadores diferentes. O agendamento de consultas SEFAZ não deve ser ativado antes dessa revisão.
+
+### Agendamento preparado somente para Google (opcional, não instalado)
+
+Existe um exemplo Linux `integracoes/sefaz/exemplos/sincronizar_google_agendado.sh` que usa `flock` para impedir sobreposição e chama somente `--sincronizar-google`. **Nenhum cron ou serviço de fundo foi instalado ou habilitado** pelo projeto.
+
+O PyCharm não compartilha as suas variáveis com `cron`. Para usar o exemplo no futuro, crie um arquivo **local e privado**, fora do Git, com `chmod 600`, contendo caminhos absolutos como:
+
+```sh
+GOOGLE_DRIVE_UPLOAD_HABILITADO=1
+GOOGLE_SHEETS_SYNC_HABILITADO=1
+GOOGLE_DRIVE_CLIENT_SECRET_JSON=/caminho/cliente_oauth.json
+GOOGLE_SHEETS_CLIENT_SECRET_JSON=/caminho/cliente_oauth.json
+PASTA_PROJETO_NFE=/caminho/dados_nfe
+PYTHON_BIN=/caminho/projeto/.venv/bin/python
+```
+
+Somente **após** testar o pipeline no terminal, pode-se agendar o exemplo no Linux (por exemplo, a cada duas horas). A frequência ilustrativa diz respeito **somente aos XMLs locais para Google** e não constitui autorização para consultas à SEFAZ.
 
 ## Próximas verificações antes de qualquer ativação
 

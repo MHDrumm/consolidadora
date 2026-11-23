@@ -14,6 +14,7 @@ Este script junta os dois fluxos:
 7) Quando autorizado, envia os XMLs completos à pasta configurada do Google Drive.
 8) Quando autorizado, atualiza incrementalmente NFs, Pagamentos e Produtos no Sheets.
    --sincronizar-drive e --sincronizar-planilha funcionam sem consultar a SEFAZ.
+9) --sincronizar-google executa Drive e Sheets na mesma rotina, sem consulta SEFAZ.
 
 Melhoria importante:
 - O controle de "já planilhado" é separado do controle de "já manifestado".
@@ -78,6 +79,8 @@ PASTA_SAIDA = os.environ.get("PASTA_SAIDA_NFE", os.path.join(PASTA_PROJETO, "rel
 
 # Controle do NSU da SEFAZ.
 ARQUIVO_NSU = os.path.join(PASTA_PROJETO, "ultimo_nsu.json")
+# Guardião local da periodicidade: cStat 137/656 e término do lote NSU.
+ARQUIVO_GUARDA_NSU = os.path.join(PASTA_PROJETO, "controle_intervalo_nsu.json")
 
 # Controle das manifestações já enviadas.
 ARQUIVO_MANIFESTADAS = os.path.join(PASTA_PROJETO, "chaves_manifestadas.json")
@@ -379,15 +382,29 @@ def carregar_ultimo_nsu() -> int:
 
 
 def salvar_ultimo_nsu(nsu: int):
-    salvar_json(
-        ARQUIVO_NSU,
-        {
-            "ultimo_nsu": int(nsu),
-            "ultima_atualizacao": datetime.now().isoformat(),
-        },
-    )
+    """Grava checkpoint NSU por página, falhando se não puder persistir.
 
-    logger.info(f"NSU {nsu} salvo em {ARQUIVO_NSU}")
+    Nunca avançar consultas sem confirmar o estado local: em erro de escrita
+    a exceção interrompe a paginação, sem silenciar a falha.
+    """
+    nsu = int(nsu)
+    if nsu < 0:
+        raise ValueError("NSU negativo não pode ser gravado")
+    destino = Path(ARQUIVO_NSU)
+    destino.parent.mkdir(parents=True, exist_ok=True)
+    temporario = destino.with_name(destino.name + ".tmp")
+    try:
+        with temporario.open("w", encoding="utf-8") as arquivo:
+            json.dump(
+                {"ultimo_nsu": nsu, "ultima_atualizacao": datetime.now().isoformat()},
+                arquivo, indent=2, ensure_ascii=False,
+            )
+            arquivo.flush()
+            os.fsync(arquivo.fileno())
+        os.replace(temporario, destino)
+    finally:
+        temporario.unlink(missing_ok=True)
+    logger.info("Checkpoint NSU %s confirmado em %s", nsu, ARQUIVO_NSU)
 
 
 def carregar_manifestadas() -> dict:
@@ -481,6 +498,10 @@ def consultar_dfe_ambiente_nacional(
     pasta: str,
 ) -> int:
     exigir_integracao_sefaz_habilitada()
+    from nsu_guard import verificar_intervalo, registrar_resultado
+    # Confere a restrição ANTES de instanciar uma consulta: sem redes.
+    verificar_intervalo(ARQUIVO_GUARDA_NSU)
+
     logger.info("=" * 60)
     logger.info(
         "CONSULTA DFe - NF-e EMITIDAS PARA O CNPJ "
@@ -495,6 +516,7 @@ def consultar_dfe_ambiente_nacional(
     total_outros = 0
     chaves_processadas = set()
     pagina = 1
+    max_paginas = 50  # Lotes grandes continuam em próxima execução autorizada.
 
     while True:
         logger.info(
@@ -521,6 +543,11 @@ def consultar_dfe_ambiente_nacional(
 
         documentos, ult_nsu, max_nsu, c_stat = parse_resposta_dfe(xml_texto)
 
+        # Persistir a suspensão antes de decidir por nova consulta.
+        registrar_resultado(
+            ARQUIVO_GUARDA_NSU, c_stat, ult_nsu, max_nsu,
+        )
+
         if c_stat == "137":
             logger.info("Nenhum documento localizado (cStat=137).")
             # O Ambiente Nacional exige que a próxima consulta use
@@ -543,15 +570,17 @@ def consultar_dfe_ambiente_nacional(
             logger.warning(
                 f"Resposta inesperada da SEFAZ (cStat={c_stat}). Encerrando."
             )
-            # IMPORTANTE: em erro/rejeição, não avançar o NSU.
-            # O valor persistido deve continuar sendo o último ultNSU
-            # confirmado com sucesso pela SEFAZ.
-            return nsu_inicial
+            # Não retroceder se alguma página já foi validada e persistida.
+            return nsu_atual
 
         if not documentos:
             logger.info("Nenhum documento encontrado nesta página.")
             if ult_nsu:
-                nsu_atual = int(ult_nsu)
+                novo = int(ult_nsu)
+                if novo < nsu_atual:
+                    raise RuntimeError("ultNSU retrocedeu; checkpoint preservado")
+                nsu_atual = novo
+                salvar_ultimo_nsu(nsu_atual)
             break
 
         logger.info(f"  Documentos nesta página: {len(documentos)}")
@@ -614,12 +643,26 @@ def consultar_dfe_ambiente_nacional(
 
         if ult_nsu:
             # Próxima consulta deve partir exatamente do ultNSU retornado.
-            nsu_atual = int(ult_nsu)
+            novo = int(ult_nsu)
+            if novo < nsu_atual:
+                raise RuntimeError("ultNSU retrocedeu; checkpoint preservado")
+            # Somente após salvar os arquivos dessa página avançamos o NSU.
+            salvar_ultimo_nsu(novo)
+            if novo == nsu_atual and not (
+                max_nsu and str(max_nsu).isdigit() and novo == int(max_nsu)
+            ):
+                logger.warning("NSU não avançou; encerrando para evitar consultas repetidas.")
+                break
+            nsu_atual = novo
         else:
             break
 
-        if ult_nsu and max_nsu and ult_nsu == max_nsu:
+        if ult_nsu and max_nsu and str(ult_nsu).isdigit() and str(max_nsu).isdigit() and int(ult_nsu) == int(max_nsu):
             logger.info("Sincronização completa (ultNSU == maxNSU).")
+            break
+
+        if pagina >= max_paginas:
+            logger.info("Limite seguro de %s páginas atingido; restante na próxima execução.", max_paginas)
             break
 
         pagina += 1
@@ -1859,7 +1902,26 @@ def gerar_relatorio_incremental():
 # FLUXO INTEGRADO
 # ============================================================================
 
-def main(somente_drive=False, somente_planilha=False):
+def main(somente_drive=False, somente_planilha=False, somente_google=False,
+         somente_diagnostico_nsu=False):
+    if somente_diagnostico_nsu:
+        from nsu_guard import diagnosticar
+        resultado = diagnosticar(
+            ARQUIVO_NSU, ARQUIVO_GUARDA_NSU, INTEGRACAO_SEFAZ_HABILITADA,
+            CNPJ, CERTIFICADO_PFX, SENHA_CERTIFICADO,
+        )
+        logger.info("Diagnóstico local NSU (SEM CONSULTA SEFAZ): %s", resultado)
+        return resultado
+
+    if somente_google:
+        # Modo único de ensaio: upload de XMLs locais seguido do registro no Sheets.
+        from pipeline_google import sincronizar_google
+        resumo = sincronizar_google(
+            PASTA_DOWNLOAD, eh_nfe_completa, extrair_chave_acesso, processar_arquivo,
+        )
+        logger.info("Sincronização unificada Google (XMLs locais): %s", resumo)
+        return resumo
+
     if somente_planilha:
         # Sincronização de XMLs locais, independente da consulta SEFAZ.
         from sheets_sync import sincronizar_xmls_planilha
@@ -1995,28 +2057,40 @@ def main(somente_drive=False, somente_planilha=False):
             f"Falha na geração do relatório: {e}"
         )
 
-    # ETAPA 4 - Envio opt-in dos XMLs completos para o Drive.
-    # Requer GOOGLE_DRIVE_UPLOAD_HABILITADO=1 e credenciais OAuth locais.
-    try:
-        from drive_upload import sincronizar_xmls_drive
-        resumo_drive = sincronizar_xmls_drive(
-            PASTA_DOWNLOAD, eh_nfe_completa, extrair_chave_acesso,
-        )
-        logger.info("Sincronização Drive: %s", resumo_drive)
-    except Exception as e:
-        logger.exception("Falha na sincronização com Google Drive: %s", e)
+    # ETAPAS 4+5 - O pipeline coordenado vem após a coleta de XMLs.
+    # Ambos habilitados: publica Drive e então Sheets; conflito no Drive
+    # bloqueia Sheets. Só um habilitado: mantém a operação independente.
+    from drive_upload import integracao_drive_habilitada
+    from sheets_sync import integracao_sheets_habilitada
 
-    # ETAPA 5 - Registros incrementais por chave de NF nas três abas Sheets.
-    # Não usa o controle de planilhadas Excel; faz deduplicação no destino.
-    # Sempre bloqueada sem GOOGLE_SHEETS_SYNC_HABILITADO=1.
-    try:
-        from sheets_sync import sincronizar_xmls_planilha
-        resumo_sheets = sincronizar_xmls_planilha(
-            PASTA_DOWNLOAD, processar_arquivo,
-        )
-        logger.info("Sincronização Sheets: %s", resumo_sheets)
-    except Exception as e:
-        logger.exception("Falha na sincronização incremental Sheets: %s", e)
+    if integracao_drive_habilitada() and integracao_sheets_habilitada():
+        try:
+            from pipeline_google import sincronizar_google
+            resumo_google = sincronizar_google(
+                PASTA_DOWNLOAD, eh_nfe_completa, extrair_chave_acesso, processar_arquivo,
+            )
+            logger.info("Sincronização Google (Drive + Sheets): %s", resumo_google)
+            if resumo_google["status"] not in ("SINCRONIZADO", "SEM_NOVIDADES", "PARCIAL"):
+                logger.error("Integrações Google com pendências: %s", resumo_google)
+        except Exception as e:
+            logger.exception("Falha no pipeline integrado Google: %s", e)
+    else:
+        if integracao_drive_habilitada():
+            try:
+                from drive_upload import sincronizar_xmls_drive
+                resumo_drive = sincronizar_xmls_drive(
+                    PASTA_DOWNLOAD, eh_nfe_completa, extrair_chave_acesso,
+                )
+                logger.info("Sincronização Drive: %s", resumo_drive)
+            except Exception as e:
+                logger.exception("Falha na sincronização com Google Drive: %s", e)
+        if integracao_sheets_habilitada():
+            try:
+                from sheets_sync import sincronizar_xmls_planilha
+                resumo_sheets = sincronizar_xmls_planilha(PASTA_DOWNLOAD, processar_arquivo)
+                logger.info("Sincronização Sheets: %s", resumo_sheets)
+            except Exception as e:
+                logger.exception("Falha na sincronização incremental Sheets: %s", e)
 
     logger.info("=" * 70)
     logger.info(
@@ -2040,9 +2114,17 @@ if __name__ == "__main__":
         resultado = main(somente_planilha=True)
         if resultado.get("status") == "BLOQUEADO":
             raise SystemExit(2)
+    elif sys.argv[1:] == ["--sincronizar-google"]:
+        resultado = main(somente_google=True)
+        if resultado.get("status") not in ("SINCRONIZADO", "SEM_NOVIDADES", "PARCIAL"):
+            raise SystemExit(2)
+    elif sys.argv[1:] == ["--diagnosticar-nsu"]:
+        main(somente_diagnostico_nsu=True)
     elif len(sys.argv) == 1:
         main()
     else:
         raise SystemExit(
-            "Uso: python fluxo_nfe_integrado.py [--sincronizar-drive | --sincronizar-planilha]"
+            "Uso: python fluxo_nfe_integrado.py "
+            "[--sincronizar-drive | --sincronizar-planilha | "
+            "--sincronizar-google | --diagnosticar-nsu]"
         )
