@@ -20,6 +20,7 @@ Utilitário Python independente do pacote Google Apps Script. O script foi forne
 | `UF_DESTINATARIO` | Unidade federativa (padrão: RS) |
 | `SEFAZ_CONSULTA_MANUAL_HABILITADA` | `1` libera o fluxo fiscal **somente** quando executado com `--atualizar-nfe` |
 | `SEFAZ_AMBIENTE` | Exige `producao` para os históricos reais da instalação antiga; homologação precisaria de pasta de estado própria |
+| `SEFAZ_CA_BUNDLE` | Opcional: caminho para arquivo PEM com autoridades certificadoras confiáveis para validar o servidor HTTPS da SEFAZ; vazio usa a cadeia padrão do Python/Requests. **Não** informe o arquivo PFX aqui. |
 | `PASTA_PROJETO_NFE` | Pasta local dos XMLs, controles e logs |
 | `PASTA_SAIDA_NFE` | Pasta dos relatórios Excel |
 | `GOOGLE_DRIVE_FOLDER_ID` | ID opcional para substituir o destino padrão `1EC43U2jyUUBV9aM2a-TzuV5exoqsNKIF` |
@@ -150,6 +151,12 @@ python fluxo_nfe_integrado.py --atualizar-nfe
 ```
 
 O comando valida o CNPJ do certificado, presença e formato dos históricos e eventual intervalo de segurança antes de autorizar a conexão. A seguir executa **SEFAZ por NSU → Ciência da Operação (para resumos pendentes) → XML completo → Excel incremental → Drive + Sheets**, quando habilitados. Finalizada a execução, o bloqueio fiscal volta a ficar ativo.
+
+**HTTPS com verificação de servidor:** a PyNFe distribuída possui `verify=False` na implementação de `ComunicacaoSefaz._post`. O adaptador local `sefaz_tls.py` substitui **apenas o transporte HTTP dessa classe**, sem editar a biblioteca, manter `verify=False` ou ocultar avisos do urllib3. O certificado A1 continua sendo usado para autenticação do cliente (mTLS); `requests` valida também o certificado apresentado pelo **servidor**.
+
+Por padrão, a requisição usa `verify=True` e o conjunto padrão de ACs confiáveis do Requests. Se a SEFAZ falhar por cadeia de certificação desconhecida, obtenha a cadeia PEM oficial/confiável e configure `SEFAZ_CA_BUNDLE=/caminho/seguro/cadeia-sefaz.pem` no PyCharm; **não** desabilite a verificação nem utilize `certificado_2026.pfx` como arquivo de ACs. Se a validação falhar, a execução para com erro, **não avança o NSU e não envia manifestações novas**. A correção foi testada com simulações offline; a compatibilidade da cadeia do servidor real precisa ser observada na primeira execução local.
+
+**Checkpoint NSU:** durante respostas `cStat=138`, cada página salva o checkpoint após persistir os XMLs. Ao finalizar, o processo só grava o NSU novamente se um retorno terminal o tiver avançado sem gravação prévia; isso remove a duplicação de gravação observada. Nenhum histórico é reiniciado. Caso a comunicação falhe, o processo para sem concluir outras etapas fiscais, e a execução manual retornará erro.
 
 O histórico de manifestações aceita os registros antigos com valores de data em texto e os registros mais recentes em dicionário; a deduplicação utiliza as chaves, não o formato do valor. A ausência ou corrupção de um dos três arquivos históricos impede a execução fiscal, em vez de reiniciar o NSU ou refazer silenciosamente manifestações. **Os arquivos de histórico, XMLs, certificado, tokens e log são locais e não devem ser versionados no GitHub.**
 
