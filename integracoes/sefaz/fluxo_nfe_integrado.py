@@ -14,6 +14,7 @@ Este script junta os dois fluxos:
 7) Quando autorizado, envia os XMLs completos à pasta configurada do Google Drive.
 8) Quando autorizado, atualiza incrementalmente NFs, Pagamentos e Produtos no Sheets.
    --sincronizar-drive e --sincronizar-planilha funcionam sem consultar a SEFAZ.
+9) --sincronizar-google executa Drive e Sheets na mesma rotina, sem consulta SEFAZ.
 
 Melhoria importante:
 - O controle de "já planilhado" é separado do controle de "já manifestado".
@@ -1859,7 +1860,16 @@ def gerar_relatorio_incremental():
 # FLUXO INTEGRADO
 # ============================================================================
 
-def main(somente_drive=False, somente_planilha=False):
+def main(somente_drive=False, somente_planilha=False, somente_google=False):
+    if somente_google:
+        # Modo único de ensaio: upload de XMLs locais seguido do registro no Sheets.
+        from pipeline_google import sincronizar_google
+        resumo = sincronizar_google(
+            PASTA_DOWNLOAD, eh_nfe_completa, extrair_chave_acesso, processar_arquivo,
+        )
+        logger.info("Sincronização unificada Google (XMLs locais): %s", resumo)
+        return resumo
+
     if somente_planilha:
         # Sincronização de XMLs locais, independente da consulta SEFAZ.
         from sheets_sync import sincronizar_xmls_planilha
@@ -1995,28 +2005,40 @@ def main(somente_drive=False, somente_planilha=False):
             f"Falha na geração do relatório: {e}"
         )
 
-    # ETAPA 4 - Envio opt-in dos XMLs completos para o Drive.
-    # Requer GOOGLE_DRIVE_UPLOAD_HABILITADO=1 e credenciais OAuth locais.
-    try:
-        from drive_upload import sincronizar_xmls_drive
-        resumo_drive = sincronizar_xmls_drive(
-            PASTA_DOWNLOAD, eh_nfe_completa, extrair_chave_acesso,
-        )
-        logger.info("Sincronização Drive: %s", resumo_drive)
-    except Exception as e:
-        logger.exception("Falha na sincronização com Google Drive: %s", e)
+    # ETAPAS 4+5 - O pipeline coordenado vem após a coleta de XMLs.
+    # Ambos habilitados: publica Drive e então Sheets; conflito no Drive
+    # bloqueia Sheets. Só um habilitado: mantém a operação independente.
+    from drive_upload import integracao_drive_habilitada
+    from sheets_sync import integracao_sheets_habilitada
 
-    # ETAPA 5 - Registros incrementais por chave de NF nas três abas Sheets.
-    # Não usa o controle de planilhadas Excel; faz deduplicação no destino.
-    # Sempre bloqueada sem GOOGLE_SHEETS_SYNC_HABILITADO=1.
-    try:
-        from sheets_sync import sincronizar_xmls_planilha
-        resumo_sheets = sincronizar_xmls_planilha(
-            PASTA_DOWNLOAD, processar_arquivo,
-        )
-        logger.info("Sincronização Sheets: %s", resumo_sheets)
-    except Exception as e:
-        logger.exception("Falha na sincronização incremental Sheets: %s", e)
+    if integracao_drive_habilitada() and integracao_sheets_habilitada():
+        try:
+            from pipeline_google import sincronizar_google
+            resumo_google = sincronizar_google(
+                PASTA_DOWNLOAD, eh_nfe_completa, extrair_chave_acesso, processar_arquivo,
+            )
+            logger.info("Sincronização Google (Drive + Sheets): %s", resumo_google)
+            if resumo_google["status"] not in ("SINCRONIZADO", "SEM_NOVIDADES", "PARCIAL"):
+                logger.error("Integrações Google com pendências: %s", resumo_google)
+        except Exception as e:
+            logger.exception("Falha no pipeline integrado Google: %s", e)
+    else:
+        if integracao_drive_habilitada():
+            try:
+                from drive_upload import sincronizar_xmls_drive
+                resumo_drive = sincronizar_xmls_drive(
+                    PASTA_DOWNLOAD, eh_nfe_completa, extrair_chave_acesso,
+                )
+                logger.info("Sincronização Drive: %s", resumo_drive)
+            except Exception as e:
+                logger.exception("Falha na sincronização com Google Drive: %s", e)
+        if integracao_sheets_habilitada():
+            try:
+                from sheets_sync import sincronizar_xmls_planilha
+                resumo_sheets = sincronizar_xmls_planilha(PASTA_DOWNLOAD, processar_arquivo)
+                logger.info("Sincronização Sheets: %s", resumo_sheets)
+            except Exception as e:
+                logger.exception("Falha na sincronização incremental Sheets: %s", e)
 
     logger.info("=" * 70)
     logger.info(
@@ -2040,9 +2062,14 @@ if __name__ == "__main__":
         resultado = main(somente_planilha=True)
         if resultado.get("status") == "BLOQUEADO":
             raise SystemExit(2)
+    elif sys.argv[1:] == ["--sincronizar-google"]:
+        resultado = main(somente_google=True)
+        if resultado.get("status") not in ("SINCRONIZADO", "SEM_NOVIDADES", "PARCIAL"):
+            raise SystemExit(2)
     elif len(sys.argv) == 1:
         main()
     else:
         raise SystemExit(
-            "Uso: python fluxo_nfe_integrado.py [--sincronizar-drive | --sincronizar-planilha]"
+            "Uso: python fluxo_nfe_integrado.py "
+            "[--sincronizar-drive | --sincronizar-planilha | --sincronizar-google]"
         )
