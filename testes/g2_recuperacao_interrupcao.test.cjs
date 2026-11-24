@@ -88,21 +88,24 @@ function ensaioXml(ponto) {
       ()=>momento,put,cell,(old,r)=>JSON.stringify({registro:r}),()=>{},()=>({status:'FILA_PREPARADA_EM_TESTE'}));
   const f={getName:()=> 'G2.xml',getBlob:()=>({getDataAsString:()=>'<fixture/>'})};
   let primeiro='',segundo='',terceiro='';
-  try{aplicar(c,true,[f],true);}catch(e){primeiro=e.message;}
-  try{aplicar(c,true,[f],true);}catch(e){segundo=e.message;}
-  try{aplicar(c,true,[f],true);}catch(e){terceiro=e.message;}
+  try{aplicar(c,[f],true);}catch(e){primeiro=e.message;}
+  try{aplicar(c,[f],true);}catch(e){segundo=e.message;}
+  try{aplicar(c,[f],true);}catch(e){terceiro=e.message;}
   return {primeiro,segundo,terceiro,
     estado:meta(c.nfs.lista[0]?.status).registro?.xml?.estado,
     nfs:c.nfs.lista.length,itens:c.nfItens.lista.length,
     parcelas:c.parcelas.lista.length};
 }
 
-function ensaioRecebimento(ponto) {
-  const c={recebimentos:tabela(),movimentos:tabela()};
+function ensaioRecebimento(ponto,retomar=false) {
+  const c={recebimentos:tabela(),movimentos:tabela(),lotes:tabela(),nfs:{lista:[{
+    chave:'CH',status:JSON.stringify({registro:{tipo:'NF',ambiente:'TESTE',xml:{estado:'CONCLUIDO'}}})
+  }]}};
   const linhas=[{item:'I1',pedido:'P1',qtd:2},{item:'I2',pedido:'P1',qtd:4}];
   const n={nf:{numero:'NF-G2',cnpj:'84043009000170'},
     reg:{faturamento:{hash:'FAT-HASH',plano:{linhas}}}};
   let escritas=0,armado=true;
+  const chamadas=[];
   const falha=onde=>{if(!armado)return;
     if(typeof ponto==='number'&&escritas===ponto){armado=false;throw Error('G2_FALHA:'+onde);}
     if(ponto===onde){armado=false;throw Error('G2_FALHA:'+onde);}
@@ -111,7 +114,7 @@ function ensaioRecebimento(ponto) {
   const put=(t,obj)=>{const old=t.idx.get(obj.id);
     if(old){mesmo(old,obj,'Movimento duplicado divergente');return old;}
     falha('put');const row={...obj};t.idx.set(obj.id,row);t.lista.push(row);return row;};
-  const cell=(t,r,k,v)=>{falha('cell:'+k);r[k]=v;};
+  const cell=(t,r,k,v)=>{falha('cell:'+k);chamadas.push(k);r[k]=v;};
   const recQ=(context,item,pedido,op)=>soma(
     context.movimentos.lista.filter(m=>m.tipo==='REC'&&m.item===item&&
       m.pedido===pedido&&m.op!==op),m=>m.qtd);
@@ -120,10 +123,10 @@ function ensaioRecebimento(ponto) {
     'ceRecRegistro_','cePedidoGerenciado_','ceMovimentosPedido_',
     'ceVerificarMovimento_','ceNum_','ceSomar_','ceRecebido_','ceQtd_',
     'ceJson_','ceMesmos_','ceMovimento_','ceAgora_','cePut_','ceCell_',
-    'ceNotaCompleta_','ceAtualizarSaldos_','ceAtualizarTransitoNf_',
-    'ceConciliarFinanceiro_','ceEtiqueta_','CE_COMPRA_SEM_PEDIDO'];
-  const funcoes=new Function(...deps,corpo(modNf,'cePlanejarRecebimento_','ceNotaCompleta_')+
-    '\nreturn {planejar:cePlanejarRecebimento_,aplicar:ceAplicarRecebimento_};')(
+    'ceAtualizarSaldos_','ceAtualizarTransitoNf_','ceConciliarFinanceiro_','ceEtiqueta_','CE_COMPRA_SEM_PEDIDO',
+    'ceMeta_','ceAtualizarTriagem_'];
+  const funcoes=new Function(...deps,corpo(modNf,'cePlanejarRecebimento_','ceSugerirVinculosNf_')+
+    '\nreturn {planejar:cePlanejarRecebimento_,aplicar:ceAplicarRecebimento_,retomar:ceRetomar_};')(
       {AMBIENTE:'TESTE',MAX_ITENS_OPERACAO:300},
       {movimentos:{keys:['id','tipo','op','item','pedido','qtd','data']}},
       x=>x,()=>n,
@@ -135,19 +138,24 @@ function ensaioRecebimento(ponto) {
         id:tipo+'|'+op+'|'+l.item+'|'+l.pedido,tipo,op,
         item:l.item,pedido:l.pedido,qtd:l.qtd,data}),
       ()=>momento,put,cell,
-      context=>linhas.every(l=>recQ(context,l.item,l.pedido,'')===l.qtd),
-      ()=>falha('saldos'),()=>falha('transito'),
-      ()=>{falha('financeiro');return {status:'FILA_PREPARADA_EM_TESTE'};},(teste,producao)=>teste,'SEM_PEDIDO_LEGADO');
+      ()=>{falha('saldos');chamadas.push('saldos');},
+      ()=>{falha('transito');chamadas.push('transito');},
+      ()=>{falha('financeiro');chamadas.push('financeiro');return {status:'FILA_PREPARADA_EM_TESTE',
+        recebimentoCompleto:linhas.every(l=>recQ(c,l.item,l.pedido,'')===l.qtd)};},
+      (teste,producao)=>teste,'SEM_PEDIDO_LEGADO',meta,()=>chamadas.push('triagem'));
   const p=funcoes.planejar(c,{chave:'CH',referencia:'REC-G2-001',
     linhas,responsavel:'OPERADOR',documento:'DOC-G2'});
-  let primeiro='',segundo='',terceiro='';
+  let primeiro='',segundo='',terceiro='',resumo,confirmacao;
   try{funcoes.aplicar(c,p);}catch(e){primeiro=e.message;}
-  try{funcoes.aplicar(c,p);}catch(e){segundo=e.message;}
-  try{funcoes.aplicar(c,p);}catch(e){terceiro=e.message;}
+  chamadas.length=0;
+  try{if(retomar)resumo=funcoes.retomar(c);else funcoes.aplicar(c,p);}catch(e){segundo=e.message;}
+  const segundaPassagem=chamadas.splice(0);
+  try{if(retomar)confirmacao=funcoes.retomar(c);else funcoes.aplicar(c,p);}catch(e){terceiro=e.message;}
   const row=c.recebimentos.lista[0];
   return {primeiro,segundo,terceiro,estado:row&&JSON.parse(row.detalhes).estado,
     status:row?.status,completo:row?.completo,
-    recebimentos:c.recebimentos.lista.length,movimentos:c.movimentos.lista.length};
+    recebimentos:c.recebimentos.lista.length,movimentos:c.movimentos.lista.length,
+    resumo,confirmacao,segundaPassagem,chamadas};
 }
 
 test('G2: homologação retoma em dez pontos de escrita sem duplicações',()=>{
@@ -194,6 +202,31 @@ test('G2: falha depois do recebimento, nos saldos/trânsito/fila, retoma',()=>{
     assert.equal(r.estado,'CONCLUIDO');
     assert.equal(r.movimentos,2);
     assert.equal(r.recebimentos,1);
+  }
+});
+test('G2: retomada geral termina o protocolo gravado antes do status e consolida uma vez',()=>{
+  const r=ensaioRecebimento('cell:status',true);
+  assert.match(r.primeiro,/G2_FALHA:cell:status/);
+  assert.equal(r.segundo,'');
+  assert.equal(r.terceiro,'');
+  assert.equal(r.status,'CONCLUÍDO · CEV3');
+  assert.equal(r.completo,'SIM');
+  assert.equal(r.movimentos,2);
+  assert.equal(r.resumo.retomadas,1);
+  assert.equal(r.resumo.resultados[0].financeiro.recebimentoCompleto,true);
+  assert.deepEqual(r.segundaPassagem,['atualizado','status','saldos','triagem','transito','financeiro']);
+  assert.equal(r.confirmacao.retomadas,0);
+  assert.deepEqual(r.chamadas,['saldos','triagem','transito','financeiro']);
+});
+test('G2: retomada geral repara projeções sem reescrever um protocolo concluído',()=>{
+  for(const p of ['saldos','transito','financeiro']){
+    const r=ensaioRecebimento(p,true);
+    assert.match(r.primeiro,/G2_FALHA:/);
+    assert.equal(r.segundo,'');
+    assert.equal(r.terceiro,'');
+    assert.equal(r.resumo.retomadas,0);
+    assert.equal(r.movimentos,2);
+    assert.deepEqual(r.segundaPassagem,['saldos','triagem','transito','financeiro']);
   }
 });
 test('G2: XML PREPARADO requer reimportação antes da retomada geral',()=>{

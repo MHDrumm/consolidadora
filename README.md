@@ -56,7 +56,7 @@ O gatilho **importa XMLs**, mas **não homologa faturamentos, não confirma vín
 - A seleção utiliza nome do arquivo e horário de última modificação comparados com o registro da NF. Arquivos alterados após a importação são revalidados; uma substituição que preserve nome e data anterior pode exigir reimportação manual para auditoria.
 - Dois arquivos com o mesmo nome são bloqueados, e a causa aparece em `xmlsAuto.bloqueados`. Documentos fiscais com mesma chave e conteúdo divergente são rejeitados pelo importador.
 - Limites: **20** candidatos por execução e **200** arquivos XML na pasta. Pastas maiores precisam de arquivamento planejado. Se houver mais candidatos, o restante segue pendente para outra execução.
-- O retorno do gatilho contém `xmlsAuto`, `xmlsImportadosPeloGatilho` e `saldosLab`. Se a projeção de trânsito falhar após um XML ser gravado, use a manutenção **Recalcular trânsito NF** e confira os logs.
+- O retorno do gatilho contém `xmlsAuto`, `xmlsImportadosPeloGatilho` e `saldosFG` (`saldosLab` também é retornado por compatibilidade). Se a projeção de trânsito falhar após um XML ser gravado, use a manutenção **Recalcular trânsito NF** e confira os logs.
 - Após homologação, FAT ou REC registrados, a próxima execução do gatilho atualiza F/G, desde que os destinos passem nas validações.
 - A sincronização manual **Saldos → Prévia de saldos — fornecedores autorizados (TESTE) → Sincronizar saldos LAB (F/G) — TESTE** permanece disponível para conferência e recuperação.
 - `AMBIENTE='TESTE'`, `PUBLICAR_SALDOS=false` e `ENVIAR_FINANCEIRO=false` continuam obrigatórios.

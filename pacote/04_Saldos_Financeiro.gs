@@ -15,7 +15,10 @@ function ceVerificarMovimento_(c,m) {
   return reg;
 }
 function ceSaldoPedido_(c,id) {
-  const p=cePedidoGerenciado_(c,id).pedido,movs=ceMovimentosPedido_(c,id);movs.forEach(m=>ceVerificarMovimento_(c,m));
+  return ceCalcularSaldoPedido_(c,cePedidoGerenciado_(c,id).pedido);
+}
+function ceCalcularSaldoPedido_(c,p) {
+  const movs=ceMovimentosPedido_(c,p.id);movs.forEach(m=>ceVerificarMovimento_(c,m));
   const fat=ceSomar_(movs.filter(m=>m.tipo==='FAT'),m=>ceNum_(m.qtd)),rec=ceSomar_(movs.filter(m=>m.tipo==='REC'),m=>ceNum_(m.qtd));
   const cancelado=ceSomar_(movs.filter(m=>m.tipo==='CAN'),m=>ceNum_(m.qtd));
   ceAssert_(rec<=fat&&ceQtd_(fat+cancelado)<=p.qtd,
@@ -165,14 +168,14 @@ function ceConciliarFinanceiro_(c,chave) {
 function cePreviaSaldos_(c) {
   const grupos=new Map();
   for(const p of c.pedidos.lista.filter(p=>ceStatus_(p.status))) {
-    const gp=cePedidoGerenciado_(c,p.id),s=ceSaldoPedido_(c,p.id),key=[gp.lote.cnpj,p.codigo,p.unidade].join('|');
+    const gp=cePedidoGerenciado_(c,p.id),s=ceCalcularSaldoPedido_(c,gp.pedido),key=[gp.lote.cnpj,p.codigo,p.unidade].join('|');
     const g=grupos.get(key)||{cnpj:gp.lote.cnpj,codigo:p.codigo,unidade:p.unidade,
       fabrica:0,transporte:0,pedidosAbertos:[]};
     g.fabrica=ceQtd_(g.fabrica+s.fabrica);g.transporte=ceQtd_(g.transporte+s.transporte);
     if(s.fabrica>0)g.pedidosAbertos.push({id:p.id,data:ceTxt_(p.data).slice(0,10),qtd:s.fabrica});
     grupos.set(key,g);
   }
-  return {ambiente:CE_CONFIG.AMBIENTE,publicacaoPermitida:false,motivo:ceEtiqueta_('Pedidos desta versão são de teste; nenhuma montagem é alterada.',
+  return {ambiente:CE_CONFIG.AMBIENTE,motivo:ceEtiqueta_('Pedidos desta versão são de teste; nenhuma montagem é alterada.',
   'Saldos internos calculados. F/G é sincronizado nas montagens autorizadas pelo painel ou pelo ciclo F135 habilitado.'),saldos:[...grupos.values()]};
 }
 

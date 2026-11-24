@@ -10,7 +10,7 @@ function diagnosticarConsolidadoraV3() {
   c.pedidos.lista.forEach(p=>{
     if(!ceStatus_(p.status)){avisos.push('Pedido legado sem aprovação CEV3: '+p.id);return;}
     verificar('Pedido '+p.id,()=>{const i=c.itens.idx.get(p.id),l=i&&c.lotes.idx.get(i.lote),reg=l&&ceMeta_(l.obs).registro;
-      if(reg&&reg.estado==='PREPARADO')return;cePedidoGerenciado_(c,p.id);const saldo=ceSaldoPedido_(c,p.id),s=c.saldos.idx.get(p.id);
+      if(reg&&reg.estado==='PREPARADO')return;const saldo=ceSaldoPedido_(c,p.id),s=c.saldos.idx.get(p.id);
       ceAssert_(s,'Projeção de saldo ausente. Use Retomar operações.');ceMesmos_(CE_TABELAS.saldos.keys.map(k=>s[k]),CE_TABELAS.saldos.keys.map(k=>saldo[k]),'Projeção diverge do livro de movimentos.');});
   });
   c.nfs.lista.forEach(n=>verificar('NF '+n.numero,()=>{
