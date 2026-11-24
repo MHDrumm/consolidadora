@@ -1,6 +1,6 @@
 # Consolidadora V3.1 — Simulações integradas ao Painel Central
 
-> Registro de etapa anterior. O procedimento vigente está na [revisão V3.0.2 em TESTE](REVISAO_V3_TESTE.md).
+> Registro histórico da antiga aba **Simulações**. Para operar hoje, use **Pedidos**, **Notas e recebimentos** e **Saldos** conforme o [guia do painel](PAINEL_CENTRAL_V313_BOTOES_E_SALDOS.md). As instruções e os arquivos de instalação abaixo pertencem à versão histórica.
 
 **Objetivo:** substituir a criação recorrente de scripts avulsos por uma área permanente de **Simulações** no Painel Central, sem mudar a arquitetura de seis módulos nem criar acionadores.
 

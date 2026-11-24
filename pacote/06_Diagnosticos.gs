@@ -54,17 +54,15 @@ function diagnosticarConsolidadoraV3() {
   ts.filter(n=>n!=='f135SincronizacaoAgendada'&&
     !(mensalPermitido&&n==='arquivarXmlsMensalmenteV3')).forEach(n=>
     (instalacaoReal?erros:avisos).push('Gatilho fora do fluxo V3: '+n));
+  const fontesAtivas=c.fontes.lista.filter(f=>ceNorm_(f.ativo)==='SIM').length;
+  const gatilhosDiretosLegados=ts.filter(x=>['sincronizarHistoricoPedidosV2','sincronizarVinculosPedidosF13','importarPedidosHistoricos'].includes(x));
   const r={versao:CE_CONFIG.VERSAO,ambiente:CE_CONFIG.AMBIENTE,perfilInstalacao:CE_CONFIG.PERFIL_INSTALACAO,gatilhosEsperados:esperados,status:erros.length?'INTEGRIDADE_COM_ERROS':incompletas.length?'RETOMADA_NECESSARIA':'INTEGRIDADE_OK',
     tabelas:Object.fromEntries(Object.keys(CE_TABELAS).map(k=>[k,c[k].lista.length])),totalErros:erros.length,erros:erros.slice(0,25),operacoesIncompletas:incompletas.slice(0,25),
     totalAvisos:avisos.length,avisos:avisos.slice(0,25),gatilhos:ts,gatilhoF135Autorizado:esperados===1,gatilhoMensalXmlAutorizado:mensalPermitido,
+    fontesAtivas,gatilhosUnificados:agendados,gatilhosDiretosLegados,
     modoTestesLivres:CE_CONFIG.MODO_TESTES_LIVRES===true,
     publicacaoExterna:false,dadosAlterados:0};
   Logger.log(JSON.stringify(r,null,2));return r;
-}
-function diagnosticarSincronizacaoAutomaticaF13_5() {
-  const c=ceContexto_(),ts=ScriptApp.getProjectTriggers().map(t=>t.getHandlerFunction());
-  const r={modo:'SOMENTE_DIAGNOSTICO',fontesAtivas:c.fontes.lista.filter(f=>ceNorm_(f.ativo)==='SIM').length,
-    gatilhosUnificados:ts.filter(x=>x==='f135SincronizacaoAgendada').length,gatilhosDiretosLegados:ts.filter(x=>['sincronizarHistoricoPedidosV2','sincronizarVinculosPedidosF13','importarPedidosHistoricos'].includes(x)),dadosAlterados:0};Logger.log(JSON.stringify(r));return r;
 }
 function testarRegrasConsolidadoraV3() {
   const testes=[];function teste(nome,fn){try{fn();testes.push({nome,ok:true});}catch(e){testes.push({nome,ok:false,erro:e.message});}}

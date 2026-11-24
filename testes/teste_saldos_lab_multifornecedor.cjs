@@ -18,8 +18,11 @@ const pre=[
 "const Logger={log(){}};const SpreadsheetApp={flush(){}};"
 ].join('\n');
 const mock=[
-"ceSaldosLabPlano_=function(c,a){",
+"cePreviaSaldos_=function(c){c.leiturasSaldos++;return {saldos:[]};};",
+"ceTransitoNfs_=function(c){c.leiturasTransito++;return [];};",
+"ceSaldosLabPlano_=function(c,a,consultarOrigem){",
 "if(c.bloquear===a.fornecedor)throw Error('DIVERGENCIA '+a.fornecedor);",
+"consultarOrigem();",
 "return {alvo:a,plano:{prontos:1,total:2,contagem:{SEM_COBERTURA:1},pendencias:[],provisorios:0,linhas:[],fabricaCoberta:2,transporteCoberto:0},",
 "pedido:{getRange(){return {getValues:()=>[],getNotes:()=>[],setValues(){},setNotes(){}}}}};};",
 "ceSaldosLabAlteracoes_=function(){return {alteracoes:[],gerenciados:1,semCobertura:1,pendentesConciliacao:0};};",
@@ -33,7 +36,7 @@ const C=['CIRCULO','84043009000170','montC','histVC','histMC','SIM',''];
 const T=['TERCEIRO','12345678000199','montT','histVT','histMT','SIM',''];
 const refs=[['EUROROMA','07182774000120','montE','histVE'],['CIRCULO','84043009000170','montC','histVC'],['TERCEIRO','12345678000199','montT','histVT']];
 function contexto(rows){
- return {ss:{getId(){return '15E_t21P8x_EBHQD3Qjm7D0aQvElaowhszVTjoee13m0';},getSheetByName(){
+ return {leiturasSaldos:0,leiturasTransito:0,ss:{getId(){return '15E_t21P8x_EBHQD3Qjm7D0aQvElaowhszVTjoee13m0';},getSheetByName(){
   return {getLastRow(){return rows.length;},getRange(r){return {getDisplayValues(){return r===1?[rows[0]]:rows.slice(1);}};}};}},
  fontes:{lista:refs.map(x=>({id:x[0],cnpj:x[1],montagem:x[2],historico:x[3],ativo:'SIM'}))}};
 }
@@ -52,5 +55,14 @@ t('nenhum destino',()=>assert.throws(()=>mod.autorizar(contexto([header,[...E.sl
 t('preparação isola fornecedor bloqueado',()=>{const r=mod.preparar({...contexto([header,E,C]),bloquear:'CIRCULO'});assert.equal(r.aprovados.length,1);assert.equal(r.bloqueados.length,1);});
 t('EuroRoma continua quando Círculo bloqueia',()=>{const r=mod.executar({...contexto([header,E,C]),bloquear:'CIRCULO'},'TESTE');assert.equal(r.fornecedoresSincronizados,1);assert.equal(r.resultado,'PARCIALMENTE_SINCRONIZADO');});
 t('três destinos sincronizados',()=>{const r=mod.executar(contexto([header,E,C,T]),'TESTE');assert.equal(r.fornecedoresSincronizados,3);});
+t('cada preparação consulta a origem uma vez para todos os destinos',()=>{
+ const c=contexto([header,E,C,T]);
+ assert.equal(mod.preparar(c).aprovados.length,3);
+ assert.equal(c.leiturasSaldos,1);
+ assert.equal(c.leiturasTransito,1);
+ assert.equal(mod.preparar(c).aprovados.length,3);
+ assert.equal(c.leiturasSaldos,2);
+ assert.equal(c.leiturasTransito,2);
+});
 t('sem publicação externa',()=>assert.equal(mod.executar(contexto([header,E,C]),'TESTE').publicacaoComercial,false));
 console.log(n+' testes locais aprovados; sem operações reais.');

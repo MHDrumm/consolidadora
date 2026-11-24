@@ -1,6 +1,6 @@
 # V3 / TESTE — recebimento de NF importada com vínculo ao pedido
 
-> Registro de etapa anterior. O procedimento vigente está na [revisão V3.0.2 em TESTE](REVISAO_V3_TESTE.md).
+> Registro histórico dos primeiros testes de recebimento. O fluxo atual está em **Notas e recebimentos** no [guia do painel](PAINEL_CENTRAL_V313_BOTOES_E_SALDOS.md).
 
 **Escopo: ambiente de laboratório apenas. Nenhum fluxo está em produção.**
 
@@ -26,13 +26,13 @@ Na V3, o pedido homologado `ER-LAB-20261114-005` tem 4 UN de EuroRoma `120/100`.
 
 **Teste sugerido após a instalação** (não executado remotamente nesta entrega):
 
-1. Abra **Painel Central > Simulações > Receber NF importada / complementar** e escolha a **990001008** (XML da EuroRoma).
+1. Na instalação LAB, abra **Painel Central > Notas e recebimentos**, selecione a **990001008** (XML da EuroRoma) e escolha **Vincular e registrar recebimento**.
 2. Selecione o pedido compatível `ER-LAB-20261114-005`, informe **1 UN recebida**, com referência exclusiva `REC-LAB-990001008-01`, documento de evidência e confirmação de situação fiscal de simulação.
 3. Gere a prévia. Ela deve mostrar o vínculo integral da NF (**2 UN**) ao pedido e o primeiro recebimento **1 UN**; confirme **uma vez**.
 4. Verifique a linha da NF na aba `NF - Em Trânsito`: 2 UN faturadas/vinculadas, 1 UN recebida, **1 UN em trânsito**. Verifique em `Movimentações` um FAT de 2 UN e REC de 1 UN. O pedido deve ficar com **2 UN na fábrica, 1 UN em transporte e 1 UN recebida**.
 5. A NF 990001007 (4 UN) continuará sem vínculo e em trânsito, porque excederá o saldo disponível de 2 UN após o vínculo da 990001008. A conciliação do SKU ainda deve apontar pendência, sem publicar saldo presumido na montagem. Não forçar o vínculo.
 6. Reabra o atalho da NF 990001008, agora para receber a **1 UN restante**; ele deve usar apenas `RECEBIMENTO`/REC. Confira que não criou um segundo FAT e que a fila financeira externa permanece bloqueada.
-7. Execute **Diagnósticos > Verificar integridade** e **Saldos > Prévia da sincronização EuroRoma** antes de qualquer publicação de saldos da montagem.
+7. Execute **Diagnósticos > Verificar integridade** e **Saldos > Prévia de saldos — fornecedores autorizados (TESTE)**.
 
 Para simular dois pedidos possíveis, produto divergente ou NF com vários itens, use a aba **Notas e recebimentos**. Não rode simultaneamente duas prévias como se ambas reservassem a mesma quantidade: o servidor verifica novamente o saldo dentro do lock na confirmação.
 

@@ -1,6 +1,6 @@
 # Consolidadora V3 — Etapa 1.2: sincronização automática de saldos TESTE
 
-> Registro de etapa anterior. O procedimento vigente está na [revisão V3.0.2 em TESTE](REVISAO_V3_TESTE.md).
+> Registro histórico da sincronização de saldos no LAB. Os botões e perfis atuais estão no [guia do painel](PAINEL_CENTRAL_V313_BOTOES_E_SALDOS.md). As instruções de instalação abaixo pertencem à versão histórica.
 
 **Todos os dados, pedidos, notas fiscais e saldos são de TESTES. Não está em produção.**
 

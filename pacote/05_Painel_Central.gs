@@ -125,10 +125,10 @@ function ceHtmlPainel_() {
   .somente-vinculo .recebimento-nf,.somente-vinculo .vinculos-nf :is(th,td):nth-child(5){display:none}
   </style></head><body><header><h1>Controle de estoques e recebimentos</h1><span>${CE_CONFIG.MODO_TESTES_LIVRES?'TESTES LIVRES':CE_CONFIG.AMBIENTE==='PRODUCAO'?'PRODUÇÃO ASSISTIDA':'TESTE'} · ${CE_CONFIG.VERSAO}</span></header><div class="shell"><nav id="nav"></nav><main id="main"></main></div><div id="message" role="status" aria-live="polite"></div>
   <script>
-  let data=null,page='Resumo',selection=null,preview=null,busy=false,ultimoResultadoSaldos='',ultimoTokenSaldos='',ultimoTokenAssistido='',ultimoFornecedorAssistido='';
+  let data=null,page='Resumo',selection=null,preview=null,ultimoResultadoSaldos='',ultimoTokenSaldos='',ultimoTokenAssistido='',ultimoFornecedorAssistido='';
   const $=id=>document.getElementById(id),el=(tag,text,cls)=>{const x=document.createElement(tag);if(text!==undefined)x.textContent=text;if(cls)x.className=cls;return x;};
   function add(p,x){p.appendChild(x);return x;}function msg(text,error){const box=$('message');box.textContent='';add(box,el('div',text,error?'card error':'card success'));}
-  function setBusy(v){busy=v;document.querySelectorAll('button,input,select,textarea').forEach(x=>x.disabled=v);if(!v&&$('confirm'))$('confirm').disabled=!preview;if(!v&&$('sincronizarSaldosLab'))$('sincronizarSaldosLab').disabled=!ultimoTokenSaldos;if(!v&&$('sincronizarSaldosAssistido'))$('sincronizarSaldosAssistido').disabled=!ultimoTokenAssistido;}
+  function setBusy(v){document.querySelectorAll('button,input,select,textarea').forEach(x=>x.disabled=v);if(!v&&$('confirm'))$('confirm').disabled=!preview;if(!v&&$('sincronizarSaldosLab'))$('sincronizarSaldosLab').disabled=!ultimoTokenSaldos;if(!v&&$('sincronizarSaldosAssistido'))$('sincronizarSaldosAssistido').disabled=!ultimoTokenAssistido;}
   function fail(e){setBusy(false);msg(e.message||String(e),true);}
   function invalidate(){preview=null;if($('confirm'))$('confirm').disabled=true;if($('preview'))$('preview').textContent='';}
   function button(p,text,fn,secondary){const b=add(p,el('button',text,secondary?'secondary':''));b.onclick=fn;return b;}
@@ -356,7 +356,6 @@ function ceHtmlPainel_() {
   function diagnosis(root){const c=add(root,el('div',undefined,'card'));add(c,el('p','O diagnóstico lê as tabelas e confere rastreabilidade. Os testes internos usam dados em memória.','muted'));
     button(c,'Verificar integridade',()=>{setBusy(true);google.script.run.withSuccessHandler(r=>{setBusy(false);$('diag').textContent=JSON.stringify(r,null,2);}).withFailureHandler(fail).diagnosticarConsolidadoraV3();});
     button(c,'Executar testes internos',()=>{setBusy(true);google.script.run.withSuccessHandler(r=>{setBusy(false);$('diag').textContent=JSON.stringify(r,null,2);}).withFailureHandler(fail).testarRegrasConsolidadoraV3();},true);
-    button(c,'Diagnosticar gatilhos F13.5 (somente leitura)',()=>{setBusy(true);google.script.run.withSuccessHandler(r=>{setBusy(false);$('diag').textContent=JSON.stringify(r,null,2);}).withFailureHandler(fail).diagnosticarSincronizacaoAutomaticaF13_5();},true);
     add(c,el('pre')).id='diag';
     if(data.cicloAutomatico){
       const a=add(root,el('div',undefined,'card'));add(a,el('h3','Controle de automações'));
@@ -390,7 +389,8 @@ function ceHtmlPainel_() {
         if(data.arquivamentoAutomatico)button(acts,'Instalar gatilho mensal XML',()=>maintenance('INSTALAR_ARQUIVAMENTO','INSTALAR arquivamento mensal automático'),true);
         button(acts,'Desinstalar gatilho mensal XML',()=>maintenance('REMOVER_ARQUIVAMENTO','REMOVER arquivamento mensal automático'),true);
     }
-    const row=add(root,el('div',undefined,'actions'));button(row,'Atualizar triagem F12',()=>maintenance('TRIAGEM','Atualizar a triagem F12'),true);button(row,'Atualizar visão de trânsito NF',()=>maintenance('TRANSITO','Atualizar trânsito das notas já importadas'),true);button(row,'Recalcular saldos locais',()=>maintenance('SALDOS','Recalcular saldos internos'),true);button(row,'Retomar operações',()=>maintenance('RETOMAR','Retomar operações e conciliar fila'),true);
+    const row=add(root,el('div',undefined,'actions'));
+    button(row,'Atualizar visão de trânsito NF',()=>maintenance('TRANSITO','Atualizar trânsito das notas já importadas'),true);
   }
 
   load();
