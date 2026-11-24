@@ -9,7 +9,7 @@ O ciclo F135 sincroniza os históricos concluídos, importa novos XMLs fiscais a
 
 Execute `diagnosticarConsolidadoraV3()` e `testarRegrasConsolidadoraV3()` na Consolidadora. Gere `previaArquivamentoXmlMensalV3()` antes de instalar o acionador mensal. Essa rotina verifica importação oficial concluída, mês fechado, integridade e colisões no destino. A instalação dos módulos preserva os dados existentes e requer a atualização do projeto vinculado no Apps Script.
 
-`MODO_TESTES_LIVRES`, `PERMITIR_XML_FICTICIO`, as rotinas de escrita LAB e a publicação comercial de saldos ficam desligados. As três etapas do F135 têm controles próprios no módulo 01. O [Financeiro](financeiro/laboratorio/README.md) importa a fila elegível com acionador próprio. O [guia de modo de testes livres](docs/MODO_TESTES_LIVRES_V314.md) documenta a configuração anterior.
+`MODO_TESTES_LIVRES`, `PERMITIR_XML_FICTICIO`, as rotinas de escrita LAB e a publicação comercial de saldos ficam desligados. As três etapas do F135 têm controles próprios no módulo 01. O [Financeiro](financeiro/laboratorio/README.md) importa a fila elegível com acionador próprio. A [importação fiscal em Python](integracoes/sefaz/README.md) usa a Entrada do Drive e a planilha incremental de produção quando o operador ativa as integrações. O [guia de modo de testes livres](docs/MODO_TESTES_LIVRES_V314.md) documenta a configuração anterior.
 
 ---
 

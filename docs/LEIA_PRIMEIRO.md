@@ -1,6 +1,6 @@
 # Consolidadora V3 — seis módulos
 
-> Registro de etapa anterior. O procedimento vigente está na [revisão V3.0.2 em TESTE](REVISAO_V3_TESTE.md).
+> Registro da implantação em teste. Para a instalação vigente, consulte o [README de produção assistida](../README.md).
 
 Entrega de 10/11/2026 para homologação em **TESTE**. Reescreve os motores da Consolidadora V2; a planilha de montagem/PDF do fornecedor continua em seu projeto separado.
 

@@ -2,12 +2,12 @@
 
 Utilitário Python independente do pacote Google Apps Script. O script foi fornecido para consultar a distribuição DFe por NSU, manifestar Ciência da Operação, obter XML completo, renomear por emissão/fornecedor/número e gerar relatórios incrementais Excel, evitando repetir chaves de acesso.
 
-## Estado atual: manual, Google em TESTE
+## Operação em produção
 
-- **SEFAZ bloqueada por padrão:** sem argumentos, o script NÃO consulta, manifesta ou baixa documentos. O comando `--atualizar-nfe` é a única entrada que autoriza temporariamente o fluxo fiscal anterior, com opt-in explícito e validação dos históricos antes da conexão. O histórico existente pertence ao ambiente **fiscal de produção**; não confundir com o projeto comercial/Google em testes.
-- **Google Drive com envio opcional:** `drive_upload.py` envia XMLs completos de NF-e para a pasta solicitada **somente** com `GOOGLE_DRIVE_UPLOAD_HABILITADO=1`, credenciais OAuth configuradas e execução explícita. Sem a variável, não ocorre autenticação nem upload. A V3 não recebe XMLs automaticamente; o fluxo de importação manual permanece inalterado.
-- **Google Sheets incremental opcional:** `sheets_sync.py` mantém uma planilha acumulada com abas `NFs`, `Pagamentos` e `Produtos`. Exige `GOOGLE_SHEETS_SYNC_HABILITADO=1` e OAuth; nunca publica saldos ou altera o financeiro da Consolidadora.
-- **Consolidadora V3 isolada:** não acessa o Apps Script, estoque, saldos nem financeiro. As escritas externas independentes são o envio de XMLs ao Drive e o registro no Google Sheets **de testes**, cada uma com opt-in explícito.
+- **Consulta SEFAZ manual:** `--atualizar-nfe` libera o fluxo fiscal de produção durante uma execução explícita, com opt-in e validação dos históricos antes da conexão. A execução padrão mantém a consulta fiscal desabilitada.
+- **Google Drive:** com opt-in e OAuth, `drive_upload.py` envia XMLs oficiais para a [pasta Entrada](https://drive.google.com/drive/folders/1EC43U2jyUUBV9aM2a-TzuV5exoqsNKIF). A Consolidadora importa os arquivos elegíveis em seu próprio ciclo F135.
+- **Google Sheets:** com opt-in e OAuth, `sheets_sync.py` grava na [planilha incremental de produção](https://docs.google.com/spreadsheets/d/1uV-q7QC68hNtILrL189iZ8bmbCguOmKkTt6ircYuQfs/edit), nas abas `NFs`, `Pagamentos` e `Produtos`.
+- **Integração via Drive:** as escritas do Python ficam na pasta Entrada e na planilha incremental. Estoque, saldos e fila financeira são processados pelo Apps Script da Consolidadora.
 - É um script Python independente do Apps Script. A consulta SEFAZ é **sempre manual**, com comando explícito; não existe agendamento automático ativo.
 
 ## Configuração prevista (não necessária para os testes offline)
@@ -28,7 +28,7 @@ Utilitário Python independente do pacote Google Apps Script. O script foi forne
 | `GOOGLE_DRIVE_CLIENT_SECRET_JSON` | Caminho local do arquivo OAuth do tipo **Aplicativo para computador** criado no Google Cloud |
 | `GOOGLE_DRIVE_TOKEN_JSON` | Caminho para token OAuth local (opcional; arquivo confidencial) |
 | `GOOGLE_SHEETS_SYNC_HABILITADO` | `1` autoriza escrita incremental no Sheets; por padrão desativado |
-| `GOOGLE_SHEETS_SPREADSHEET_ID` | Destino opcional, padrão: nova [cópia de TESTE](https://docs.google.com/spreadsheets/d/1uV-q7QC68hNtILrL189iZ8bmbCguOmKkTt6ircYuQfs/edit) |
+| `GOOGLE_SHEETS_SPREADSHEET_ID` | Destino opcional. O padrão é a [planilha incremental de produção](https://docs.google.com/spreadsheets/d/1uV-q7QC68hNtILrL189iZ8bmbCguOmKkTt6ircYuQfs/edit) |
 | `GOOGLE_SHEETS_CLIENT_SECRET_JSON` | Caminho OAuth local, se diferente do JSON do Drive |
 | `GOOGLE_SHEETS_TOKEN_JSON` | Token OAuth próprio do Sheets, armazenado localmente, diferente do token Drive |
 | `GOOGLE_SHEETS_MAX_NFS_POR_EXECUCAO` | Máximo de novas NFs por execução, padrão 50, intervalo 1–500 |
@@ -73,9 +73,9 @@ python integracoes/sefaz/fluxo_nfe_integrado.py
 
 O segundo comando mostra somente um aviso de bloqueio da SEFAZ e não efetua consulta. Os testes utilizam XMLs fictícios e **um cliente Google Drive simulado, sem rede**. O comando `--sincronizar-drive` só envia dados de fato quando o usuário configura o opt-in e o OAuth.
 
-### Relatório incremental no Google Sheets — novo destino de TESTE
+### Relatório incremental no Google Sheets
 
-Planilha preparada e **separada do exemplo histórico**: [Importação SEFAZ - NF-e incremental (TESTE)](https://docs.google.com/spreadsheets/d/1uV-q7QC68hNtILrL189iZ8bmbCguOmKkTt6ircYuQfs/edit). A cópia mantém cabeçalhos, abas e formatos do modelo original; os registros históricos foram apagados **somente na cópia**, sem tocar na origem.
+A [planilha incremental de produção](https://docs.google.com/spreadsheets/d/1uV-q7QC68hNtILrL189iZ8bmbCguOmKkTt6ircYuQfs/edit) usa o mesmo ID da instalação inicial e tem as abas `NFs`, `Pagamentos` e `Produtos`. O nome foi atualizado após a conferência dos XMLs autorizados das notas já registradas.
 
 - **NFs (10 colunas):** uma linha por chave de acesso, com emissão, número, fornecedor, CNPJ, total, parcelas, chave, dados adicionais, nome do XML e origem.
 - **Pagamentos (9 colunas):** uma linha por duplicata efetivamente informada em `cobr/dup`, incluindo vencimento, número da parcela e valor. Não inventa vencimento quando a NF-e não inclui duplicatas.
@@ -189,6 +189,6 @@ Esse exemplo permanece apenas como referência. **O usuário escolheu manter exe
 
 ## Revisão e execução
 
-As verificações do fluxo fiscal antigo foram confirmadas pelos históricos e logs locais disponibilizados pelo operador, não por uma nova conexão real nesta revisão. Testes unitários usam respostas simuladas. A rotina diária manual permanece separada de qualquer publicação comercial da Consolidadora. O upload de Drive e o Sheets seguem nos destinos de testes até decisão explícita de iniciar a produção comercial.
+O fluxo fiscal foi verificado com os logs locais do operador. A suíte unitária usa respostas simuladas. Para os destinos operacionais, confira os IDs e as variáveis de ambiente descritos acima.
 
 **Segurança:** o código original recebido incluía credencial fixa; a versão versionada usa apenas variáveis de ambiente. Se aquela credencial corresponder à senha real do certificado, troque-a.
