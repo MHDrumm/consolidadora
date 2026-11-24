@@ -1,4 +1,6 @@
 # Fase 14.4 — Revisão inicial de scripts para pré-produção V3
+
+> Registro histórico. O perfil `PRE_PRODUCAO` foi aposentado, pois compartilhava o ID da planilha de produção. Para testes, use a instalação `LAB`. O [guia do painel](PAINEL_CENTRAL_V313_BOTOES_E_SALDOS.md) descreve os fluxos vigentes.
 **Data:** 19/11/2026. **Escopo:** GitHub, branch `revisao/f14-segregacao-preproducao-v3`. **Situação:** engenharia inicial; não instalar, não integrar à main sem avaliação e testes.
 
 ## Escopo efetivamente examinado

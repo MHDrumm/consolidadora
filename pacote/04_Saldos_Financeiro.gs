@@ -259,7 +259,19 @@ function cePublicacaoConfiguracoes_(sh) {
   const busca=(nome)=>{const item=map.get(ceNorm_(nome));return item?item.valor:'';};
   return {cnpj:busca('CNPJ fornecedor'),idMontagem:busca('ID planilha montagem'),
     historico:busca('ID histórico pedidos'),estado:busca('Publicação de saldos'),
-    consolidadora:busca('ID Consolidadora V3')};
+    consolidadora:busca('ID Consolidadora V3'),
+    primeiraLinha:Number(busca('Primeira linha de itens')),
+    ultimaLinha:Number(busca('Última linha de itens')),
+    linha:rotulo=>map.get(ceNorm_(rotulo))?.linha||0};
+}
+
+/** Uma consulta por preparação, compartilhada pelos destinos do mesmo ambiente. */
+function ceSaldosConsultaOrigem_(c,somenteProducao) {
+  let origem;
+  return ()=>{
+    if(!origem)origem={saldos:cePreviaSaldos_(c).saldos,transitos:ceTransitoNfs_(c,somenteProducao)};
+    return origem;
+  };
 }
 /**
  * Funcao pura usada tanto em diagnostico quanto nos testes Node. Nao acessa Drive.
@@ -446,7 +458,7 @@ function ceSaldosLabLerNota_(nota) {
 function ceSaldosLabDiferenca_(a,b) {
   return typeof a==='number'&&typeof b==='number'?Math.abs(a-b)>0.000001:a!==b;
 }
-function ceSaldosLabPlano_(c,alvo) {
+function ceSaldosLabPlano_(c,alvo,consultarOrigem=ceSaldosConsultaOrigem_(c,false)) {
   ceAmbiente_();
   ceAssert_(CE_SALDOS_LAB.ativo===true&&CE_CONFIG.AMBIENTE==='TESTE','Sincronizacao LAB desativada.');
   ceAssert_(c.ss.getId()===CE_SALDOS_LAB.consolidadora,'A origem V3 nao e a planilha de LAB autorizada.');
@@ -473,19 +485,17 @@ function ceSaldosLabPlano_(c,alvo) {
   const cab=pedido.getRange(10,1,1,17).getDisplayValues()[0];
   ceAssert_(cab[0]==='COD FORN'&&cab[5]==='SALDO FÁBRICA'&&cab[6]==='EM TRANSPORTE'&&
     cab[8]==='QTD PEDIR'&&cab[16]==='SKU','Cabecalho Pedido alterado.');
-  const cfgLinhas=ss.getSheetByName('Configurações').getRange(1,1,40,3).getDisplayValues();
-  const linhaCfg=label=>cfgLinhas.findIndex(row=>ceNorm_(row[0])===ceNorm_(label))+1;
-  const rIni=linhaCfg('Primeira linha de itens'),rFim=linhaCfg('Última linha de itens');
-  ceAssert_(rIni>0&&rFim>0,'Parametros de linhas ausentes.');
-  const ini=Number(cfgLinhas[rIni-1][1]),fim=Number(cfgLinhas[rFim-1][1]);
+  const linhaCfg=cfg.linha;
+  ceAssert_(linhaCfg('Primeira linha de itens')>0&&linhaCfg('Última linha de itens')>0,
+    'Parametros de linhas ausentes.');
+  const {primeiraLinha:ini,ultimaLinha:fim}=cfg;
   ceAssert_(Number.isInteger(ini)&&Number.isInteger(fim)&&ini>=11&&fim>=ini&&fim<=pedido.getMaxRows(),
     'Intervalo de Pedido invalido.');
   const last=cadastro.getLastRow();
   const tabela=last>1?cadastro.getRange(2,1,last-1,13).getDisplayValues():[];
   const destino=pedido.getRange(ini,1,fim-ini+1,17).getDisplayValues();
-  const origem=cePreviaSaldos_(c),transitos=ceTransitoNfs_(c);
   const plano=cePublicacaoAnalisarCatalogo_({cnpj,cadastro:tabela,montagem:destino,linhaInicial:ini,
-    saldos:origem.saldos,transitos});
+    ...consultarOrigem()});
   ceAssert_(plano.total>0&&(plano.prontos>0||plano.pendencias.length>0),
     'Nenhum SKU com cobertura confiavel ou NF pendente; nenhuma escrita.');
   // Inconsistencias estruturais continuam bloqueando toda a sincronizacao.
@@ -504,7 +514,7 @@ function ceSaldosLabPlano_(c,alvo) {
     'Layout de indicadores do Resumo foi alterado.');
   for(const etiqueta of ['Publicação de saldos','Última atualização saldos','Cobertura de saldos'])
     ceAssert_(linhaCfg(etiqueta)>0,'Indicador ausente em Configurações: '+etiqueta);
-  return {alvo,ss,pedido,resumo,cfgLinhas,linhaCfg,ini,fim,plano};
+  return {alvo,ss,pedido,resumo,linhaCfg,ini,fim,plano};
 }
 /**
  * Preflight de todas as linhas antes da primeira escrita. O marcador da nota
@@ -598,9 +608,10 @@ function ceSaldosLabAtualizarIndicadores_(ctx,origem) {
  */
 function ceSaldosLabPreparar_(c) {
   const destinos=ceSaldosLabDestinos_(c),aprovados=[],bloqueados=[];
+  const consultarOrigem=ceSaldosConsultaOrigem_(c,false);
   destinos.forEach(alvo=>{
     try {
-      const ctx=ceSaldosLabPlano_(c,alvo),tarefas=ceSaldosLabAlteracoes_(ctx);
+      const ctx=ceSaldosLabPlano_(c,alvo,consultarOrigem),tarefas=ceSaldosLabAlteracoes_(ctx);
       aprovados.push({ctx,tarefas});
     } catch(err) {
       const motivo=String(err&&err.message||err);
@@ -817,12 +828,12 @@ function ceSaldosAssistidosFontes_(c,escolha) {
       historicoV3:ceId_(f.historico),historicoMontagem:ceId_(f.historico)};
   });
 }
-function ceSaldosAssistidosPlano_(c,alvo) {
+function ceSaldosAssistidosPlano_(c,alvo,consultarOrigem) {
   ceSaldosAssistidosPermissao_();
   ceAssert_(c.ss.getId()===CE_CONFIG.PLANILHA_ID,'Planilha de origem divergente.');
   const ss=SpreadsheetApp.openById(alvo.montagem);
   ceAssert_(ss&&ss.getId()===alvo.montagem,'Montagem não autorizada.');
-  const conf=ss.getSheetByName('Configurações'),cfg=cePublicacaoConfiguracoes_(conf);
+  const cfg=cePublicacaoConfiguracoes_(ss.getSheetByName('Configurações'));
   ceAssert_(ceCnpj_(cfg.cnpj)===alvo.cnpj&&ceId_(cfg.idMontagem)===alvo.montagem&&
     ceId_(cfg.historico)===alvo.historicoV3&&
     ceId_(cfg.consolidadora)===c.ss.getId(),
@@ -835,19 +846,16 @@ function ceSaldosAssistidosPlano_(c,alvo) {
   ceAssert_(cab[0]==='COD FORN'&&cab[5]==='SALDO FÁBRICA'&&
     cab[6]==='EM TRANSPORTE'&&cab[8]==='QTD PEDIR'&&cab[16]==='SKU',
     'Layout da montagem diverge: '+alvo.fornecedor);
-  const cfgLinhas=conf.getRange(1,1,Math.min(40,conf.getLastRow()),3).getDisplayValues();
-  const linhaCfg=rotulo=>cfgLinhas.findIndex(r=>ceNorm_(r[0])===ceNorm_(rotulo))+1;
-  const primeira=linhaCfg('Primeira linha de itens'),ultima=linhaCfg('Última linha de itens');
-  ceAssert_(primeira>0&&ultima>0,'Limites da aba Pedido não configurados.');
-  const ini=Number(cfgLinhas[primeira-1][1]),fim=Number(cfgLinhas[ultima-1][1]);
+  ceAssert_(cfg.linha('Primeira linha de itens')>0&&cfg.linha('Última linha de itens')>0,
+    'Limites da aba Pedido não configurados.');
+  const {primeiraLinha:ini,ultimaLinha:fim}=cfg;
   ceAssert_(Number.isInteger(ini)&&Number.isInteger(fim)&&ini>=11&&fim>=ini&&
     fim<=pedido.getMaxRows()&&fim<=CE_CONFIG.MAX_LINHAS,
     'Intervalo da montagem fora dos limites.');
   const n=cadastro.getLastRow(),catalogo=n>1?cadastro.getRange(2,1,n-1,13).getDisplayValues():[];
   const montagem=pedido.getRange(ini,1,fim-ini+1,17).getDisplayValues();
-  const origem=cePreviaSaldos_(c),transitos=ceTransitoNfs_(c,CE_CONFIG.MODO_TESTES_LIVRES!==true);
   const plano=cePublicacaoAnalisarCatalogo_({cnpj:alvo.cnpj,cadastro:catalogo,
-    montagem,linhaInicial:ini,saldos:origem.saldos,transitos});
+    montagem,linhaInicial:ini,...consultarOrigem()});
   return {alvo,ss,pedido,ini,fim,plano};
 }
 function ceSaldosAssistidosValidarPlano_({plano,ini,fim}) {
@@ -864,10 +872,11 @@ function ceSaldosAssistidosValidarPlano_({plano,ini,fim}) {
 }
 function ceSaldosAssistidosPreparar_(c,escolha) {
   const destinos=ceSaldosAssistidosFontes_(c,escolha),aprovados=[],bloqueados=[];
+  const consultarOrigem=ceSaldosConsultaOrigem_(c,CE_CONFIG.MODO_TESTES_LIVRES!==true);
   destinos.forEach(alvo=>{
     let ctx;
     try {
-      ctx=ceSaldosAssistidosPlano_(c,alvo);
+      ctx=ceSaldosAssistidosPlano_(c,alvo,consultarOrigem);
       ceSaldosAssistidosValidarPlano_(ctx);
       const tarefas=ceSaldosLabAlteracoes_(ctx,'ASSISTIDA');
       aprovados.push({ctx,tarefas});

@@ -22,7 +22,6 @@ A liberação não significa remover validação de CNPJ, conciliação de saldo
 | Desinstalar gatilho F135 | Disponível | Diagnósticos > Desinstalar gatilho F135 |
 | Arquivamento mensal/duplicados XML (módulo 07) | Disponível **se o módulo opcional for instalado** | Diagnósticos > Prévia > Confirmar; ou instalar gatilho mensal |
 | Instalar/remover gatilho mensal do arquivamento | Disponível com módulo 07 | Diagnósticos > botões específicos |
-| Compatibilidade: `publicarSaldosConsolidadoraV3(req)` e `cePublicarSaldosComerciaisV3(req)` | Desbloqueadas como aliases | Exigem exatamente o mesmo token e confirmação de `cePainelSincronizarSaldosMontagensAssistida(req)` |
 
 Para importar XML fictício, o arquivo precisa do envelope `CEV3Simulacao`, marcadores `ambiente=TESTE`, `autorizacaoSEFAZ=NAO_EXISTE`, série 999, número fictício e declaração expressa de ausência de validade fiscal. **Não** se permite retirar a validação de autorização de XMLs fiscais convencionais. Os XMLs simulados são identificados no registro e na fila financeira como dados de teste.
 

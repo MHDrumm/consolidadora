@@ -14,7 +14,7 @@ Esta alteração usa as mesmas funções de cálculo, conferência e proteção 
 - Todos os destinos são pré-validados antes de gravar; se um fornecedor apresentar divergência, **somente ele** fica bloqueado e é listado no resultado. Uma falha durante gravação pode exigir conferência manual das linhas F/G do fornecedor afetado.
 - O gatilho existente `f135SincronizacaoAgendada` continua sendo o único gatilho central; **não instalar novos gatilhos**.
 - Os botões do Painel Central > Saldos passam a se referir a todos os fornecedores autorizados.
-- A função `cePainelPreviaPublicacaoSaldos()` (prévia de publicação comercial) e `cePublicarSaldosComerciaisV3()` permanecem intocadas/bloqueadas.
+- A seção **Saldos** oferece a prévia e a sincronização F/G do LAB. Veja os botões atuais no [guia do painel](PAINEL_CENTRAL_V313_BOTOES_E_SALDOS.md).
 
 ## Cadastro inicial já criado na V3
 
