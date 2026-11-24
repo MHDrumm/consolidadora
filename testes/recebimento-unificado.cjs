@@ -13,7 +13,7 @@ function el(tag){const n={nodeType:1,tag,children:[],parentNode:null,text:'',sty
  appendChild(x){x.parentNode=this;this.children.push(x);return x},
  remove(){if(this.parentNode)this.parentNode.children=this.parentNode.children.filter(x=>x!==this)},
  set textContent(s){this.text=String(s??'');this.children=[]},get textContent(){return this.text},
- select(){this._selected=true}};
+ select(){this._selected=true},get options(){return this.children}};
  let val='';Object.defineProperty(n,'value',{get(){return val},set(v){val=v===''&&tag==='select'&&n.children.length&&!n.children.some(x=>x.value==='')?n.children[0].value:v}});
  return n;
 }
@@ -24,33 +24,64 @@ let last=null;const runner={withSuccessHandler(f){this.success=f;return this},wi
  cePainelDados(){return this},cePreviaOperacao(r){last=r;this.success({previa:r.dados,token:'TOKEN'});return this}};
 const browser=vm.createContext({console,Map,Set,document:doc,confirm:()=>true,google:{script:{run:runner}}});
 vm.runInContext(js[1],browser);
-function show(nfs){body.children=[];const root=el('main');body.appendChild(root);browser.simFormRec(root,{nfs,pedidos:[]});return root}
-const baseNF={chave:'CHAVE008',numero:'990001008',cnpj:'07182774000120',data:'2026-11-15T14:00:00-03:00',faturada:false,
- faturamentoPendente:false,referencias:[],itens:[{id:'CHAVE008|1',codigo:'120/100',produto:'NATURAL CRU',unidade:'UN',qtd:2}],vinculos:[],
- sugestoes:{itens:[{item:'CHAVE008|1',estado:'UNICO',pedido:'PEDIDO-4'}],candidatos:[{id:'PEDIDO-4',numero:'ER-LAB-005',codigo:'120/100',unidade:'UN',data:'2026-11-14',disponivel:4}]}};
-test('HTML e os dois módulos carregam sintaticamente',()=>assert(src05.includes('function ceSimulacaoDados()')));
-test('NF simulada sem FAT abre a conferência física',()=>{
- const r=show([baseNF]);assert.equal(find(r,x=>x.tag==='button'&&x.textContent==='1. Gerar prévia').length,1)});
-test('Atalho prepara FLUXO_NF e recebimento parcial sem FAT manual',()=>{
- const r=show([baseNF]);const received=find(r,x=>x.tag==='input'&&x.type==='number')[0];received.value='1';received.oninput();
+function show(detail){
+  body.children=[];
+  const root=el('main');
+  body.appendChild(root);
+  browser.detail=detail;
+  vm.runInContext("data={ambiente:'PRODUCAO',nfs:[{id:detail.chave,numero:detail.numero}]};selection={id:detail.chave,detail};",browser);
+  browser.notes(root);
+  return root;
+}
+const item={id:'CHAVE008|1',codigo:'120/100',produto:'NATURAL CRU',unidade:'UN',qtd:2,data:'2026-11-15'};
+const candidato={id:'PEDIDO-4',numero:'ER-LAB-005',codigo:item.codigo,unidade:item.unidade,data:'2026-11-14',disponivel:4};
+const baseNF={tipo:'NF',chave:'CHAVE008',numero:'990001008',cnpj:'07182774000120',total:25,
+  compraAntiga:'SEM_PEDIDO_LEGADO',itens:[item],candidatos:[candidato],
+  sugestoes:{itens:[{item:item.id,estado:'UNICO',pedido:candidato.id}]}};
+const previa=root=>find(root,x=>x.tag==='button'&&x.textContent==='1. Gerar prévia')[0];
+test('Notas e recebimentos prepara FLUXO_NF e recebimento parcial',()=>{
+ const r=show(baseNF),received=find(r,x=>x.tag==='input'&&x.type==='number')[1];
+ received.value='1';received.oninput();
  const checkbox=find(r,x=>x.tag==='input'&&x.type==='checkbox')[0];checkbox.checked=true;checkbox.onchange();
- find(r,x=>x.tag==='button'&&x.textContent==='1. Gerar prévia')[0].onclick();
+ previa(r).onclick();
  assert.equal(last.acao,'FLUXO_NF');assert.equal(last.dados.modo,'RECEBIDO_JUNTO');
  assert.equal(last.dados.vinculos[0].qtd,2);assert.equal(last.dados.recebimentos[0].qtd,1);
- assert.equal(last.dados.vinculos[0].pedido,'PEDIDO-4');assert.equal(last.dados.situacaoFiscalConferida,true);
+ assert.equal(last.dados.vinculos[0].pedido,candidato.id);assert.equal(last.dados.situacaoFiscalConferida,true);
 });
-test('Sem pedido compatível não abre confirmação',()=>{
- const r=show([{...baseNF,sugestoes:{candidatos:[],itens:[]}}]);assert(!find(r,x=>x.tag==='button'&&x.textContent==='1. Gerar prévia').length)});
+test('Vincular NF sem recebimento usa o mesmo formulário e preserva vários itens',()=>{
+ const segundo={...item,id:'CHAVE008|2'};
+ const r=show({...baseNF,itens:[item,segundo],sugestoes:{itens:[...baseNF.sugestoes.itens,
+   {item:segundo.id,estado:'UNICO',pedido:candidato.id}]}});
+ const modo=doc.getElementById('modoNf'),pedidos=find(r,x=>x.tag==='select').slice(2);
+ pedidos[0].value=baseNF.compraAntiga;
+ previa(r).onclick();
+ assert.equal(doc.getElementById('confirm').disabled,false);
+ modo.value='EM_TRANSITO';modo.onchange();
+ assert.equal(doc.getElementById('confirm').disabled,true);
+ assert.equal(pedidos[0].value,'');
+ assert.equal(pedidos[0].options[1].hidden,true);
+ pedidos[0].value=candidato.id;
+ previa(r).onclick();
+ assert.equal(last.acao,'FLUXO_NF');
+ assert.equal(last.dados.modo,'EM_TRANSITO');
+ assert.equal(last.dados.vinculos.length,2);
+ assert.equal(last.dados.vinculos[1].item,segundo.id);
+ assert.equal(last.dados.referencia,undefined);
+ assert.equal(last.dados.recebimentos,undefined);
+ assert.equal(last.dados.compraAntigaSemPedido,undefined);
+ modo.value='RECEBIDO_JUNTO';modo.onchange();
+ assert.equal(pedidos[0].options[1].hidden,false);
+});
 test('NF já faturada usa somente REC para segundo recebimento',()=>{
- const n={...baseNF,faturada:true,vinculos:[{item:'CHAVE008|1',pedido:'PEDIDO-4',restante:1}]};
- const r=show([n]);find(r,x=>x.tag==='button'&&x.textContent==='1. Gerar prévia')[0].onclick();
+ const r=show({...baseNF,faturamento:{estado:'CONCLUIDO',
+   linhas:[{item:item.id,pedido:candidato.id,qtd:2,recebido:1,restante:1}]}});
+ previa(r).onclick();
  assert.equal(last.acao,'RECEBIMENTO');assert.equal(last.dados.linhas[0].qtd,1);
 });
-test('FAT ainda PREPARADO não abre segundo fluxo',()=>{
- const r=show([{...baseNF,faturamentoPendente:true}]);assert(!find(r,x=>x.tag==='button'&&x.textContent==='1. Gerar prévia').length)});
-test('Mais de um item permanece na aba detalhada de Notas',()=>{
- const r=show([{...baseNF,itens:[baseNF.itens[0],{...baseNF.itens[0],id:'CHAVE008|2'}]}]);
- assert(!find(r,x=>x.tag==='button'&&x.textContent==='1. Gerar prévia').length);
+test('FAT ainda PREPARADO orienta a retomada e não abre segundo fluxo',()=>{
+ const r=show({...baseNF,faturamento:{estado:'PREPARADO'}});
+ assert(!previa(r));
+ assert(find(r,x=>x.textContent.includes('Use Retomar operações')).length);
 });
 test('JSON de sincronização permanece após renderizar',()=>{
  assert(js[1].includes("ultimoResultadoSaldos=JSON.stringify(r,null,2);target.textContent=ultimoResultadoSaldos;"));

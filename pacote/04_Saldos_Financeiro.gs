@@ -175,11 +175,6 @@ function cePreviaSaldos_(c) {
   return {ambiente:CE_CONFIG.AMBIENTE,publicacaoPermitida:false,motivo:ceEtiqueta_('Pedidos desta versão são de teste; nenhuma montagem é alterada.',
   'Saldos internos calculados. F/G é sincronizado nas montagens autorizadas pelo painel ou pelo ciclo F135 habilitado.'),saldos:[...grupos.values()]};
 }
-function publicarSaldosConsolidadoraV3(req) {
-  // Compatibilidade: somente via protocolo manual da rotina assistida com token.
-  return cePainelSincronizarSaldosMontagensAssistida(req);
-}
-
 
 /** V3 — trânsito nasce do item de NF IMPORTADO, não de pedido homologado.
  * Uma NF pode estar em trânsito sem ter pedido associado. A projeção jamais
@@ -244,9 +239,8 @@ function ceAtualizarTransitoNf_(c) {
 }
 
 /**
- * Fase 1 — diagnostico e previa de publicacao dos saldos nas montagens.
- * Projeto V3 / laboratorio: SOMENTE LEITURA. Nunca escreve em outra planilha.
- * Leitura fonte: pedidos HOMOLOGADOS e movimentos FAT/REC verificados por cePreviaSaldos_.
+ * Cobertura de saldos nas montagens, usada na prévia e no plano de gravação F/G.
+ * Fonte: pedidos homologados e movimentos verificados por cePreviaSaldos_.
  * A origem e o historico precisam coincidir com os da propria montagem.
  * Sem pedidos homologados para um SKU nao e sinonimo de saldo ZERO.
  */
@@ -360,51 +354,6 @@ function cePublicacaoAnalisarCatalogo_(args) {
     fabricaCoberta:ceQtd_(cobertas.reduce((a,l)=>a+l.fabrica,0)),
     transporteCoberto:ceQtd_(cobertas.reduce((a,l)=>a+l.transporte,0)),
     linhas,pendencias,avisos:issues,nfsSemCadastro};
-}
-function cePublicacaoPreviaFornecedor_(fonte,ssOrigem,saldos,transitos) {
-  const cnpj=ceCnpj_(fonte.cnpj),ss=SpreadsheetApp.openById(ceId_(fonte.montagem));
-  const cfg=cePublicacaoConfiguracoes_(ss.getSheetByName('Configurações'));
-  const bloqueios=[];
-  if(ceCnpj_(cfg.cnpj)!==cnpj)bloqueios.push('CNPJ da montagem diverge da fonte.');
-  if(ceId_(cfg.idMontagem)!==ss.getId())bloqueios.push('ID da montagem em Configurações não coincide.');
-  if(ceId_(cfg.historico)!==ceId_(fonte.historico))bloqueios.push('HISTÓRICO DIVERGENTE: montagem e V3 utilizam históricos distintos.');
-  if(cfg.consolidadora&&ceId_(cfg.consolidadora)!==ssOrigem.getId())bloqueios.push('Configurações apontam para outra Consolidadora.');
-  if(ceNorm_(cfg.estado)!=='DESATIVADA')bloqueios.push('Estado de publicação inesperado; deve permanecer DESATIVADA nas montagens.');
-  if(CE_CONFIG.AMBIENTE==='TESTE')bloqueios.push('Ambiente LABORATÓRIO: publicação externa não autorizada.');
-  if(CE_CONFIG.PUBLICAR_SALDOS!==false)bloqueios.push('Flag de publicação inesperada; interromper a prévia.');
-  const cadastro=ss.getSheetByName('Cadastro'),pedido=ss.getSheetByName('Pedido');
-  ceAssert_(cadastro&&pedido,'Abas Cadastro/Pedido ausentes: '+fonte.id);
-  const lastCad=cadastro.getLastRow(),cab=pedido.getRange(10,1,1,17).getDisplayValues()[0];
-  ceAssert_(cab[0]==='COD FORN'&&cab[5]==='SALDO FÁBRICA'&&cab[6]==='EM TRANSPORTE'&&cab[8]==='QTD PEDIR'&&cab[16]==='SKU','Layout Pedido incompatível: '+fonte.id);
-  const entries=lastCad>1?cadastro.getRange(2,1,lastCad-1,13).getDisplayValues():[];
-  const cfgMap=ss.getSheetByName('Configurações').getRange(1,1,Math.min(35,ss.getSheetByName('Configurações').getLastRow()),3).getDisplayValues();
-  const ini=Number((cfgMap.find(l=>ceNorm_(l[0])==='PRIMEIRA LINHA DE ITENS')||[])[1]);
-  const fim=Number((cfgMap.find(l=>ceNorm_(l[0])==='ULTIMA LINHA DE ITENS')||[])[1]);
-  ceAssert_(Number.isInteger(ini)&&Number.isInteger(fim)&&ini>=11&&fim>=ini&&fim<=pedido.getMaxRows(),'Limites da aba Pedido inválidos.');
-  const linhasPedido=pedido.getRange(ini,1,fim-ini+1,17).getDisplayValues();
-  const plano=cePublicacaoAnalisarCatalogo_({cnpj,cadastro:entries,montagem:linhasPedido,linhaInicial:ini,saldos,transitos});
-  return {fornecedor:fonte.id,cnpj,nome:ss.getName(),montagem:ss.getId(),historicoMontagem:ceId_(cfg.historico),
-    historicoV3:ceId_(fonte.historico),estado:'PREVIA_SEM_GRAVACAO',bloqueios,
-    totalSKUs:plano.total,comCobertura:plano.prontos,semCobertura:plano.contagem.SEM_COBERTURA||0,
-    demaisPendencias:plano.total-plano.prontos-(plano.contagem.SEM_COBERTURA||0),situacoes:plano.contagem,
-    totaisCobertos:{fabrica:plano.fabricaCoberta,transporte:plano.transporteCoberto},
-    exemplosComCobertura:plano.linhas.filter(l=>l.situacao==='COBERTO').slice(0,12),
-    exemplosPendencias:plano.linhas.filter(l=>l.situacao!=='COBERTO').slice(0,12),
-    nfsSemCadastro:plano.nfsSemCadastro.slice(0,20)};
-}
-/** Botao no painel central: somente leitura em TODOS os arquivos. */
-function cePainelPreviaPublicacaoSaldos() {
-  ceAmbiente_();
-  const c=ceContexto_(),resumo=cePreviaSaldos_(c),transitos=ceTransitoNfs_(c);
-  const fontes=c.fontes.lista.filter(f=>ceNorm_(f.ativo)==='SIM');
-  const out=fontes.map(f=>cePublicacaoPreviaFornecedor_(f,c.ss,resumo.saldos,transitos));
-  return {etapa:'ETAPA_1_SALDOS',ambiente:CE_CONFIG.AMBIENTE,alteracoes:0,
-    publicacaoPermitida:false,fornecedores:out};
-}
-/** Deliberadamente indisponivel nesta versão; liberar exige processo de homologação separado. */
-function cePublicarSaldosComerciaisV3(req) {
-  // Nenhum atalho inseguro: a API antiga usa as mesmas confirmações F/G.
-  return cePainelSincronizarSaldosMontagensAssistida(req);
 }
 
 /**
@@ -899,6 +848,9 @@ function ceSaldosAssistidosPlano_(c,alvo) {
   const origem=cePreviaSaldos_(c),transitos=ceTransitoNfs_(c,CE_CONFIG.MODO_TESTES_LIVRES!==true);
   const plano=cePublicacaoAnalisarCatalogo_({cnpj:alvo.cnpj,cadastro:catalogo,
     montagem,linhaInicial:ini,saldos:origem.saldos,transitos});
+  return {alvo,ss,pedido,ini,fim,plano};
+}
+function ceSaldosAssistidosValidarPlano_({plano,ini,fim}) {
   ceAssert_(plano.total>0,'Cadastro ativo da montagem sem SKUs.');
   const invalidas=plano.linhas.filter(l=>!['COBERTO','COBERTO_PROVISORIO',
     'SEM_COBERTURA','NF_PENDENTE_CONCILIACAO'].includes(l.situacao));
@@ -909,17 +861,19 @@ function ceSaldosAssistidosPlano_(c,alvo) {
     l.linha>=ini&&l.linha<=fim&&Number.isFinite(l.fabrica)&&
     Number.isFinite(l.transporte)&&l.fabrica>=0&&l.transporte>=0),
     'Plano de F/G contém linhas ou saldos inválidos.');
-  return {alvo,ss,pedido,ini,fim,plano};
 }
 function ceSaldosAssistidosPreparar_(c,escolha) {
   const destinos=ceSaldosAssistidosFontes_(c,escolha),aprovados=[],bloqueados=[];
   destinos.forEach(alvo=>{
+    let ctx;
     try {
-      const ctx=ceSaldosAssistidosPlano_(c,alvo),tarefas=ceSaldosLabAlteracoes_(ctx,'ASSISTIDA');
+      ctx=ceSaldosAssistidosPlano_(c,alvo);
+      ceSaldosAssistidosValidarPlano_(ctx);
+      const tarefas=ceSaldosLabAlteracoes_(ctx,'ASSISTIDA');
       aprovados.push({ctx,tarefas});
     }catch(e){
       bloqueados.push({fornecedor:alvo.fornecedor,resultado:'BLOQUEADO',
-        motivo:String(e&&e.message||e)});
+        motivo:String(e&&e.message||e),cobertura:ctx?ceSaldosAssistidosCobertura_(ctx.plano):null});
     }
   });
   return {destinos,aprovados,bloqueados};
@@ -935,6 +889,12 @@ function ceSaldosAssistidosValidarConfirmacao_(req,p) {
   ceAssert_(p.aprovados.reduce((n,x)=>n+x.tarefas.alteracoes.length,0)>0,
     'Nenhuma diferença de saldo F/G a gravar.');
 }
+function ceSaldosAssistidosCobertura_(plano) {
+  return {totalSKUs:plano.total,situacoes:plano.contagem,
+    exemplosComCobertura:plano.linhas.filter(l=>l.situacao==='COBERTO'||l.situacao==='COBERTO_PROVISORIO').slice(0,12),
+    exemplosPendencias:plano.linhas.filter(l=>l.situacao!=='COBERTO'||l.nfPendente>0).slice(0,12),
+    avisos:plano.avisos.slice(0,20),nfsSemCadastro:plano.nfsSemCadastro.slice(0,20)};
+}
 function cePainelPreviaSaldosMontagensAssistida(req) {
   return ceLock_(()=>{
     const p=ceSaldosAssistidosPreparar_(ceContexto_(),req&&req.fornecedor||'TODOS');
@@ -943,7 +903,7 @@ function cePainelPreviaSaldosMontagensAssistida(req) {
       fornecedores:p.aprovados.map(({ctx,tarefas})=>({
         fornecedor:ctx.alvo.fornecedor,cobertos:ctx.plano.prontos,
         semCobertura:tarefas.semCobertura,pendencias:tarefas.pendentesConciliacao,
-        nfsSemCadastro:ctx.plano.nfsSemCadastro.slice(0,20),
+        ...ceSaldosAssistidosCobertura_(ctx.plano),
         linhasAAtualizar:tarefas.alteracoes.length,
         fabrica:ctx.plano.fabricaCoberta,transporte:ctx.plano.transporteCoberto,
         exemplos:tarefas.alteracoes.slice(0,8).map(t=>({

@@ -2,6 +2,8 @@
 
 O ciclo F135 sincroniza os históricos concluídos, importa novos XMLs fiscais autorizados e atualiza Saldo Fábrica e Em Transporte (F/G) nas montagens de Círculo e EuroRoma. Homologação de pedidos, vínculos de NF e recebimento físico exigem confirmação no painel. Itens de NF sem SKU ativo ficam em trânsito para conferência e aparecem no diagnóstico de F/G.
 
+Use **Pedidos** para homologar. Em **Notas e recebimentos**, selecione a NF e escolha entre **Vincular e registrar recebimento** e **Vincular NF sem recebimento**. Em **Saldos**, a **Prévia de cobertura e envio F/G** mostra a cobertura por fornecedor, as pendências e as alterações propostas. A gravação manual é confirmada no passo seguinte.
+
 | Rotina | Instalação no Apps Script vinculado | Frequência |
 | --- | --- | --- |
 | Ciclo F135 | `instalarSincronizacaoAutomaticaF13_5()` | A cada 15 minutos |
