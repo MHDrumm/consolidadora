@@ -1,5 +1,6 @@
 /** Saldos derivados dos movimentos. Fila financeira interna nasce ao importar XML. */
 function ceVerificarMovimento_(c,m) {
+  if(m.tipo==='CAN')return ceRegistroCancelamento_(c,m);
   let referencia;try{referencia=JSON.parse(m.obs).operacao;}catch(e){throw new Error('Movimento sem protocolo válido: '+m.id);}
   let reg,linha;
   if(m.tipo==='FAT') {
@@ -16,19 +17,84 @@ function ceVerificarMovimento_(c,m) {
 function ceSaldoPedido_(c,id) {
   const p=cePedidoGerenciado_(c,id).pedido,movs=ceMovimentosPedido_(c,id);movs.forEach(m=>ceVerificarMovimento_(c,m));
   const fat=ceSomar_(movs.filter(m=>m.tipo==='FAT'),m=>ceNum_(m.qtd)),rec=ceSomar_(movs.filter(m=>m.tipo==='REC'),m=>ceNum_(m.qtd));
-  ceAssert_(rec<=fat&&fat<=p.qtd,'Saldo inconsistente: recebido > faturado ou faturado > pedido.');
-  return {id:p.id,fornecedor:p.fornecedor,codigo:p.codigo,produto:p.produto,pedido:p.qtd,faturado:fat,recebido:rec,cancelado:0,
-    fabrica:ceQtd_(p.qtd-fat),transporte:ceQtd_(fat-rec),total:ceQtd_(p.qtd-rec)};
+  const cancelado=ceSomar_(movs.filter(m=>m.tipo==='CAN'),m=>ceNum_(m.qtd));
+  ceAssert_(rec<=fat&&ceQtd_(fat+cancelado)<=p.qtd,
+    'Saldo inconsistente: recebido > faturado ou faturado + cancelado > pedido.');
+  return {id:p.id,fornecedor:p.fornecedor,codigo:p.codigo,produto:p.produto,pedido:p.qtd,faturado:fat,recebido:rec,cancelado,
+    fabrica:ceQtd_(p.qtd-fat-cancelado),transporte:ceQtd_(fat-rec),total:ceQtd_(p.qtd-rec-cancelado)};
+}
+function ceGravarSaldoPedido_(c,saldo) {
+  const old=c.saldos.idx.get(saldo.id);
+  if(!old){cePut_(c.saldos,saldo);return;}
+  for(const key of CE_TABELAS.saldos.keys)
+    if(ceStable_(old[key])!==ceStable_(saldo[key]))ceCell_(c.saldos,old,key,saldo[key]);
 }
 function ceAtualizarSaldos_(c) {
   let atualizados=0;
   for(const p of c.pedidos.lista.filter(p=>ceStatus_(p.status))) {
     const item=c.itens.idx.get(p.id),lote=item&&c.lotes.idx.get(item.lote),meta=lote&&ceMeta_(lote.obs).registro;
     if(!meta||meta.estado!=='CONCLUIDO')continue;
-    const saldo=ceSaldoPedido_(c,p.id),old=c.saldos.idx.get(p.id);
-    if(old){for(const key of CE_TABELAS.saldos.keys)if(ceStable_(old[key])!==ceStable_(saldo[key]))ceCell_(c.saldos,old,key,saldo[key]);}
-    else cePut_(c.saldos,saldo);atualizados++;
+    ceGravarSaldoPedido_(c,ceSaldoPedido_(c,p.id));atualizados++;
   }return {atualizados};
+}
+
+/** Deduz as reservas de NF, inclusive os faturamentos já gravados. */
+function ceSaldoCancelavel_(saldo,reservado) {
+  ceAssert_(reservado>=saldo.faturado&&ceQtd_(reservado+saldo.cancelado)<=saldo.pedido,
+    'Reservas de NF incompatíveis com o saldo deste item do pedido.');
+  return ceQtd_(saldo.pedido-reservado-saldo.cancelado);
+}
+function ceIdCancelamento_(pedido,documento) {
+  return ceMovId_('CAN',ceNorm_(documento),'',pedido);
+}
+function ceMovimentoCancelamento_(c,plano,data) {
+  const {pedido}=cePedidoGerenciado_(c,plano.pedido);
+  return {id:ceIdCancelamento_(pedido.id,plano.documento),data,fornecedor:pedido.fornecedor,
+    pedido:pedido.id,item:'',tipo:'CAN',qtd:plano.quantidade,
+    origem:ceEtiqueta_('TESTE · CEV3','PRODUÇÃO · CEV3'),
+    obs:ceJsonTexto_(JSON.stringify({versao:3,operacao:plano.documento,plano,data,hash:ceHash_([plano,data])}))};
+}
+function ceRegistroCancelamento_(c,m) {
+  let reg;try{reg=JSON.parse(m.obs);}catch(e){throw new Error('Movimento de cancelamento sem protocolo válido: '+m.id);}
+  const plano=reg&&reg.plano;
+  ceAssert_(reg&&reg.versao===3&&plano&&plano.tipo==='CANCELAR_SALDO'&&
+    plano.ambiente===CE_CONFIG.AMBIENTE&&reg.hash===ceHash_([plano,reg.data]),
+    'Registro de cancelamento alterado: '+m.id);
+  ceNum_(plano.quantidade);
+  const esperado=ceMovimentoCancelamento_(c,plano,reg.data);
+  ceMesmos_(CE_TABELAS.movimentos.keys.map(k=>m[k]),CE_TABELAS.movimentos.keys.map(k=>esperado[k]),
+    'Movimento foi alterado: '+m.id);
+  return reg;
+}
+function cePlanejarCancelamentoSaldo_(c,dados) {
+  const {pedido,lote}=cePedidoGerenciado_(c,ceTxt_(dados.pedido));
+  const op=ceOperador_(dados),quantidade=ceNum_(dados.quantidade),motivo=ceTxt_(dados.motivo);
+  ceAssert_(motivo.length>=5,'Informe o motivo comunicado pelo fornecedor.');
+  const id=ceIdCancelamento_(pedido.id,op.documento),anterior=c.movimentos.idx.get(id);
+  if(anterior){
+    const plano=ceRegistroCancelamento_(c,anterior).plano;
+    ceAssert_(plano.quantidade===quantidade&&plano.motivo===motivo,
+      'Já existe cancelamento para este item com a mesma referência e dados diferentes.');
+    return plano;
+  }
+  const saldo=ceSaldoPedido_(c,pedido.id),reservado=ceReservasFaturamento_(c).get(pedido.id)||0;
+  const disponivel=ceSaldoCancelavel_(saldo,reservado);
+  ceAssert_(quantidade<=disponivel,'Quantidade a cancelar excede o saldo disponível sem reserva de NF: '+disponivel+' '+pedido.unidade+'.');
+  return {tipo:'CANCELAR_SALDO',ambiente:CE_CONFIG.AMBIENTE,pedido:pedido.id,numero:lote.numeroLoja,
+    codigo:pedido.codigo,produto:pedido.produto,unidade:pedido.unidade,quantidade,motivo,...op,
+    antes:{fabrica:saldo.fabrica,transporte:saldo.transporte,cancelado:saldo.cancelado,disponivel},
+    depois:{fabrica:ceQtd_(saldo.fabrica-quantidade),transporte:saldo.transporte,
+      cancelado:ceQtd_(saldo.cancelado+quantidade),disponivel:ceQtd_(disponivel-quantidade)}};
+}
+function ceAplicarCancelamentoSaldo_(c,plano) {
+  const id=ceIdCancelamento_(plano.pedido,plano.documento),anterior=c.movimentos.idx.get(id);
+  // Um movimento contém todo o protocolo. Se a projeção falhar, a mesma confirmação pode retomá-la.
+  if(!anterior)cePut_(c.movimentos,ceMovimentoCancelamento_(c,plano,ceAgora_()));
+  const saldo=ceSaldoPedido_(c,plano.pedido);
+  ceGravarSaldoPedido_(c,saldo);
+  return {status:anterior?'CANCELAMENTO_JA_REGISTRADO':'SALDO_CANCELADO',protocolo:id,
+    pedido:plano.numero,codigo:plano.codigo,quantidade:plano.quantidade,unidade:plano.unidade,
+    canceladoTotal:saldo.cancelado,fabrica:saldo.fabrica,transporte:saldo.transporte};
 }
 function ceValorCentavos_(v) {ceAssert_(typeof v==='number'&&Number.isFinite(v)&&v>=0,'Valor monetário ausente/inválido.');ceAssert_(Math.abs(v*100-Math.round(v*100))<0.00001,'Valor não representa centavos inteiros.');return Math.round(v*100);}
 function ceConferirFaturamento_(c,n) {

@@ -302,6 +302,19 @@ function ceRegistroNf_(c,chave,exigirFat) {
 }
 const CE_COMPRA_SEM_PEDIDO = 'SEM_PEDIDO_LEGADO';
 
+function ceReservasFaturamento_(c,excluirChave) {
+  const reservas=new Map();
+  for(const nf of c.nfs.lista) {
+    if(nf.chave===excluirChave)continue;
+    const meta=ceMeta_(nf.status).registro,fat=meta&&meta.faturamento;
+    if(!fat)continue;
+    ceAssert_(meta.ambiente===CE_CONFIG.AMBIENTE&&fat.hash===ceHash_(fat.plano),'Reserva de faturamento inválida.');
+    for(const l of fat.plano.linhas)
+      reservas.set(l.pedido,ceQtd_((reservas.get(l.pedido)||0)+ceNum_(l.qtd)));
+  }
+  return reservas;
+}
+
 function ceValidarVinculos_(c,chave,vinculos,operacao,autorizarCompraAntiga) {
   const n=ceRegistroNf_(c,chave,false),ids=new Set();
   ceAssert_(Array.isArray(vinculos)&&vinculos.length>0&&vinculos.length<=CE_CONFIG.MAX_ITENS_OPERACAO,'Informe os vínculos da NF.');
@@ -321,23 +334,25 @@ function ceValidarVinculos_(c,chave,vinculos,operacao,autorizarCompraAntiga) {
   }).sort((a,b)=>(a.item+'|'+a.pedido).localeCompare(b.item+'|'+b.pedido));
   n.itens.forEach(i=>ceAssert_(ceSomar_(linhas.filter(v=>v.item===i.id),v=>v.qtd)===i.qtd,'A NF precisa estar integralmente vinculada, sem sobra/excesso: '+i.id));
   const pedidos=[...new Set(linhas.map(v=>v.pedido).filter(id=>id!==CE_COMPRA_SEM_PEDIDO))];
+  const reservas=pedidos.length?ceReservasFaturamento_(c,chave):new Map();
   pedidos.forEach(id=>{
     const p=cePedidoGerenciado_(c,id).pedido,proposto=ceSomar_(linhas.filter(v=>v.pedido===id),v=>v.qtd);
-    const efetivados=ceSomar_(ceMovimentosPedido_(c,id).filter(m=>m.tipo==='FAT'&&!ceMovDaOperacao_(m,operacao)),m=>ceNum_(m.qtd));
-    // Planos PREPARADOS já reservam capacidade, mesmo antes do primeiro FAT.
-    let outros=0;
-    c.nfs.lista.filter(nf=>nf.chave!==chave).forEach(nf=>{const meta=ceMeta_(nf.status).registro;if(!meta||!meta.faturamento)return;
-      ceAssert_(meta.ambiente===CE_CONFIG.AMBIENTE&&meta.faturamento.hash===ceHash_(meta.faturamento.plano),'Reserva de faturamento inválida.');
-      outros=ceQtd_(outros+ceSomar_(meta.faturamento.plano.linhas.filter(l=>l.pedido===id),l=>ceNum_(l.qtd)));});
+    const movs=ceMovimentosPedido_(c,id),outros=reservas.get(id)||0;
+    const efetivados=ceSomar_(movs.filter(m=>m.tipo==='FAT'&&!ceMovDaOperacao_(m,operacao)),m=>ceNum_(m.qtd));
+    const cancelado=ceTotalCanceladoPedido_(c,movs);
     ceAssert_(efetivados<=outros,'FAT existente sem reserva compatível.');
-    ceAssert_(ceQtd_(outros+proposto)<=p.qtd,'Faturamento excede a quantidade aprovada do pedido.');
+    ceAssert_(ceQtd_(outros+proposto+cancelado)<=p.qtd,
+      cancelado?'Faturamento excede o saldo do pedido depois dos cancelamentos.':'Faturamento excede a quantidade aprovada do pedido.');
   });return linhas;
 }
 function ceMovId_(tipo,op,item,pedido) {return 'CEV3|'+CE_CONFIG.AMBIENTE+'|'+tipo+'|'+ceHash_([op,item,pedido]);}
 function ceMovDaOperacao_(m,op) {try{return JSON.parse(m.obs).operacao===op;}catch(e){return false;}}
 function ceMovimentosPedido_(c,id) {
   const lista=c.movimentos.lista.filter(m=>m.pedido===id);
-  ceAssert_(lista.every(m=>ceTxt_(m.id).startsWith('CEV3|'+CE_CONFIG.AMBIENTE+'|')&&['FAT','REC'].includes(m.tipo)),'Pedido contém movimentações legadas/incompatíveis; não misturar fluxos.');return lista;
+  ceAssert_(lista.every(m=>ceTxt_(m.id).startsWith('CEV3|'+CE_CONFIG.AMBIENTE+'|')&&['FAT','REC','CAN'].includes(m.tipo)),'Pedido contém movimentações legadas/incompatíveis; não misturar fluxos.');return lista;
+}
+function ceTotalCanceladoPedido_(c,movs) {
+  return ceSomar_(movs.filter(m=>m.tipo==='CAN'),m=>{ceVerificarMovimento_(c,m);return ceNum_(m.qtd);});
 }
 function ceMovimento_(c,tipo,op,l,data) {
   const compraAntiga=l.pedido===CE_COMPRA_SEM_PEDIDO;
@@ -438,22 +453,15 @@ function ceRetomar_(c) {
 function ceSugerirVinculosNf_(c,chave) {
   const n=ceRegistroNf_(c,chave,false);
   if(n.reg.faturamento)return {itens:[],automaticos:0,pendentes:0};
-  // Inclui todas as reservas FAT, mesmo as ainda em PREPARADO.
-  const reservas=new Map();
-  for(const outra of c.nfs.lista.filter(x=>x.chave!==chave)) {
-    const meta=ceMeta_(outra.status).registro;
-    if(!meta||!meta.faturamento)continue;
-    ceAssert_(meta.ambiente===CE_CONFIG.AMBIENTE&&meta.faturamento.hash===ceHash_(meta.faturamento.plano),'Reserva de faturamento inválida.');
-    for(const l of meta.faturamento.plano.linhas)
-      reservas.set(l.pedido,ceQtd_((reservas.get(l.pedido)||0)+ceNum_(l.qtd)));
-  }
+  const reservas=ceReservasFaturamento_(c,chave);
   const candidatos=[];
   for(const p of c.pedidos.lista.filter(p=>ceStatus_(p.status))) {
     const g=cePedidoGerenciado_(c,p.id);
     if(ceCnpj_(g.lote.cnpj)!==ceCnpj_(n.nf.cnpj))continue;
     // Saldo para NOVO faturamento: pedido homologado menos reservas de outras NFs,
     // incluindo operações FAT em PREPARADO. Não confundir com saldo físico recebido.
-    const disponivel=ceQtd_(p.qtd-(reservas.get(p.id)||0));
+    const cancelado=ceTotalCanceladoPedido_(c,ceMovimentosPedido_(c,p.id));
+    const disponivel=ceQtd_(p.qtd-(reservas.get(p.id)||0)-cancelado);
     if(disponivel>0)candidatos.push({id:p.id,codigo:p.codigo,unidade:p.unidade,data:p.data,
       disponivel,numero:g.reg.plano.numeroLoja,produto:p.produto});
   }

@@ -48,9 +48,19 @@ function cePainelDetalhe(d) {
   const c=ceContexto_();
   if(d.tipo==='PEDIDO') {
     const l=c.lotes.idx.get(d.id);ceAssert_(l,'Lote não encontrado.');const rv=c.revisoes.idx.get(l.id)||{},reg=ceMeta_(l.obs).registro;
-    return {tipo:'PEDIDO',lote:l.id,fornecedor:l.fornecedor,numero:l.numeroLoja,triagem:ceTriagem_(c,l),oficial:rv.oficial||l.oficial||'',documento:rv.documento||'',responsavel:rv.responsavel||'',aprovado:!!reg,homologado:!!(reg&&reg.estado==='CONCLUIDO'),
-      itens:c.itens.lista.filter(i=>i.lote===l.id).map(i=>({id:i.id,produto:i.produto,cor:i.nomeCor,codigoHistorico:i.codigoHistorico,unidadeHistorica:i.unidade,qtdHistorica:i.qtd,
-        codigo:i.codigoConfirmado||i.codigoHistorico||i.codigoSugerido,unidade:i.unidadeConfirmada||i.unidade,qtd:i.qtdConfirmada||i.qtd,justificativa:'',resolvido:false}))};
+    const homologado=!!(reg&&reg.estado==='CONCLUIDO'),reservas=homologado?ceReservasFaturamento_(c):null;
+    return {tipo:'PEDIDO',lote:l.id,fornecedor:l.fornecedor,numero:l.numeroLoja,triagem:ceTriagem_(c,l),oficial:rv.oficial||l.oficial||'',documento:rv.documento||'',responsavel:rv.responsavel||'',aprovado:!!reg,homologado,
+      itens:c.itens.lista.filter(i=>i.lote===l.id).map(i=>{
+        const item={id:i.id,produto:i.produto,cor:i.nomeCor,codigoHistorico:i.codigoHistorico,unidadeHistorica:i.unidade,qtdHistorica:i.qtd,
+          codigo:i.codigoConfirmado||i.codigoHistorico||i.codigoSugerido,unidade:i.unidadeConfirmada||i.unidade,
+          qtd:i.qtdConfirmada||i.qtd,justificativa:'',resolvido:false};
+        if(homologado){
+          const saldo=ceSaldoPedido_(c,i.id);
+          item.saldo={fabrica:saldo.fabrica,faturado:saldo.faturado,cancelado:saldo.cancelado,
+            cancelavel:ceSaldoCancelavel_(saldo,reservas.get(i.id)||0)};
+        }
+        return item;
+      })};
   }
   ceAssert_(d.tipo==='NF','Seleção desconhecida.');const n=ceRegistroNf_(c,d.id,false),f=n.reg.faturamento;
   // Fonte única para sugestão e seleção manual: somente pedidos com saldo livre
@@ -65,6 +75,7 @@ function cePainelDetalhe(d) {
 function ceOperacao_(req, confirmar) {
   const operacoes=new Map([
     ['PEDIDO',[cePlanejarPedido_,ceAplicarPedido_]],
+    ['CANCELAR_SALDO',[cePlanejarCancelamentoSaldo_,ceAplicarCancelamentoSaldo_]],
     ['FATURAMENTO',[cePlanejarFaturamento_,ceAplicarFaturamento_]],
     ['RECEBIMENTO',[cePlanejarRecebimento_,ceAplicarRecebimento_]],
     ['FLUXO_NF',[cePlanejarFluxoNf_,ceAplicarFluxoNf_]]
@@ -151,17 +162,42 @@ function ceHtmlPainel_() {
       google.script.run.withSuccessHandler(r=>{setBusy(false);invalidate();msg(JSON.stringify(r,null,2));selection=null;load();}).withFailureHandler(fail).ceConfirmarOperacao(req);
     });b.id='confirm';b.disabled=true;const details=add(root,el('details'));add(details,el('summary','Prévia e protocolo'));add(details,el('pre')).id='preview';details.open=true;
   }
+  function cancelarSaldo(c,d){
+    add(c,el('h4','Cancelar saldo do item'));
+    table(c,['Produto / cor','Código','UM','Pedido','Faturado','Cancelado','Em fábrica','Disponível para cancelar'],
+      d.itens.map(i=>[i.produto+' / '+i.cor,i.codigo,i.unidade,i.qtd,i.saldo.faturado,
+        i.saldo.cancelado,i.saldo.fabrica,i.saldo.cancelavel]));
+    const disponiveis=d.itens.filter(i=>i.saldo.cancelavel>0);
+    if(!disponiveis.length){add(c,el('p','Nenhum item tem saldo disponível para cancelar.','notice'));return;}
+    const escolha=add(c,el('div',undefined,'field'));
+    add(escolha,el('label','Item do pedido'));
+    const itens=select([{value:'',text:'Selecione um item'}].concat(disponiveis.map(i=>({
+      value:i.id,text:i.codigo+' · '+i.produto+' · '+i.saldo.cancelavel+' '+i.unidade+' disponíveis'
+    }))));
+    add(escolha,itens);
+    itens.setAttribute('aria-label','Item do pedido');
+    const campos=add(c,el('div',undefined,'row'));
+    const qtd=field(campos,'Quantidade a cancelar','','number');qtd.min='0.000001';qtd.step='0.000001';
+    const responsavel=field(campos,'Responsável','');
+    const documento=field(campos,'Referência da confirmação do fornecedor','');
+    const motivo=field(c,'Motivo do cancelamento','','textarea');
+    add(c,el('p','Confira as notas fiscais e a confirmação do fornecedor. Use uma referência de documento única para cada baixa do mesmo item.','muted'));
+    decision(c,'CANCELAR_SALDO',()=>({pedido:itens.value,quantidade:Number(qtd.value),
+      responsavel:responsavel.value,documento:documento.value,motivo:motivo.value}));
+  }
   function orders(root){
     const acoes=add(root,el('div',undefined,'actions'));
     button(acoes,'Atualizar situação das homologações',()=>maintenance('TRIAGEM','Revisar e corrigir situação dos pedidos já homologados'),true);
     button(acoes,'Conferir / enviar saldos aos Pedidos',()=>{page='Saldos';selection=null;render();},true);
     choose(root,data.lotes.map(l=>({value:l.id,text:(l.numero||l.id)+' · '+l.fornecedor+' · '+l.status})),'PEDIDO');
     if(!selection||selection.detail.tipo!=='PEDIDO')return;const d=selection.detail,c=add(root,el('div',undefined,'card'));add(c,el('h3',d.fornecedor+' · '+(d.numero||'sem número')));add(c,el('p',d.triagem.status,'pill'));if(d.triagem.motivos.length)add(c,el('p',d.triagem.motivos.join(' · '),'muted'));
+    if(d.homologado){cancelarSaldo(c,d);return;}
+    if(d.aprovado){add(c,el('p','Existe uma decisão em preparação. Use Retomar operações para concluir a aprovação.','notice'));return;}
     const op=operator(c,d),oficial=field(c,'Número oficial do fornecedor',d.oficial),inputs=[];
     table(c,['Produto / cor','Histórico','Código confirmado','UM','Quantidade','Resolução de divergência','Justificativa'],d.itens.map(i=>{
       const cod=el('input');cod.value=i.codigo||'';cod.oninput=invalidate;const um=el('input');um.value=i.unidade||'';um.oninput=invalidate;const q=number(i.qtd),ck=el('input');ck.type='checkbox';ck.onchange=invalidate;const j=el('input');j.placeholder='Obrigatória se houver diferença';j.oninput=invalidate;
       inputs.push({id:i.id,cod,um,q,ck,j});return [i.produto+' / '+i.cor,(i.codigoHistorico||'sem código')+' · '+(i.unidadeHistorica||'sem UM')+' · '+i.qtdHistorica,cod,um,q,ck,j];
-    }));if(d.aprovado){add(c,el('p',d.homologado?'Pedido homologado e liberado. Não é necessário homologar novamente.':'Existe uma decisão em preparação. Use Retomar operações para concluir a aprovação; não crie outra.','notice'));return;}
+    }));
     decision(c,'PEDIDO',()=>({lote:d.lote,oficial:oficial.value,responsavel:op.responsavel.value,documento:op.documento.value,itens:inputs.map(x=>({id:x.id,codigo:x.cod.value,unidade:x.um.value,qtd:Number(x.q.value),resolvido:x.ck.checked,justificativa:x.j.value}))}));
   }
   function notes(root){choose(root,data.nfs.map(n=>({value:n.id,text:'NF '+n.numero+' · '+n.cnpj+' · '+n.status})),'NF');
