@@ -233,10 +233,9 @@ function f135SincronizacaoAgendada() {
 function ceSincronizarHistoricosManualV3(confirmado) {
   ceAssert_(confirmado===true,'Confirme a sincronizacao manual dos historicos.');
   return ceLock_(()=>{
-    ceAssert_(['PRE_PRODUCAO','PRODUCAO_ASSISTIDA'].includes(CE_CONFIG.PERFIL_INSTALACAO),
+    ceAssert_(CE_CONFIG.PERFIL_INSTALACAO==='PRODUCAO_ASSISTIDA',
       'Sincronizacao manual de pedidos indisponivel neste perfil.');
-    const modo=CE_CONFIG.PERFIL_INSTALACAO==='PRODUCAO_ASSISTIDA'?
-      'MANUAL_PRODUCAO_ASSISTIDA':'MANUAL_PRE_PRODUCAO';
+    const modo='MANUAL_PRODUCAO_ASSISTIDA';
     const resultado=ceSincronizar_(ceContexto_(),true);
     Logger.log(JSON.stringify({modo,...resultado}));
     return {modo,ambiente:CE_CONFIG.AMBIENTE,...resultado,dadosExternosAlterados:0};

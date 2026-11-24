@@ -109,7 +109,7 @@ function ceManutencao(req) {
     return desinstalarGatilhoArquivamentoXmlMensalV3();
   }
   if(req.acao==='SINCRONIZAR')
-    return ['PRE_PRODUCAO','PRODUCAO_ASSISTIDA'].includes(CE_CONFIG.PERFIL_INSTALACAO)?
+    return CE_CONFIG.PERFIL_INSTALACAO==='PRODUCAO_ASSISTIDA'?
       ceSincronizarHistoricosManualV3(req.confirmado===true):f135SincronizacaoAgendada();
   return ceLock_(()=>{const c=ceContexto_();
     switch(req.acao){case 'XML':return ceImportarXmls_(c,true);
