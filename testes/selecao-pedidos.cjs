@@ -22,7 +22,7 @@ let fixture={
   reserved:[{pedido:'E-Z',qtd:1},{pedido:'E-A',qtd:3},{pedido:'E-B',qtd:2}],
   item:input
 };
-const c={pedidos:{lista:fixture.pedidos},nfs:{lista:[]}};
+const c={pedidos:{lista:fixture.pedidos},nfs:{lista:[]},movimentos:{lista:[]}};
 context.ceRegistroNf_=(c,k)=>({nf:{chave:k,numero:'990001004',cnpj:'07182774000120',total:62.5,cobranca:'PARCELAS CONFERIDAS'},reg:{faturamento:null,xml:{estado:'CONCLUIDO'}},itens:[fixture.item]});
 context.cePedidoGerenciado_=(c,id)=>{const p=c.pedidos.lista.find(p=>p.id===id);return {lote:{cnpj:p.cnpj},reg:{plano:{numeroLoja:p.numero}},pedido:p}};
 context.ceAssert_=(yes,msg)=>{if(!yes)throw new Error(msg)};

@@ -11,6 +11,12 @@ Execute `diagnosticarConsolidadoraV3()` e `testarRegrasConsolidadoraV3()` na Con
 
 `MODO_TESTES_LIVRES`, `PERMITIR_XML_FICTICIO`, as rotinas de escrita LAB e a publicação comercial de saldos ficam desligados. As três etapas do F135 têm controles próprios no módulo 01. O [Financeiro](financeiro/laboratorio/README.md) importa a fila elegível com acionador próprio. A [importação fiscal em Python](integracoes/sefaz/README.md) usa a Entrada do Drive e a planilha incremental de produção quando o operador ativa as integrações. O [guia de modo de testes livres](docs/MODO_TESTES_LIVRES_V314.md) documenta a configuração anterior.
 
+### Cancelar saldo de um pedido homologado
+
+No painel **Pedidos**, selecione o pedido e use **Cancelar saldo do item**. Informe a quantidade, o responsável, o motivo e a referência da confirmação do fornecedor. Confira a prévia antes de confirmar. Use uma referência por baixa do mesmo item.
+
+O cancelamento desconta apenas o saldo disponível para faturar, considerando as reservas de NFs com vínculo em preparação. O movimento `CAN` preserva o pedido original e as quantidades faturadas e recebidas. A redução aparece em **Saldo Fábrica** após a sincronização F/G.
+
 ---
 
 ## Histórico de desenvolvimento — V3.1.2 / V3.0.5 LAB e implantação inicial
