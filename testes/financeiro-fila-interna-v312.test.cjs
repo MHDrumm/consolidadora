@@ -171,7 +171,7 @@ test('Importação manual registra NF e parcelas na fila sem qualquer FAT/REC',(
   };
   ctx.ceLerXml_=()=>d;
   const xml={getName:()=> 'autorizada.xml',getBlob:()=>({getDataAsString:()=>'<xml/>'})};
-  const out=ctx.ceImportarXmlsSelecionados_(c,true,[xml],false);
+  const out=ctx.ceImportarXmlsSelecionados_(c,[xml],false);
   assert.equal(out.nfsNovas,1);
   assert.equal(out.filasFinanceiras,1);
   assert.equal(out.pendenciasFinanceiras,0);
@@ -179,7 +179,7 @@ test('Importação manual registra NF e parcelas na fila sem qualquer FAT/REC',(
   assert.equal(c.recebimentos.lista.length,0);
   assert.equal(c.fila.lista[0].dataCompleto,'');
   const writes=estado.escritas;
-  ctx.ceImportarXmlsSelecionados_(c,true,[xml],false);
+  ctx.ceImportarXmlsSelecionados_(c,[xml],false);
   assert.equal(c.fila.lista.length,1);
   assert.equal(estado.escritas,writes);
 });

@@ -100,19 +100,19 @@ function ceManutencao(req) {
   if(req.acao==='EXECUTAR_F135')return f135SincronizacaoAgendada();
   if(req.acao==='INSTALAR_ARQUIVAMENTO'){
     ceAssert_(typeof instalarGatilhoArquivamentoXmlMensalV3==='function',
-      'Instale primeiro o módulo opcional de arquivamento.');
+      'Instale primeiro o módulo de arquivamento mensal de XML.');
     return instalarGatilhoArquivamentoXmlMensalV3();
   }
   if(req.acao==='REMOVER_ARQUIVAMENTO'){
     ceAssert_(typeof desinstalarGatilhoArquivamentoXmlMensalV3==='function',
-      'Instale primeiro o módulo opcional de arquivamento.');
+      'Instale primeiro o módulo de arquivamento mensal de XML.');
     return desinstalarGatilhoArquivamentoXmlMensalV3();
   }
   if(req.acao==='SINCRONIZAR')
     return CE_CONFIG.PERFIL_INSTALACAO==='PRODUCAO_ASSISTIDA'?
       ceSincronizarHistoricosManualV3(req.confirmado===true):f135SincronizacaoAgendada();
   return ceLock_(()=>{const c=ceContexto_();
-    switch(req.acao){case 'XML':return ceImportarXmls_(c,true);
+    switch(req.acao){case 'XML':return ceImportarXmls_(c);
       case 'XML_AUTO':return ceImportarXmlsAutomaticamente_(c);
       case 'RETOMAR':return ceRetomar_(c);case 'SALDOS':return ceAtualizarSaldos_(c);case 'TRANSITO':return ceAtualizarTransitoNf_(c);case 'TRIAGEM':ceAtualizarTriagem_(c);return {atualizado:true};
       default:throw new Error('Ação de manutenção desconhecida.');}
@@ -366,7 +366,7 @@ function ceHtmlPainel_() {
       button(controls,'Desinstalar gatilho F135',()=>maintenance('REMOVER_F135','REMOVER gatilho automático'),true);
     }
     if(data.arquivamentoDisponivel){
-        const area=add(root,el('div',undefined,'card'));add(area,el('h3','Arquivamento XML — módulo opcional'));
+        const area=add(root,el('div',undefined,'card'));add(area,el('h3','Arquivamento mensal de XML'));
         add(area,el('p','Esta função movimenta arquivos do Drive somente após a prévia e confirmação, sem apagar o XML. Para executar, use o token retornado na prévia.','notice'));
         const arquivarToken=field(area,'Token da prévia de arquivamento','');
         const acts=add(area,el('div',undefined,'actions'));

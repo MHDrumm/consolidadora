@@ -34,7 +34,7 @@ function ceHistoricoLiberado_(estado,nome) {
       'Historico nao foi concluido pelo script de montagem: '+nome+'. Nao importar.');
   return true;
 }
-function ceSincronizar_(c,gravar) {
+function ceSincronizar_(c) {
   const novosI=[],novosL=[],vinculos=[],vistos=new Map(),esperado=['COD','COD FORN','PRODUTO','COR','QUANTIDADE','UNIDADE','UN POR PACOTE','NOME COR','$ UN','$'];
   let fontes=0,existentes=0,historicosEmPreparacao=0;
   for(const f of c.fontes.lista.filter(r=>ceNorm_(r.ativo)==='SIM')) {
@@ -82,7 +82,12 @@ function ceSincronizar_(c,gravar) {
     }
     ceAssert_(fornecedor.cadastro,'Fornecedor não encontrado.');
   }
-  if(gravar){novosI.forEach(r=>cePut_(c.itens,r));novosL.forEach(r=>cePut_(c.lotes,r));vinculos.forEach(x=>{ceCell_(c.lotes,x.old,'numeroLoja',x.numero);ceCell_(c.lotes,x.old,'vinculo','REFERÊNCIA IDENTIFICADA · NÃO HOMOLOGADO');});}
+  novosI.forEach(r=>cePut_(c.itens,r));
+  novosL.forEach(r=>cePut_(c.lotes,r));
+  vinculos.forEach(({old,numero})=>{
+    ceCell_(c.lotes,old,'numeroLoja',numero);
+    ceCell_(c.lotes,old,'vinculo','REFERÊNCIA IDENTIFICADA · NÃO HOMOLOGADO');
+  });
   return {fontesAtivas:fontes,itensNovos:novosI.length,lotesNovos:novosL.length,itensExistentes:existentes,historicosEmPreparacao,vinculosNovos:vinculos.length,homologacoes:0};
 }
 function cePedidoBase_(lote,item,linha) {
@@ -136,11 +141,11 @@ function cePedidoGerenciado_(c,id) {
   ceFornecedor_(c,lote.cnpj,true);return {pedido,item,lote,reg,linha};
 }
 function cePedidoCampos_(p) {return CE_TABELAS.pedidos.keys.map(k=>p[k]);}
-function ceAplicarPedido_(c,p,registro) {
+function ceAplicarPedido_(c,p,registro,projetar=true) {
   const lote=c.lotes.idx.get(p.lote);ceAssert_(lote,'Lote não encontrado na retomada.');
   const reg=registro||ceMeta_(lote.obs).registro||{versao:3,tipo:'PEDIDO',ambiente:CE_CONFIG.AMBIENTE,estado:'PREPARADO',plano:p,hash:ceHash_(p),data:ceAgora_()};
   ceAssert_(reg.hash===ceHash_(p)&&reg.ambiente===CE_CONFIG.AMBIENTE,'Registro de aprovação incompatível.');
-  ceFornecedor_(c,p.cnpj,true);const cat=ceCatalogo_(ceFornecedor_(c,p.cnpj,true).fonte);
+  const cat=ceCatalogo_(ceFornecedor_(c,p.cnpj,true).fonte);
   p.linhas.forEach(l=>{
     const i=c.itens.idx.get(l.id);ceAssert_(i&&i.lote===p.lote&&ceHash_(ceOriginaisItem_(i))===l.originais,'Fonte mudou; retomada bloqueada.');
     ceAssert_(cat.has(l.codigo+'|'+l.unidade),'Cadastro mudou; aprovação requer revisão.');
@@ -156,7 +161,7 @@ function ceAplicarPedido_(c,p,registro) {
   ceCell_(c.lotes,lote,'oficial',p.oficial);ceCell_(c.lotes,lote,'status',ceEtiqueta_('HOMOLOGADO TESTE · CEV3','HOMOLOGADO · CEV3'));
   reg.estado='CONCLUIDO';ceCell_(c.lotes,lote,'obs',ceComMeta_(lote.obs,reg));
   ceCell_(c.lotes,lote,'vinculo',ceDecisaoRevisaoPedido_(reg));
-  ceAtualizarSaldos_(c);ceAtualizarTriagem_(c);
+  if(projetar){ceAtualizarSaldos_(c);ceAtualizarTriagem_(c);}
   return {status:ceEtiqueta_('PEDIDO_HOMOLOGADO_E_LIBERADO_EM_TESTE','PEDIDO_HOMOLOGADO_E_LIBERADO'),lote:p.lote,itens:p.linhas.length,protocolo:reg.hash};
 }
 function ceTriagem_(c,lote) {
@@ -211,16 +216,16 @@ function f135SincronizacaoAgendada() {
       }
     }
     const pedidos=etapa('historicos',lab||CE_CONFIG.SINCRONIZAR_HISTORICOS_AUTOMATICO===true,
-      c=>ceSincronizar_(c,true));
+      ceSincronizar_);
     const xmlsAuto=etapa('XML',CE_CONFIG.IMPORTAR_XMLS_AUTOMATICO===true,
       ceImportarXmlsAutomaticamente_);
-    const saldosLab=etapa('saldos F/G',lab?CE_CONFIG.SINCRONIZAR_SALDOS_LAB_AUTOMATICO===true:
+    const saldosFG=etapa('saldos F/G',lab?CE_CONFIG.SINCRONIZAR_SALDOS_LAB_AUTOMATICO===true:
       CE_CONFIG.SINCRONIZAR_SALDOS_MONTAGENS_AUTOMATICO===true,
       lab?ceSaldosLabSincronizarAutomaticamente_:ceSaldosAssistidosSincronizarAutomaticamente_);
     const resultado={...pedidos,pedidos,versao:CE_CONFIG.VERSAO,ambiente:CE_CONFIG.AMBIENTE,
       dadosDeTeste:CE_CONFIG.MODO_TESTES_LIVRES===true||CE_CONFIG.AMBIENTE==='TESTE',
       xmlsAuto,xmlsImportadosPeloGatilho:xmlsAuto.nfsNovas||0,
-      saldosLab,publicacaoComercial:false};
+      saldosFG,saldosLab:saldosFG,publicacaoComercial:false};
     Logger.log(JSON.stringify(resultado));
     return resultado;
   });
@@ -236,7 +241,7 @@ function ceSincronizarHistoricosManualV3(confirmado) {
     ceAssert_(CE_CONFIG.PERFIL_INSTALACAO==='PRODUCAO_ASSISTIDA',
       'Sincronizacao manual de pedidos indisponivel neste perfil.');
     const modo='MANUAL_PRODUCAO_ASSISTIDA';
-    const resultado=ceSincronizar_(ceContexto_(),true);
+    const resultado=ceSincronizar_(ceContexto_());
     Logger.log(JSON.stringify({modo,...resultado}));
     return {modo,ambiente:CE_CONFIG.AMBIENTE,...resultado,dadosExternosAlterados:0};
   });

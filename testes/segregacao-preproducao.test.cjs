@@ -66,7 +66,7 @@ test('Produção mantém sincronização manual apenas dos históricos',()=>{
   vm.runInContext(core+'\n'+pedido+'\n'+painel,sim);
   assert.throws(()=>sim.ceSincronizarHistoricosManualV3(),/Confirme a sincronizacao manual/);
   sim.ceContexto_=()=>({fontes:{lista:[]}});
-  sim.ceSincronizar_=(_,gravar)=>{assert.equal(gravar,true);eventos.push('historicos');return{lotesNovos:0,itensNovos:0};};
+  sim.ceSincronizar_=()=>{eventos.push('historicos');return{lotesNovos:0,itensNovos:0};};
   const r=sim.ceManutencao({acao:'SINCRONIZAR',confirmado:true});
   assert.equal(r.modo,'MANUAL_PRODUCAO_ASSISTIDA');
   assert.deepEqual(eventos,['historicos','flush','unlock']);
