@@ -300,6 +300,13 @@ function ceRegistroNf_(c,chave,exigirFat) {
   return {nf,reg:r,itens};
 }
 const CE_COMPRA_SEM_PEDIDO = 'SEM_PEDIDO_LEGADO';
+const CE_EXCEDENTE_SEM_PEDIDO = 'EXCEDENTE_SEM_PEDIDO';
+
+function ceMotivoSemPedido_(id) {
+  if(id===CE_COMPRA_SEM_PEDIDO)return 'COMPRA_ANTERIOR_IMPLANTACAO';
+  if(id===CE_EXCEDENTE_SEM_PEDIDO)return 'EXCEDENTE_SEM_PEDIDO';
+  return '';
+}
 
 function ceReservasFaturamento_(c,excluirChave) {
   const reservas=new Map();
@@ -308,8 +315,10 @@ function ceReservasFaturamento_(c,excluirChave) {
     const meta=ceMeta_(nf.status).registro,fat=meta&&meta.faturamento;
     if(!fat)continue;
     ceAssert_(meta.ambiente===CE_CONFIG.AMBIENTE&&fat.hash===ceHash_(fat.plano),'Reserva de faturamento inválida.');
-    for(const l of fat.plano.linhas)
-      reservas.set(l.pedido,ceQtd_((reservas.get(l.pedido)||0)+ceNum_(l.qtd)));
+    for(const l of fat.plano.linhas) {
+      const qtd=ceNum_(l.qtd);
+      if(!ceMotivoSemPedido_(l.pedido))reservas.set(l.pedido,ceQtd_((reservas.get(l.pedido)||0)+qtd));
+    }
   }
   return reservas;
 }
@@ -325,14 +334,17 @@ function ceValidarVinculos_(c,chave,vinculos,operacao,autorizarCompraAntiga) {
       ceAssert_(autorizarCompraAntiga===true,'Selecione a opção de recebimento de compra antiga sem pedido.');
       return {item:item.id,pedido:pedidoId,qtd};
     }
+    if(pedidoId===CE_EXCEDENTE_SEM_PEDIDO)return {item:item.id,pedido:pedidoId,qtd};
+    ceAssert_(pedidoId,'Escolha o pedido ou classifique a quantidade sem pedido para '+item.codigo+'.');
     const pedido=cePedidoGerenciado_(c,pedidoId);
     ceAssert_(ceCnpj_(pedido.lote.cnpj)===ceCnpj_(n.nf.cnpj),'Fornecedor do pedido difere da NF.');
     ceAssert_(item.codigo===pedido.pedido.codigo&&ceNorm_(item.unidade)===pedido.pedido.unidade,'Código/unidade divergentes. Não há conversão automática.');
     ceAssert_(ceData_(ceTxt_(item.data).slice(0,10))>=pedido.pedido.data,'NF é anterior ao pedido. Vínculo bloqueado.');
     return {item:item.id,pedido:pedido.pedido.id,qtd};
   }).sort((a,b)=>(a.item+'|'+a.pedido).localeCompare(b.item+'|'+b.pedido));
-  n.itens.forEach(i=>ceAssert_(ceSomar_(linhas.filter(v=>v.item===i.id),v=>v.qtd)===i.qtd,'A NF precisa estar integralmente vinculada, sem sobra/excesso: '+i.id));
-  const pedidos=[...new Set(linhas.map(v=>v.pedido).filter(id=>id!==CE_COMPRA_SEM_PEDIDO))];
+  n.itens.forEach(i=>ceAssert_(ceSomar_(linhas.filter(v=>v.item===i.id),v=>v.qtd)===i.qtd,
+    'As quantidades vinculadas ou classificadas sem pedido precisam somar '+i.qtd+' '+i.unidade+' no item '+i.codigo+'.'));
+  const pedidos=[...new Set(linhas.map(v=>v.pedido).filter(id=>!ceMotivoSemPedido_(id)))];
   const reservas=pedidos.length?ceReservasFaturamento_(c,chave):new Map();
   pedidos.forEach(id=>{
     const p=cePedidoGerenciado_(c,id).pedido,proposto=ceSomar_(linhas.filter(v=>v.pedido===id),v=>v.qtd);
@@ -354,11 +366,11 @@ function ceTotalCanceladoPedido_(c,movs) {
   return ceSomar_(movs.filter(m=>m.tipo==='CAN'),m=>{ceVerificarMovimento_(c,m);return ceNum_(m.qtd);});
 }
 function ceMovimento_(c,tipo,op,l,data) {
-  const compraAntiga=l.pedido===CE_COMPRA_SEM_PEDIDO;
-  const fornecedor=compraAntiga?
+  const motivo=ceMotivoSemPedido_(l.pedido);
+  const fornecedor=motivo?
     ceFornecedor_(c,c.nfs.idx.get(c.nfItens.idx.get(l.item).chave).cnpj,false).cadastro.nome:
     cePedidoGerenciado_(c,l.pedido).pedido.fornecedor;
-  return {id:ceMovId_(tipo,op,l.item,l.pedido),data,fornecedor,pedido:l.pedido,item:l.item,tipo,qtd:l.qtd,origem:ceEtiqueta_('TESTE · CEV3','PRODUÇÃO · CEV3'),obs:JSON.stringify(compraAntiga?{versao:3,operacao:op,motivo:'COMPRA_ANTERIOR_IMPLANTACAO'}:{versao:3,operacao:op})};
+  return {id:ceMovId_(tipo,op,l.item,l.pedido),data,fornecedor,pedido:l.pedido,item:l.item,tipo,qtd:l.qtd,origem:ceEtiqueta_('TESTE · CEV3','PRODUÇÃO · CEV3'),obs:JSON.stringify(motivo?{versao:3,operacao:op,motivo}:{versao:3,operacao:op})};
 }
 function cePlanejarFaturamento_(c,dados,autorizarCompraAntiga) {
   const chave=ceChaveNf_(dados.chave),n=ceRegistroNf_(c,chave,false),op=ceOperador_(dados);
@@ -377,7 +389,9 @@ function ceAplicarFaturamento_(c,p,registro,projetar=true) {
   // Valida conflitos em todas as linhas antes de escrever qualquer FAT.
   const movimentos=p.linhas.map(l=>ceMovimento_(c,'FAT',op,l,fat.data));
   movimentos.forEach(m=>{const old=c.movimentos.idx.get(m.id);if(old)ceMesmos_(CE_TABELAS.movimentos.keys.map(k=>old[k]),CE_TABELAS.movimentos.keys.map(k=>m[k]),'Movimento FAT alterado.');});
-  const conferencias=p.linhas.map(l=>({item:l.item,pedido:l.pedido,qtdNF:c.nfItens.idx.get(l.item).qtd,qtdVinculada:l.qtd,diferenca:0,status:ceEtiqueta_('CONFERIDO TESTE · CEV3','CONFERIDO · CEV3'),decisao:l.pedido===CE_COMPRA_SEM_PEDIDO?'COMPRA ANTIGA SEM PEDIDO':'VÍNCULO EXPLÍCITO',data:fat.data,obs:p.responsavel+' | '+p.documento}));
+  const conferencias=p.linhas.map(l=>({item:l.item,pedido:l.pedido,qtdNF:c.nfItens.idx.get(l.item).qtd,qtdVinculada:l.qtd,diferenca:0,status:ceEtiqueta_('CONFERIDO TESTE · CEV3','CONFERIDO · CEV3'),
+    decisao:l.pedido===CE_COMPRA_SEM_PEDIDO?'COMPRA ANTIGA SEM PEDIDO':
+      l.pedido===CE_EXCEDENTE_SEM_PEDIDO?'EXCEDENTE SEM PEDIDO':'VÍNCULO EXPLÍCITO',data:fat.data,obs:p.responsavel+' | '+p.documento}));
   const relevantes=c.conferencia.lista.filter(r=>n.itens.some(i=>i.id===r.item));
   ceAssert_(relevantes.every(r=>conferencias.some(e=>e.item===r.item&&e.pedido===r.pedido)),'Conferência anterior contém vínculos fora da proposta.');
   conferencias.forEach(row=>{const old=c.conferencia.idx.get(row.item+'|'+row.pedido);if(old)ceMesmos_(CE_TABELAS.conferencia.keys.map(k=>old[k]),CE_TABELAS.conferencia.keys.map(k=>row[k]),'Conferência anterior incompatível.');});
@@ -404,7 +418,7 @@ function cePlanejarRecebimento_(c,dados) {
   ceAssert_(Array.isArray(dados.linhas)&&dados.linhas.length>0&&dados.linhas.length<=CE_CONFIG.MAX_ITENS_OPERACAO,'Informe as quantidades recebidas, dentro do limite de itens.');
   const linhas=dados.linhas.map(v=>{
     const key=v.item+'|'+v.pedido;ceAssert_(!seen.has(key),'Vínculo repetido no recebimento.');seen.add(key);const l=fat.linhas.find(l=>l.item===v.item&&l.pedido===v.pedido);ceAssert_(l,'Vínculo fora do faturamento.');
-    if(l.pedido===CE_COMPRA_SEM_PEDIDO) {
+    if(ceMotivoSemPedido_(l.pedido)) {
       c.movimentos.lista.filter(m=>m.item===l.item&&m.pedido===l.pedido).forEach(m=>ceVerificarMovimento_(c,m));
     } else {
       ceMovimentosPedido_(c,l.pedido).forEach(m=>ceVerificarMovimento_(c,m));
@@ -503,7 +517,7 @@ function ceRetomar_(c) {
 }
 
 
-/** CEV3 — sugestão determinística: só atribui NF a pedido único e suficiente.
+/** CEV3 — sugere o saldo coberto quando há um único pedido compatível.
  * Não cria vínculos, FAT, REC ou qualquer lançamento nesta consulta.
  */
 function ceSugerirVinculosNf_(c,chave) {
@@ -531,13 +545,17 @@ function ceSugerirVinculosNf_(c,chave) {
       ceData_(ceTxt_(i.data).slice(0,10))>=ceData_(ceTxt_(p.data).slice(0,10)));
     const aptos=mesmoCodigo.filter(p=>ceNorm_(p.unidade)===ceNorm_(i.unidade));
     const unidadesDivergentes=aptos.length?[]:[...new Set(mesmoCodigo.map(p=>p.unidade))];
-    if(aptos.length===1&&aptos[0].disponivel>=i.qtd) {
-      const escolhido=aptos[0];escolhido.disponivel=ceQtd_(escolhido.disponivel-i.qtd);
-      itens.push({item:i.id,pedido:escolhido.id,qtd:i.qtd,estado:'UNICO',motivo:'Código, unidade, data e saldo disponível conferidos'});
+    if(aptos.length===1&&aptos[0].disponivel>0) {
+      const escolhido=aptos[0],qtd=Math.min(i.qtd,escolhido.disponivel),restante=ceQtd_(i.qtd-qtd);
+      escolhido.disponivel=ceQtd_(escolhido.disponivel-qtd);
+      itens.push({item:i.id,pedido:escolhido.id,qtd,estado:restante?'PARCIAL':'UNICO',
+        motivo:restante?'Saldo de '+qtd+' '+i.unidade+' sugerido em '+escolhido.numero+
+          '. Classifique as '+restante+' '+i.unidade+' restantes.':'Código, unidade, data e saldo disponível conferidos'});
     } else {
       itens.push({item:i.id,pedido:'',qtd:i.qtd,estado:'REVISAR',unidadeDivergente:unidadesDivergentes.length>0,
         motivo:unidadesDivergentes.length?'Pedido com saldo em '+unidadesDivergentes.join(' / ')+'; NF em '+i.unidade+'. Confira a unidade do pedido.':
-          aptos.length>1?'Mais de um pedido possível: escolha manualmente':'Nenhum pedido único com saldo suficiente'});
+          aptos.length>1?'Há mais de um pedido compatível. Distribua as quantidades conforme os saldos e separe o excedente.':
+            aptos.length?'O saldo já foi sugerido em outra linha da NF. Confira a distribuição.':'Nenhum pedido compatível com saldo disponível.'});
     }
   }
   return {itens,automaticos:itens.filter(x=>x.estado==='UNICO').length,

@@ -12,6 +12,7 @@ let total=0;const test=(name,fn)=>{fn();total++;console.log('OK — '+name)};
 function el(tag){const n={nodeType:1,tag,children:[],parentNode:null,text:'',style:{},attributes:{},validity:{valid:true,badInput:false},
  setAttribute(key,value){this.attributes[key]=value},
  appendChild(x){x.parentNode=this;this.children.push(x);return x},
+ after(x){x.parentNode=this.parentNode;const siblings=this.parentNode.children;siblings.splice(siblings.indexOf(this)+1,0,x)},
  remove(){if(this.parentNode)this.parentNode.children=this.parentNode.children.filter(x=>x!==this)},
  set textContent(s){this.text=String(s??'');this.children=[]},get textContent(){return this.text},
  select(){this._selected=true},get options(){return this.children}};
@@ -24,9 +25,12 @@ const body=el('body'),doc={body,createElement:el,getElementById(id){return find(
 let last=null;const runner={withSuccessHandler(f){this.success=f;return this},withFailureHandler(f){this.failure=f;return this},
  cePainelDados(){return this},cePreviaOperacao(r){
    last=r;
-   const previa=r.acao==='CANCELAR_SALDOS'?{...r.dados,itens:r.dados.itens.map(i=>({
+   let previa=r.dados;
+   if(r.acao==='CANCELAR_SALDOS')previa={...r.dados,itens:r.dados.itens.map(i=>({
      ...i,codigo:i.pedido,produto:'NATURAL CRU',unidade:'UN',antes:{disponivel:4},depois:{disponivel:4-i.quantidade}
-   }))}:r.dados;
+   }))};
+   if(r.acao==='FLUXO_NF')previa={faturamento:{linhas:r.dados.vinculos},
+     recebimento:r.dados.recebimentos?{linhas:r.dados.recebimentos}:null};
    this.success({previa,token:'TOKEN'});return this;
  }};
 const browser=vm.createContext({console,Map,Set,document:doc,confirm:()=>true,google:{script:{run:runner}}});
@@ -43,7 +47,7 @@ function show(detail){
 const item={id:'CHAVE008|1',codigo:'120/100',produto:'NATURAL CRU',unidade:'UN',qtd:2,data:'2026-11-15'};
 const candidato={id:'PEDIDO-4',numero:'ER-LAB-005',codigo:item.codigo,unidade:item.unidade,data:'2026-11-14',disponivel:4};
 const baseNF={tipo:'NF',chave:'CHAVE008',numero:'990001008',cnpj:'07182774000120',total:25,
-  compraAntiga:'SEM_PEDIDO_LEGADO',itens:[item],candidatos:[candidato],
+  compraAntiga:'SEM_PEDIDO_LEGADO',excedente:'EXCEDENTE_SEM_PEDIDO',itens:[item],candidatos:[candidato],
   sugestoes:{itens:[{item:item.id,estado:'UNICO',pedido:candidato.id}]}};
 const previa=root=>find(root,x=>x.tag==='button'&&x.textContent==='1. Gerar prévia')[0];
 test('Notas e recebimentos prepara FLUXO_NF e recebimento parcial',()=>{
@@ -84,6 +88,42 @@ test('NF já faturada usa somente REC para segundo recebimento',()=>{
    linhas:[{item:item.id,pedido:candidato.id,qtd:2,recebido:1,restante:1}]}});
  previa(r).onclick();
  assert.equal(last.acao,'RECEBIMENTO');assert.equal(last.dados.linhas[0].qtd,1);
+});
+test('Saldo parcial sugere duas linhas e a prévia mostra o excedente com a sua quantidade',()=>{
+ const detalhe={...baseNF,itens:[{...item,qtd:6}],sugestoes:{itens:[
+   {item:item.id,pedido:candidato.id,estado:'PARCIAL',qtd:4,motivo:'Saldo parcial'}
+ ]}};
+ const r=show(detalhe),[pedido,restante]=find(r,x=>x.tag==='select').slice(2);
+ const quantidades=find(r,x=>x.tag==='input'&&x.type==='number');
+ assert.equal(pedido.value,candidato.id);assert.equal(restante.value,'');
+ assert.deepEqual(quantidades.map(x=>x.value),['4','4','2','2']);
+ const compraAntiga=find(r,x=>x.textContent==='Marcar linhas sem vínculo como compra antiga')[0];
+ compraAntiga.onclick();assert.equal(restante.value,'');
+ restante.value=detalhe.excedente;restante.onchange();
+ const modo=doc.getElementById('modoNf');modo.value='EM_TRANSITO';modo.onchange();
+ assert.equal(restante.value,detalhe.excedente);
+ previa(r).onclick();
+ assert.deepEqual(JSON.parse(JSON.stringify(last.dados.vinculos)),[
+   {item:item.id,pedido:candidato.id,qtd:4},{item:item.id,pedido:detalhe.excedente,qtd:2}
+ ]);
+ assert.equal(last.dados.recebimentos,undefined);
+ const painel=doc.getElementById('preview');
+ assert.equal(find(painel,x=>x.tag==='td'&&x.textContent===candidato.numero).length,1);
+ assert.equal(find(painel,x=>x.tag==='td'&&x.textContent==='Excedente sem pedido').length,1);
+ modo.value='RECEBIDO_JUNTO';modo.onchange();
+ previa(r).onclick();
+ assert.deepEqual(JSON.parse(JSON.stringify(last.dados.recebimentos)),JSON.parse(JSON.stringify(last.dados.vinculos)));
+});
+test('Escolher um pedido com saldo parcial reparte a quantidade e deixa a sobra ao lado',()=>{
+ const outro={...candidato,id:'PEDIDO-5',numero:'ER-LAB-006',disponivel:1};
+ const r=show({...baseNF,itens:[{...item,qtd:7}],candidatos:[candidato,outro],sugestoes:{itens:[]}});
+ let [primeiro]=find(r,x=>x.tag==='select').slice(2);
+ primeiro.value=candidato.id;primeiro.onchange();
+ let [,segundo]=find(r,x=>x.tag==='select').slice(2);
+ segundo.value=outro.id;segundo.onchange();
+ const [, ,sobra]=find(r,x=>x.tag==='select').slice(2);
+ assert.equal(sobra.value,'');
+ assert.deepEqual(find(r,x=>x.tag==='input'&&x.type==='number').map(x=>x.value),['4','4','1','1','2','2']);
 });
 test('FAT ainda PREPARADO orienta a retomada e não abre segundo fluxo',()=>{
  const r=show({...baseNF,faturamento:{estado:'PREPARADO'}});
@@ -168,7 +208,7 @@ test('Fluxo apenas EM_TRANSITO continua compatível',()=>{
  ev.length=0;const p=ctx.cePlanejarFluxoNf_(context(),{...dados,modo:'EM_TRANSITO'});
  const r=ctx.ceAplicarFluxoNf_(context(),p);assert.equal(r.status,'NF_EM_TRANSITO_TESTE');assert.deepStrictEqual(ev,['FAT']);
 });
-test('NF antiga pode ser recebida em duas chegadas sem consumir saldo de outro pedido',()=>{
+function casoNf(){
  const local=vm.createContext({console});
  for(const file of ['01_Configuracoes_Nucleo.gs','03_Notas_Recebimentos.gs','04_Saldos_Financeiro.gs']){
    vm.runInContext(fs.readFileSync(path.join(base,file),'utf8'),local);
@@ -190,6 +230,10 @@ test('NF antiga pode ser recebida em duas chegadas sem consumir saldo de outro p
    ceComMeta_:()=>'',ceMeta_:()=>({registro:reg}),ceAtualizarSaldos_:()=>{},
    ceAtualizarTransitoNf_:()=>{},ceConciliarFinanceiro_:()=>({})
  });
+ return {local,c,key,item,reg};
+}
+test('NF antiga pode ser recebida em duas chegadas sem consumir saldo de outro pedido',()=>{
+ const {local,c,key,item}=casoNf();
  const legado='SEM_PEDIDO_LEGADO';
  const d={chave:key,modo:'RECEBIDO_JUNTO',referencia:'REC-001',responsavel:'Operador',documento:'Canhoto NF',
    situacaoFiscalConferida:true,compraAntigaSemPedido:true,
@@ -211,5 +255,47 @@ test('NF antiga pode ser recebida em duas chegadas sem consumir saldo de outro p
  assert.equal(local.ceTransitoNfs_(c)[0].transito,0);
  assert.equal(local.ceSaldoPedido_(c,'P1').fabrica,2);
  c.movimentos.lista.forEach(m=>local.ceVerificarMovimento_(c,m));
+});
+test('Excedente é faturado e recebido separadamente, inclusive depois do vínculo em trânsito',()=>{
+ const {local,c,key,item,reg}=casoNf(),excedente='EXCEDENTE_SEM_PEDIDO';
+ const vinculada={item:item.id,pedido:'P1',qtd:4},extra={item:item.id,pedido:excedente,qtd:1};
+ const d={chave:key,modo:'EM_TRANSITO',responsavel:'Operador',documento:'Canhoto NF',situacaoFiscalConferida:true};
+ assert.throws(()=>local.cePlanejarFluxoNf_(c,{...d,vinculos:[vinculada]}),/precisam somar 5 PT/);
+ assert.throws(()=>local.cePlanejarFluxoNf_(c,{...d,vinculos:[{...vinculada,qtd:5}]}),/excede/);
+ assert.equal(c.movimentos.lista.length,0);
+ const p=local.cePlanejarFluxoNf_(c,{...d,vinculos:[vinculada,extra]});
+ local.ceAplicarFluxoNf_(c,p);
+ assert.equal(c.movimentos.lista.length,2);
+ assert.equal(local.ceSaldoPedido_(c,'P1').faturado,4);
+ assert.equal(local.ceSaldoPedido_(c,'P1').transporte,4);
+ const reservas=local.ceReservasFaturamento_(c);
+ assert.equal(reservas.get('P1'),4);
+ assert.equal(reservas.has(excedente),false);
+ assert.equal(local.ceTransitoNfs_(c)[0].transito,5);
+ assert.match(local.ceTransitoNfs_(c)[0].pedidosDetalhe,/Excedente sem pedido \(1 PT\)/);
+ assert.equal(c.conferencia.idx.get(item.id+'|'+excedente).decisao,'EXCEDENTE SEM PEDIDO');
+ assert.equal(JSON.parse(c.movimentos.lista.find(m=>m.pedido===excedente).obs).motivo,excedente);
+ const r=local.cePlanejarRecebimento_(c,{...d,referencia:'CHEGADA-1',linhas:[vinculada,extra]});
+ const out=local.ceAplicarRecebimento_(c,r);
+ local.ceAplicarRecebimento_(c,r);
+ assert.match(out.status,/RECEBIMENTO_INTEGRAL/);
+ assert.equal(reg.faturamento.estado,'CONCLUIDO');
+ assert.equal(c.movimentos.lista.length,4);
+ assert.equal(local.ceSaldoPedido_(c,'P1').recebido,4);
+ assert.equal(local.ceTransitoNfs_(c)[0].transito,0);
+ c.movimentos.lista.forEach(m=>local.ceVerificarMovimento_(c,m));
+});
+test('Recebimento junto aceita o saldo do pedido e deixa o excedente ainda em trânsito',()=>{
+ const {local,c,key,item}=casoNf(),excedente='EXCEDENTE_SEM_PEDIDO';
+ const vinculada={item:item.id,pedido:'P1',qtd:4},extra={item:item.id,pedido:excedente,qtd:1};
+ const d={chave:key,modo:'RECEBIDO_JUNTO',referencia:'CHEGADA-1',responsavel:'Operador',documento:'Canhoto NF',
+   situacaoFiscalConferida:true,vinculos:[vinculada,extra],recebimentos:[vinculada,{...extra,qtd:0}]};
+ const p=local.cePlanejarFluxoNf_(c,d),resultado=local.ceAplicarFluxoNf_(c,p);
+ assert.match(resultado.status,/RECEBIMENTO_PARCIAL/);
+ assert.equal(local.ceSaldoPedido_(c,'P1').transporte,0);
+ const linha=local.ceTransitoNfs_(c)[0];
+ assert.equal(linha.transito,1);
+ assert.match(linha.situacao,/COM EXCEDENTE/);
+ assert.equal(c.movimentos.lista.filter(m=>m.tipo==='REC'&&m.pedido===excedente).length,0);
 });
 console.log('TESTES DE REGRESSÃO: '+total+' aprovados');

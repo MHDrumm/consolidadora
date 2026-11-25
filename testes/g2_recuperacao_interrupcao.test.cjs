@@ -123,7 +123,7 @@ function ensaioRecebimento(ponto,retomar=false) {
     'ceRecRegistro_','cePedidoGerenciado_','ceMovimentosPedido_',
     'ceVerificarMovimento_','ceNum_','ceSomar_','ceRecebido_','ceQtd_',
     'ceJson_','ceMesmos_','ceMovimento_','ceAgora_','cePut_','ceCell_',
-    'ceAtualizarSaldos_','ceAtualizarTransitoNf_','ceConciliarFinanceiro_','ceEtiqueta_','CE_COMPRA_SEM_PEDIDO',
+    'ceAtualizarSaldos_','ceAtualizarTransitoNf_','ceConciliarFinanceiro_','ceEtiqueta_','ceMotivoSemPedido_',
     'ceMeta_','ceAtualizarTriagem_'];
   const funcoes=new Function(...deps,corpo(modNf,'cePlanejarRecebimento_','ceSugerirVinculosNf_')+
     '\nreturn {planejar:cePlanejarRecebimento_,aplicar:ceAplicarRecebimento_,retomar:ceRetomar_};')(
@@ -142,7 +142,7 @@ function ensaioRecebimento(ponto,retomar=false) {
       ()=>{falha('transito');chamadas.push('transito');},
       ()=>{falha('financeiro');chamadas.push('financeiro');return {status:'FILA_PREPARADA_EM_TESTE',
         recebimentoCompleto:linhas.every(l=>recQ(c,l.item,l.pedido,'')===l.qtd)};},
-      (teste,producao)=>teste,'SEM_PEDIDO_LEGADO',meta,()=>chamadas.push('triagem'));
+      (teste,producao)=>teste,()=>'',meta,()=>chamadas.push('triagem'));
   const p=funcoes.planejar(c,{chave:'CH',referencia:'REC-G2-001',
     linhas,responsavel:'OPERADOR',documento:'DOC-G2'});
   let primeiro='',segundo='',terceiro='',resumo,confirmacao;
