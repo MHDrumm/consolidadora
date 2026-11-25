@@ -68,7 +68,8 @@ function cePainelDetalhe(d) {
   const sugestoes=f?null:ceSugerirVinculosNf_(c,d.id);
   const candidatos=sugestoes?sugestoes.candidatos:[];
   const situacao=ceStatusNfPainel_(n.reg,ceTransitoNfs_(c).filter(i=>i.chave===d.id));
-  return {tipo:'NF',chave:d.id,numero:n.nf.numero,cnpj:n.nf.cnpj,total:n.nf.total,cobranca:n.nf.cobranca,candidatos,sugestoes,situacao,compraAntiga:CE_COMPRA_SEM_PEDIDO,
+  return {tipo:'NF',chave:d.id,numero:n.nf.numero,cnpj:n.nf.cnpj,total:n.nf.total,cobranca:n.nf.cobranca,candidatos,sugestoes,situacao,
+    compraAntiga:CE_COMPRA_SEM_PEDIDO,excedente:CE_EXCEDENTE_SEM_PEDIDO,
     itens:n.itens.map(i=>({id:i.id,codigo:i.codigo,produto:i.produto,qtd:i.qtd,unidade:i.unidade,data:i.data})),
     faturamento:f?{estado:f.estado,documento:f.plano.documento,responsavel:f.plano.responsavel,linhas:f.plano.linhas.map(l=>Object.assign({},l,{recebido:ceRecebido_(c,l.item,l.pedido,''),restante:ceQtd_(l.qtd-ceRecebido_(c,l.item,l.pedido,''))}))}:null};
 }
@@ -219,6 +220,8 @@ function ceHtmlPainel_() {
   }
   function notes(root){choose(root,data.nfs.map(n=>({value:n.id,text:'NF '+n.numero+' · '+n.cnpj+' · '+n.status})),'NF');
     if(!selection||selection.detail.tipo!=='NF')return;const d=selection.detail,c=add(root,el('div',undefined,'card'));add(c,el('h3','NF '+d.numero+' · R$ '+Number(d.total).toFixed(2)));add(c,el('p',d.cobranca,'muted'));add(c,el('p','Situação da NF: '+d.situacao,'pill'));const op=operator(c,{responsavel:'',documento:''});
+    const nomeDestino=pedido=>pedido===d.compraAntiga?'Compra antiga sem pedido':pedido===d.excedente?'Excedente sem pedido':
+      d.candidatos.find(p=>p.id===pedido)?.numero||pedido.split('|').slice(-2).join(' / ');
     if(!d.faturamento){
       const sugestoes=new Map((d.sugestoes&&d.sugestoes.itens||[]).map(x=>[x.item,x]));
       add(c,el('p','A NF já consta em trânsito desde a importação. Escolha a operação de acordo com a chegada da mercadoria.','muted'));
@@ -231,27 +234,56 @@ function ceHtmlPainel_() {
       const referencia=field(opcoesRecebimento,'Referência única do recebimento físico','');
       // Além do código/UM, a NF deve ser posterior ao pedido. O servidor já excluiu
       // quantidades FAT/reservadas e pedidos sem saldo disponível.
-      const options=i=>[{value:'',text:'Selecione pedido com saldo disponível'},
-        {value:d.compraAntiga,text:'Sem pedido · compra antiga'}].concat(
+      const options=i=>[{value:'',text:'Selecione o destino'},
+        {value:d.compraAntiga,text:'Sem pedido · compra antiga'},
+        {value:d.excedente,text:'Excedente sem pedido'}].concat(
         d.candidatos.filter(p=>p.codigo===i.codigo&&p.unidade===i.unidade&&
           String(p.data).slice(0,10)<=String(i.data).slice(0,10))
           .map(p=>({value:p.id,text:p.numero+' · '+p.codigo+' · '+p.disponivel+' '+p.unidade+' disponíveis'}))),inputs=[];
-      const body=table(c,['Item NF','Quantidade NF','Pedido','Quantidade vinculada','Recebido agora',''],[]);
+      const body=table(c,['Item NF','Quantidade NF','Destino','Quantidade neste destino','Recebido agora',''],[]);
       body.parentNode.className='vinculos-nf';
-      function addLink(i,q,pedido) {
-        const tr=add(body,el('tr')),sel=select(options(i),pedido||''),qty=number(q),recebido=number(q),entry={item:i.id,sel,qty,recebido,active:true};inputs.push(entry);
+      const numero=value=>Math.round(value*1e6)/1e6;
+      function addLink(i,q,pedido,rec=q,apos) {
+        const tr=el('tr'),destinos=options(i);
+        if(apos)apos.after(tr);else add(body,tr);
+        const sel=select(destinos,pedido||''),qty=number(q),recebido=number(rec);
+        const entry={item:i.id,sel,qty,recebido,active:true,temPedido:destinos.length>3};
+        inputs.push(entry);
         [i.produto+' · '+i.codigo,i.qtd+' '+i.unidade,sel,qty,recebido].forEach(v=>{const td=add(tr,el('td'));v&&v.nodeType?td.appendChild(v):td.textContent=v;});
         sel.options[1].hidden=modo.value==='EM_TRANSITO';
-        const td=add(tr,el('td'));button(td,'Dividir',()=>{addLink(i,0,'');invalidate();},true);
+        const td=add(tr,el('td'));button(td,'Dividir',()=>{
+          const distribuido=inputs.filter(x=>x.active&&x.item===i.id).reduce((s,x)=>s+Number(x.qty.value),0);
+          const restante=Math.max(0,numero(i.qtd-distribuido));
+          addLink(i,restante,'',restante,tr);invalidate();
+        },true);
         button(td,'Remover',()=>{entry.active=false;tr.remove();invalidate();},true);
         sel.onchange=()=>{
           if(sel.value===d.compraAntiga)recebido.value='';
+          const escolhido=d.candidatos.find(p=>p.id===sel.value);
+          if(escolhido){
+            const usado=inputs.filter(x=>x!==entry&&x.active&&x.sel.value===sel.value)
+              .reduce((s,x)=>s+Number(x.qty.value),0);
+            const disponivel=numero(escolhido.disponivel-usado),valor=Number(qty.value);
+            if(disponivel>0&&valor>disponivel){
+              const recebidoAntes=Number(recebido.value);
+              qty.value=String(disponivel);
+              recebido.value=String(Math.min(recebidoAntes,disponivel));
+              addLink(i,numero(valor-disponivel),'',Math.max(0,numero(recebidoAntes-disponivel)),tr);
+            }
+          }
           invalidate();
         };
         recebido.oninput=invalidate;qty.oninput=invalidate;
-        return entry;
+        return tr;
       }
-      d.itens.forEach(i=>{const sug=sugestoes.get(i.id),auto=sug&&sug.estado==='UNICO'?sug.pedido:'';addLink(i,i.qtd,auto);if(sug&&sug.estado!=='UNICO')add(c,el('p',i.produto+': '+sug.motivo,'notice'));});
+      d.itens.forEach(i=>{
+        const sug=sugestoes.get(i.id);
+        if(sug?.estado==='PARCIAL'){
+          const linha=addLink(i,sug.qtd,sug.pedido),restante=numero(i.qtd-sug.qtd);
+          addLink(i,restante,'',restante,linha);
+        }else addLink(i,i.qtd,sug?.estado==='UNICO'?sug.pedido:'');
+        if(sug&&sug.estado!=='UNICO')add(c,el('p',i.produto+': '+sug.motivo,'notice'));
+      });
       modo.onchange=()=>{
         const soVinculo=modo.value==='EM_TRANSITO';
         c.className=soVinculo?'card somente-vinculo':'card';
@@ -260,14 +292,14 @@ function ceHtmlPainel_() {
       };
       const compraAntiga=add(c,el('div',undefined,'recebimento-nf'));
       button(compraAntiga,'Marcar linhas sem vínculo como compra antiga',()=>{
-        inputs.filter(x=>x.active&&!x.sel.value&&!sugestoes.get(x.item)?.unidadeDivergente).forEach(x=>{x.sel.value=d.compraAntiga;x.recebido.value='';});
+        inputs.filter(x=>x.active&&!x.sel.value&&!x.temPedido&&!sugestoes.get(x.item)?.unidadeDivergente).forEach(x=>{x.sel.value=d.compraAntiga;x.recebido.value='';});
         invalidate();
       },true);
       add(compraAntiga,el('p','A marcação em lote deixa de fora linhas com divergência de unidade. Use Compra antiga apenas para itens sem pedido recuperável.','muted'));
       const check=add(c,el('label')),fiscal=add(check,el('input'));fiscal.type='checkbox';fiscal.onchange=invalidate;
       add(check,el('span',' Conferi o documento e a situação fiscal quando aplicável. O sistema não consulta a SEFAZ; dados fictícios são apenas de TESTE.'));
 
-      add(c,el('p','Vínculos preenchidos automaticamente só quando existe exatamente um pedido com fornecedor, código, unidade, data e saldo compatíveis. Revise a prévia antes de confirmar.','muted'));
+      add(c,el('p','Use Excedente sem pedido na linha da quantidade enviada a mais. Some todas as linhas de cada item para conferir com a quantidade da NF.','muted'));
       decision(c,'FLUXO_NF',()=>{
         const ativos=inputs.filter(x=>x.active);
         const dados={chave:d.chave,modo:modo.value,responsavel:op.responsavel.value,documento:op.documento.value,
@@ -277,13 +309,26 @@ function ceHtmlPainel_() {
         return {...dados,referencia:referencia.value,
           compraAntigaSemPedido:ativos.some(x=>x.sel.value===d.compraAntiga),
           recebimentos:ativos.map(x=>({item:x.item,pedido:x.sel.value,qtd:Number(x.recebido.value)}))};
+      },(root,previa)=>{
+        const linhas=previa.faturamento.linhas;
+        if(!linhas.some(l=>l.pedido===d.excedente)){add(root,el('pre',JSON.stringify(previa,null,2)));return;}
+        const itens=new Map(d.itens.map(i=>[i.id,i])),rec=new Map((previa.recebimento?.linhas||[])
+          .map(l=>[l.item+'|'+l.pedido,l.qtd]));
+        add(root,el('p',previa.faturamento.responsavel+' · '+previa.faturamento.documento));
+        table(root,['Item NF','Destino','Quantidade','Recebido agora'],
+          linhas.map(l=>{const i=itens.get(l.item);return [i.produto+' · '+i.codigo,nomeDestino(l.pedido),
+            l.qtd+' '+i.unidade,previa.recebimento?(rec.get(l.item+'|'+l.pedido)||0)+' '+i.unidade:'—'];}));
       });
     }else{add(c,el('p','Faturamento: '+d.faturamento.estado,'pill'));if(d.faturamento.estado!=='CONCLUIDO'){add(c,el('p','Use Retomar operações para concluir o faturamento.','notice'));return;}
       if(d.faturamento.linhas.every(l=>l.restante===0)) {
-        add(c,el('p','Recebimento integral concluído. Esta NF não possui saldo em trânsito para baixar.','notice'));return;
+        add(c,el('p','Recebimento integral concluído. Esta NF não possui saldo em trânsito para baixar.','notice'));
+        if(d.faturamento.linhas.some(l=>l.pedido===d.excedente))
+          table(c,['Item','Destino','Faturado','Recebido'],d.faturamento.linhas.map(l=>
+            [d.itens.find(i=>i.id===l.item).produto,nomeDestino(l.pedido),l.qtd,l.recebido]));
+        return;
       }
       const ref=field(c,'Referência única do recebimento (ex.: REC-001)',''),inputs=[];
-      table(c,['Item','Pedido','Faturado','Recebido','Em transporte','Recebido agora'],d.faturamento.linhas.map(l=>{const i=d.itens.find(i=>i.id===l.item),q=number(l.restante);inputs.push({l,q});return [i.produto,l.pedido===d.compraAntiga?'Compra antiga sem pedido':l.pedido.split('|').slice(-2).join(' / '),l.qtd,l.recebido,l.restante,q];}));
+      table(c,['Item','Destino','Faturado','Recebido','Em transporte','Recebido agora'],d.faturamento.linhas.map(l=>{const i=d.itens.find(i=>i.id===l.item),q=number(l.restante);inputs.push({l,q});return [i.produto,nomeDestino(l.pedido),l.qtd,l.recebido,l.restante,q];}));
       decision(c,'RECEBIMENTO',()=>({chave:d.chave,referencia:ref.value,responsavel:op.responsavel.value,documento:op.documento.value,linhas:inputs.map(x=>({item:x.l.item,pedido:x.l.pedido,qtd:Number(x.q.value)})).filter(x=>x.qtd!==0)}));
     }
   }

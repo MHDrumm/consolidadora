@@ -4,6 +4,7 @@ const norm=v=>String(v??'');
 const cx=vm.createContext({
   console, Map,Set, CE_CONFIG:{AMBIENTE:'TESTE',MAX_LINHAS:10000},
  CE_COMPRA_SEM_PEDIDO:'SEM_PEDIDO_LEGADO',
+ CE_EXCEDENTE_SEM_PEDIDO:'EXCEDENTE_SEM_PEDIDO',
   ceTxt_:v=>String(v??'').trim(),
  ceAssert_:(ok,msg)=>{if(!ok)throw Error(msg)},
   ceMeta_:text=>({registro:JSON.parse(text).registro}),

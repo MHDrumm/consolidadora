@@ -79,12 +79,12 @@ assert(snippet, 'Função de opções do dropdown não localizada');
 const selectFn=vm.runInNewContext('i=>'+snippet[1],{d:detail});
 const visible=selectFn(input).slice(1);
 check('dropdown exibe apenas código/UM/data compatíveis',()=>{
-  assert.deepEqual(visible.map(x=>x.value).sort(),['E-A','E-B','SEM_PEDIDO_LEGADO']);
+  assert.deepEqual(visible.map(x=>x.value).sort(),['E-A','E-B','EXCEDENTE_SEM_PEDIDO','SEM_PEDIDO_LEGADO']);
   assert(visible.find(x=>x.value==='E-A').text.includes('2 UN disponíveis'));
   assert(visible.find(x=>x.value==='E-B').text.includes('3 UN disponíveis'));
 });
 check('NF de outro código não oferece pedidos de 120/100',()=>{
-  assert.deepEqual(selectFn({...input,codigo:'NENHUM'}).slice(1).map(x=>x.value),['SEM_PEDIDO_LEGADO']);
+  assert.deepEqual(selectFn({...input,codigo:'NENHUM'}).slice(1).map(x=>x.value),['SEM_PEDIDO_LEGADO','EXCEDENTE_SEM_PEDIDO']);
 });
 check('NF antes da data do pedido não oferece pedido futuro',()=>{
   assert(!visible.some(x=>x.value==='E-Y'));
@@ -103,5 +103,14 @@ check('opções desaparecem para pedido totalmente comprometido',()=>{
   const out=context.ceSugerirVinculosNf_(c,key);
   assert.equal(out.candidatos.length,0);
   assert.equal(out.automaticos,0);
+});
+check('um único pedido com saldo parcial sugere a parte coberta e conserva o saldo original no menu',()=>{
+  fixture.reserved=[{pedido:'E-A',qtd:2}];buildReservations();
+  const out=context.ceSugerirVinculosNf_(c,key),sugestao=out.itens[0];
+  assert.equal(sugestao.estado,'PARCIAL');
+  assert.equal(sugestao.pedido,'E-A');
+  assert.equal(sugestao.qtd,3);
+  assert(sugestao.motivo.includes('2 UN restantes'));
+  assert.equal(out.candidatos[0].disponivel,3);
 });
 console.log('\n'+checked+' cenários aprovados.');
