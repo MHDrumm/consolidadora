@@ -730,10 +730,25 @@ function cePut_(t,obj,ignore) {
   if(old) {
     t.def.keys.filter(k=>!skip.has(k)).forEach(k=>ceAssert_(ceStable_(old[k]??'')===ceStable_(obj[k]??''),'Conflito em '+t.def.aba+'/'+id+'/'+k)); return old;
   }
-  const row=t.sh.getLastRow()+1;ceAssert_(row<=CE_CONFIG.MAX_LINHAS,'Limite de linhas atingido em '+t.def.aba+'. Reveja capacidade antes de retomar.');
-  if(row>t.sh.getMaxRows())t.sh.insertRowsAfter(t.sh.getMaxRows(),row-t.sh.getMaxRows());
-  const vals=t.def.keys.map(k=>obj[k]??''); ceEscrever_(t.sh.getRange(row,1,1,vals.length),[vals],t.def.keys);
-  const r=Object.assign({_linha:row},obj); t.def.keys.forEach(k=>{if(r[k]===undefined)r[k]='';});t.idx.set(id,r);t.lista.push(r);return r;
+  return ceInserirLinhas_(t,[obj])[0];
+}
+function ceInserirLinhas_(t,objetos) {
+  const primeira=t.sh.getLastRow()+1,ultima=primeira+objetos.length-1,ids=new Set();
+  ceAssert_(objetos.length>0&&ultima<=CE_CONFIG.MAX_LINHAS,
+    'Limite de linhas atingido em '+t.def.aba+'. Reveja capacidade antes de retomar.');
+  const novas=objetos.map((obj,i)=>{
+    const id=t.def.id.map(k=>ceTxt_(obj[k])).join('|');
+    ceAssert_(!ids.has(id)&&!t.idx.has(id),'ID duplicado em '+t.def.aba+': '+id);
+    ids.add(id);
+    const linha={...obj,_linha:primeira+i};
+    t.def.keys.forEach(k=>{if(linha[k]===undefined)linha[k]='';});
+    return {id,linha};
+  });
+  if(ultima>t.sh.getMaxRows())t.sh.insertRowsAfter(t.sh.getMaxRows(),ultima-t.sh.getMaxRows());
+  const valores=novas.map(({linha})=>t.def.keys.map(k=>linha[k]??''));
+  ceEscrever_(t.sh.getRange(primeira,1,valores.length,t.def.keys.length),valores,t.def.keys);
+  novas.forEach(({id,linha})=>{t.idx.set(id,linha);t.lista.push(linha);});
+  return novas.map(({linha})=>linha);
 }
 function ceFornecedor_(c,cnpj,exigirFonte) {
   const id=ceCnpj_(cnpj), fs=c.fornecedores.lista.filter(r=>ceCnpj_(r.cnpj)===id);

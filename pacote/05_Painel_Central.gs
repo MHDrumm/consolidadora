@@ -76,6 +76,7 @@ function ceOperacao_(req, confirmar) {
   const operacoes=new Map([
     ['PEDIDO',[cePlanejarPedido_,ceAplicarPedido_]],
     ['CANCELAR_SALDO',[cePlanejarCancelamentoSaldo_,ceAplicarCancelamentoSaldo_]],
+    ['CANCELAR_SALDOS',[cePlanejarCancelamentos_,ceAplicarCancelamentos_]],
     ['RECEBIMENTO',[cePlanejarRecebimento_,ceAplicarRecebimento_]],
     ['FLUXO_NF',[cePlanejarFluxoNf_,ceAplicarFluxoNf_]]
   ]);
@@ -156,33 +157,50 @@ function ceHtmlPainel_() {
   }
   function choose(root,items,kind){const s=select([{value:'',text:'Selecione...'}].concat(items),selection&&selection.id);add(root,s);s.onchange=()=>{invalidate();if(!s.value)return;setBusy(true);google.script.run.withSuccessHandler(r=>{selection={id:s.value,detail:r};setBusy(false);render();}).withFailureHandler(fail).cePainelDetalhe({tipo:kind,id:s.value});};}
   function operator(root,d){const row=add(root,el('div',undefined,'row'));return {responsavel:field(row,'Responsável',d.responsavel),documento:field(row,'Evidência / documento',d.documento)};}
-  function decision(root,acao,builder){const actions=add(root,el('div',undefined,'actions'));button(actions,'1. Gerar prévia',()=>{invalidate();let d;try{d=builder();}catch(e){fail(e);return;}setBusy(true);google.script.run.withSuccessHandler(r=>{setBusy(false);preview={acao,dados:d,token:r.token};$('preview').textContent=JSON.stringify(r.previa,null,2);$('confirm').disabled=false;}).withFailureHandler(fail).cePreviaOperacao({acao,dados:d});});const b=button(actions,data&&data.ambiente==='PRODUCAO'?'2. Confirmar operação':'2. Confirmar operação de teste',()=>{
+  function decision(root,acao,builder,mostrarPrevia){const actions=add(root,el('div',undefined,'actions'));button(actions,'1. Gerar prévia',()=>{invalidate();let d;try{d=builder();}catch(e){fail(e);return;}setBusy(true);google.script.run.withSuccessHandler(r=>{setBusy(false);preview={acao,dados:d,token:r.token};if(mostrarPrevia)mostrarPrevia($('preview'),r.previa);else $('preview').textContent=JSON.stringify(r.previa,null,2);$('confirm').disabled=false;}).withFailureHandler(fail).cePreviaOperacao({acao,dados:d});});const b=button(actions,data&&data.ambiente==='PRODUCAO'?'2. Confirmar operação':'2. Confirmar operação de teste',()=>{
       if(!preview||!confirm('Confirmar a operação exibida na prévia?'))return;const req={acao:preview.acao,dados:Object.assign({},preview.dados,{token:preview.token,confirmado:true})};setBusy(true);
       google.script.run.withSuccessHandler(r=>{setBusy(false);invalidate();msg(JSON.stringify(r,null,2));selection=null;load();}).withFailureHandler(fail).ceConfirmarOperacao(req);
-    });b.id='confirm';b.disabled=true;const details=add(root,el('details'));add(details,el('summary','Prévia e protocolo'));add(details,el('pre')).id='preview';details.open=true;
+    });b.id='confirm';b.disabled=true;const details=add(root,el('details'));add(details,el('summary','Prévia e protocolo'));add(details,el(mostrarPrevia?'div':'pre')).id='preview';details.open=true;
   }
   function cancelarSaldo(c,d){
-    add(c,el('h4','Cancelar saldo do item'));
-    table(c,['Produto / cor','Código','UM','Pedido','Faturado','Cancelado','Em fábrica','Disponível para cancelar'],
-      d.itens.map(i=>[i.produto+' / '+i.cor,i.codigo,i.unidade,i.qtd,i.saldo.faturado,
-        i.saldo.cancelado,i.saldo.fabrica,i.saldo.cancelavel]));
-    const disponiveis=d.itens.filter(i=>i.saldo.cancelavel>0);
-    if(!disponiveis.length){add(c,el('p','Nenhum item tem saldo disponível para cancelar.','notice'));return;}
-    const escolha=add(c,el('div',undefined,'field'));
-    add(escolha,el('label','Item do pedido'));
-    const itens=select([{value:'',text:'Selecione um item'}].concat(disponiveis.map(i=>({
-      value:i.id,text:i.codigo+' · '+i.produto+' · '+i.saldo.cancelavel+' '+i.unidade+' disponíveis'
-    }))));
-    add(escolha,itens);
-    itens.setAttribute('aria-label','Item do pedido');
+    add(c,el('h4','Cancelar saldos do pedido'));
+    add(c,el('p','Preencha a quantidade nas linhas que deseja cancelar. Deixe as demais em branco.','muted'));
+    const camposPorItem=[];
+    table(c,['Produto / cor','Código','UM','Pedido','Faturado','Cancelado','Em fábrica','Disponível para cancelar','Quantidade a cancelar'],
+      d.itens.map(i=>{
+        let quantidade='—';
+        if(i.saldo.cancelavel>0){
+          const rotulo=i.codigo+' · '+i.produto+' / '+i.cor;
+          quantidade=number('');
+          quantidade.max=String(i.saldo.cancelavel);
+          quantidade.setAttribute('aria-label','Quantidade a cancelar: '+rotulo);
+          camposPorItem.push({pedido:i.id,rotulo,quantidade});
+        }
+        return [i.produto+' / '+i.cor,i.codigo,i.unidade,i.qtd,i.saldo.faturado,
+          i.saldo.cancelado,i.saldo.fabrica,i.saldo.cancelavel,quantidade];
+      }));
+    if(!camposPorItem.length){add(c,el('p','Nenhum item tem saldo disponível para cancelar.','notice'));return;}
     const campos=add(c,el('div',undefined,'row'));
-    const qtd=field(campos,'Quantidade a cancelar','','number');qtd.min='0.000001';qtd.step='0.000001';
     const responsavel=field(campos,'Responsável','');
     const documento=field(campos,'Referência da confirmação do fornecedor','');
     const motivo=field(c,'Motivo do cancelamento','','textarea');
-    add(c,el('p','Confira as notas fiscais e a confirmação do fornecedor. Use uma referência de documento única para cada baixa do mesmo item.','muted'));
-    decision(c,'CANCELAR_SALDO',()=>({pedido:itens.value,quantidade:Number(qtd.value),
-      responsavel:responsavel.value,documento:documento.value,motivo:motivo.value}));
+    add(c,el('p','O responsável, a referência e o motivo valem para todas as linhas selecionadas.','muted'));
+    decision(c,'CANCELAR_SALDOS',()=>{
+      const itens=[];
+      for(const {pedido,rotulo,quantidade} of camposPorItem){
+        if(quantidade.validity.badInput)throw Error('Confira as quantidades preenchidas.');
+        const qtd=Number(quantidade.value);
+        if(qtd===0)continue;
+        if(!quantidade.validity.valid)throw Error('Confira a quantidade de '+rotulo+'.');
+        itens.push({pedido,quantidade:qtd});
+      }
+      if(!itens.length)throw Error('Informe pelo menos uma quantidade a cancelar.');
+      return {lote:d.lote,itens,responsavel:responsavel.value,documento:documento.value,motivo:motivo.value};
+    },(root,previa)=>{
+      add(root,el('p',previa.itens.length+' item(ns) · Referência '+previa.documento));
+      table(root,['Código','Produto','UM','A cancelar','Disponível antes','Disponível depois'],
+        previa.itens.map(i=>[i.codigo,i.produto,i.unidade,i.quantidade,i.antes.disponivel,i.depois.disponivel]));
+    });
   }
   function orders(root){
     const acoes=add(root,el('div',undefined,'actions'));
