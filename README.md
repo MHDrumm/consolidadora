@@ -15,9 +15,9 @@ Execute `diagnosticarConsolidadoraV3()` e `testarRegrasConsolidadoraV3()` na Con
 
 ### Cancelar saldo de um pedido homologado
 
-No painel **Pedidos**, selecione o pedido e use **Cancelar saldo do item**. Informe a quantidade, o responsável, o motivo e a referência da confirmação do fornecedor. Confira a prévia antes de confirmar. Use uma referência por baixa do mesmo item.
+No painel **Pedidos**, selecione o pedido homologado. Preencha a coluna **Quantidade a cancelar** nas linhas desejadas. Informe o responsável, o motivo e a referência da confirmação do fornecedor uma vez para o lote inteiro. Confira a prévia e confirme. Use uma nova referência para outro cancelamento no mesmo pedido.
 
-O cancelamento desconta apenas o saldo disponível para faturar, considerando as reservas de NFs com vínculo em preparação. O movimento `CAN` preserva o pedido original e as quantidades faturadas e recebidas. A redução aparece em **Saldo Fábrica** após a sincronização F/G.
+O cancelamento desconta apenas o saldo disponível para faturar, considerando as reservas de NFs com vínculo em preparação. Cada item recebe um movimento `CAN` sob a mesma referência, preservando o pedido original e as quantidades faturadas e recebidas. A redução aparece em **Saldo Fábrica** após a sincronização F/G.
 
 ---
 

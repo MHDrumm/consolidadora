@@ -9,7 +9,8 @@ assert(html,'HTML do painel ausente');const js=html[1].match(/<script>([\s\S]*?)
 assert(js,'JavaScript do painel ausente');
 new vm.Script(src03);new vm.Script(src05);new vm.Script(js[1]);
 let total=0;const test=(name,fn)=>{fn();total++;console.log('OK — '+name)};
-function el(tag){const n={nodeType:1,tag,children:[],parentNode:null,text:'',style:{},
+function el(tag){const n={nodeType:1,tag,children:[],parentNode:null,text:'',style:{},attributes:{},validity:{valid:true,badInput:false},
+ setAttribute(key,value){this.attributes[key]=value},
  appendChild(x){x.parentNode=this;this.children.push(x);return x},
  remove(){if(this.parentNode)this.parentNode.children=this.parentNode.children.filter(x=>x!==this)},
  set textContent(s){this.text=String(s??'');this.children=[]},get textContent(){return this.text},
@@ -21,7 +22,13 @@ function find(n,p){return [...(p(n)?[n]:[]),...n.children.flatMap(x=>find(x,p))]
 const body=el('body'),doc={body,createElement:el,getElementById(id){return find(body,x=>x.id===id)[0]||null},
  querySelectorAll(){return find(body,x=>['button','input','select','textarea'].includes(x.tag))},execCommand(){return true}};
 let last=null;const runner={withSuccessHandler(f){this.success=f;return this},withFailureHandler(f){this.failure=f;return this},
- cePainelDados(){return this},cePreviaOperacao(r){last=r;this.success({previa:r.dados,token:'TOKEN'});return this}};
+ cePainelDados(){return this},cePreviaOperacao(r){
+   last=r;
+   const previa=r.acao==='CANCELAR_SALDOS'?{...r.dados,itens:r.dados.itens.map(i=>({
+     ...i,codigo:i.pedido,produto:'NATURAL CRU',unidade:'UN',antes:{disponivel:4},depois:{disponivel:4-i.quantidade}
+   }))}:r.dados;
+   this.success({previa,token:'TOKEN'});return this;
+ }};
 const browser=vm.createContext({console,Map,Set,document:doc,confirm:()=>true,google:{script:{run:runner}}});
 vm.runInContext(js[1],browser);
 function show(detail){
@@ -82,6 +89,37 @@ test('FAT ainda PREPARADO orienta a retomada e não abre segundo fluxo',()=>{
  const r=show({...baseNF,faturamento:{estado:'PREPARADO'}});
  assert(!previa(r));
  assert(find(r,x=>x.textContent.includes('Use Retomar operações')).length);
+});
+test('Pedidos envia as quantidades preenchidas e um formulário para todo o cancelamento',()=>{
+ const r=el('main');
+ body.children=[];
+ body.appendChild(r);
+ const itens=[4,4,4,0].map((cancelavel,i)=>({id:'P'+i,codigo:'C'+i,produto:'NATURAL CRU',cor:'CRU',
+   unidade:'UN',qtd:4,saldo:{faturado:4-cancelavel,cancelado:0,fabrica:cancelavel,cancelavel}}));
+ browser.cancelarSaldo(r,{lote:'PEDIDO-1',itens});
+ const quantidades=find(r,x=>x.tag==='input'&&x.type==='number');
+ assert.equal(quantidades.length,3);
+ assert.equal(quantidades[0].max,'4');
+ assert.equal(quantidades[0].attributes['aria-label'],'Quantidade a cancelar: C0 · NATURAL CRU / CRU');
+ quantidades[0].value='1';
+ quantidades[2].value='3';
+ const [responsavel,documento]=find(r,x=>x.tag==='input'&&x.type!=='number');
+ responsavel.value='Operadora';
+ documento.value='Confirmação 123';
+ find(r,x=>x.tag==='textarea')[0].value='Produto descontinuado';
+ previa(r).onclick();
+ assert.equal(last.acao,'CANCELAR_SALDOS');
+ assert.deepStrictEqual(JSON.parse(JSON.stringify(last.dados)),{
+   lote:'PEDIDO-1',itens:[{pedido:'P0',quantidade:1},{pedido:'P2',quantidade:3}],
+   responsavel:'Operadora',documento:'Confirmação 123',motivo:'Produto descontinuado'
+ });
+ const painel=doc.getElementById('preview'),confirmar=doc.getElementById('confirm');
+ assert.equal(find(painel,x=>x.tag==='td'&&x.textContent==='P0').length,1);
+ assert.equal(find(painel,x=>x.tag==='td'&&x.textContent==='P2').length,1);
+ assert.equal(confirmar.disabled,false);
+ quantidades[0].oninput();
+ assert.equal(painel.children.length,0);
+ assert.equal(confirmar.disabled,true);
 });
 test('JSON de sincronização permanece após renderizar',()=>{
  assert(js[1].includes("ultimoResultadoSaldos=JSON.stringify(r,null,2);target.textContent=ultimoResultadoSaldos;"));

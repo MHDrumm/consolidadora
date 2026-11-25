@@ -8,7 +8,7 @@ Abra **Consolidadora > Abrir painel central** no Google Sheets. A navegação re
 | Resumo | Importar XMLs / Importar apenas XMLs novos (agora) | Importa XMLs da pasta configurada e prepara a fila financeira. O segundo botão usa o mesmo filtro e limite do ciclo automático. |
 | Resumo | Retomar operações | Retoma gravações incompletas e reconcilia saldos, trânsito, triagem e fila financeira. |
 | Pedidos | Atualizar situação das homologações | Recalcula a triagem dos lotes e corrige as marcações dos pedidos já aprovados. |
-| Pedidos | Gerar prévia / Confirmar operação | Homologa o lote selecionado. Em pedidos homologados, o mesmo protocolo permite cancelar o saldo disponível de um item. |
+| Pedidos | Gerar prévia / Confirmar operação | Homologa o lote selecionado. Em pedidos homologados, preencha a coluna **Quantidade a cancelar** e confirme todas as linhas com uma única referência. |
 | Pedidos | Conferir / enviar saldos aos Pedidos | Abre a seção Saldos. |
 | Notas e recebimentos | Vincular e registrar recebimento / Vincular NF sem recebimento | Gera prévia para vincular uma NF importada, com ou sem a chegada física. Uma NF já vinculada permite registrar recebimentos complementares. Use **Dividir** e **Remover** para ajustar os vínculos antes da confirmação. |
 | Saldos | Recalcular saldos internos por pedido | Reconstrói a projeção a partir de pedidos homologados e movimentos registrados. |

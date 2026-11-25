@@ -70,9 +70,12 @@ function ceRegistroCancelamento_(c,m) {
   return reg;
 }
 function cePlanejarCancelamentoSaldo_(c,dados) {
-  const {pedido,lote}=cePedidoGerenciado_(c,ceTxt_(dados.pedido));
+  const gerenciado=cePedidoGerenciado_(c,ceTxt_(dados.pedido));
   const op=ceOperador_(dados),quantidade=ceNum_(dados.quantidade),motivo=ceTxt_(dados.motivo);
   ceAssert_(motivo.length>=5,'Informe o motivo comunicado pelo fornecedor.');
+  return cePlanejarCancelamentoItem_(c,gerenciado,quantidade,op,motivo);
+}
+function cePlanejarCancelamentoItem_(c,{pedido,lote},quantidade,op,motivo,reservas) {
   const id=ceIdCancelamento_(pedido.id,op.documento),anterior=c.movimentos.idx.get(id);
   if(anterior){
     const plano=ceRegistroCancelamento_(c,anterior).plano;
@@ -80,9 +83,10 @@ function cePlanejarCancelamentoSaldo_(c,dados) {
       'Já existe cancelamento para este item com a mesma referência e dados diferentes.');
     return plano;
   }
-  const saldo=ceSaldoPedido_(c,pedido.id),reservado=ceReservasFaturamento_(c).get(pedido.id)||0;
+  const saldo=ceCalcularSaldoPedido_(c,pedido);
+  const reservado=(reservas||ceReservasFaturamento_(c)).get(pedido.id)||0;
   const disponivel=ceSaldoCancelavel_(saldo,reservado);
-  ceAssert_(quantidade<=disponivel,'Quantidade a cancelar excede o saldo disponível sem reserva de NF: '+disponivel+' '+pedido.unidade+'.');
+  ceAssert_(quantidade<=disponivel,'Quantidade a cancelar excede o saldo disponível sem reserva de NF para '+pedido.codigo+': '+disponivel+' '+pedido.unidade+'.');
   return {tipo:'CANCELAR_SALDO',ambiente:CE_CONFIG.AMBIENTE,pedido:pedido.id,numero:lote.numeroLoja,
     codigo:pedido.codigo,produto:pedido.produto,unidade:pedido.unidade,quantidade,motivo,...op,
     antes:{fabrica:saldo.fabrica,transporte:saldo.transporte,cancelado:saldo.cancelado,disponivel},
@@ -93,11 +97,56 @@ function ceAplicarCancelamentoSaldo_(c,plano) {
   const id=ceIdCancelamento_(plano.pedido,plano.documento),anterior=c.movimentos.idx.get(id);
   // Um movimento contém todo o protocolo. Se a projeção falhar, a mesma confirmação pode retomá-la.
   if(!anterior)cePut_(c.movimentos,ceMovimentoCancelamento_(c,plano,ceAgora_()));
+  return ceProjetarCancelamento_(c,plano,id,!!anterior);
+}
+function ceProjetarCancelamento_(c,plano,id,jaRegistrado) {
   const saldo=ceSaldoPedido_(c,plano.pedido);
   ceGravarSaldoPedido_(c,saldo);
-  return {status:anterior?'CANCELAMENTO_JA_REGISTRADO':'SALDO_CANCELADO',protocolo:id,
+  return {status:jaRegistrado?'CANCELAMENTO_JA_REGISTRADO':'SALDO_CANCELADO',protocolo:id,
     pedido:plano.numero,codigo:plano.codigo,quantidade:plano.quantidade,unidade:plano.unidade,
     canceladoTotal:saldo.cancelado,fabrica:saldo.fabrica,transporte:saldo.transporte};
+}
+
+function cePlanejarCancelamentos_(c,dados) {
+  const lote=c.lotes.idx.get(ceTxt_(dados.lote)),op=ceOperador_(dados),motivo=ceTxt_(dados.motivo);
+  ceAssert_(lote,'Pedido não encontrado.');
+  ceAssert_(motivo.length>=5,'Informe o motivo comunicado pelo fornecedor.');
+  ceAssert_(Array.isArray(dados.itens)&&dados.itens.length>0&&
+    dados.itens.length<=CE_CONFIG.MAX_ITENS_HOMOLOGACAO_PEDIDO,'Informe as quantidades a cancelar neste pedido.');
+  const linhas=dados.itens.map(i=>({pedido:ceTxt_(i.pedido),quantidade:ceNum_(i.quantidade)}))
+    .sort((a,b)=>a.pedido.localeCompare(b.pedido));
+  ceAssert_(new Set(linhas.map(l=>l.pedido)).size===linhas.length,'Item repetido no cancelamento.');
+  const hashCancelamento=ceHash_([lote.id,op,motivo,linhas]);
+  const anteriores=new Map();
+  for(const item of c.itens.lista.filter(i=>i.lote===lote.id)){
+    const anterior=c.movimentos.idx.get(ceIdCancelamento_(item.id,op.documento));
+    if(!anterior)continue;
+    const plano=ceRegistroCancelamento_(c,anterior).plano;
+    ceAssert_(plano.hashCancelamento===hashCancelamento,
+      'Esta referência já foi usada neste pedido. Repita os mesmos itens, quantidades, responsável e motivo, ou use outra referência.');
+    anteriores.set(item.id,plano);
+  }
+  const reservas=linhas.some(l=>!anteriores.has(l.pedido))?ceReservasFaturamento_(c):null;
+  const itens=linhas.map(l=>{
+    const gerenciado=cePedidoGerenciado_(c,l.pedido);
+    ceAssert_(gerenciado.lote.id===lote.id,'Há um item de outro pedido no cancelamento.');
+    return anteriores.get(l.pedido)||
+      {...cePlanejarCancelamentoItem_(c,gerenciado,l.quantidade,op,motivo,reservas),hashCancelamento};
+  });
+  return {tipo:'CANCELAR_SALDOS',ambiente:CE_CONFIG.AMBIENTE,lote:lote.id,numero:lote.numeroLoja,...op,motivo,itens};
+}
+function ceAplicarCancelamentos_(c,plano) {
+  const dados=plano.itens.map(item=>{
+    const id=ceIdCancelamento_(item.pedido,item.documento);
+    return {item,id,jaRegistrado:c.movimentos.idx.has(id)};
+  });
+  const data=ceAgora_();
+  const movimentos=dados.filter(d=>!d.jaRegistrado).map(d=>ceMovimentoCancelamento_(c,d.item,data));
+  // Registra todas as baixas novas em uma escrita antes de atualizar as projeções.
+  if(movimentos.length)ceInserirLinhas_(c.movimentos,movimentos);
+  const itens=dados.map(d=>ceProjetarCancelamento_(c,d.item,d.id,d.jaRegistrado));
+  return {status:movimentos.length?'SALDOS_CANCELADOS':'CANCELAMENTO_JA_REGISTRADO',
+    pedido:plano.numero,referencia:plano.documento,itensCancelados:movimentos.length,itens};
 }
 function ceValorCentavos_(v) {ceAssert_(typeof v==='number'&&Number.isFinite(v)&&v>=0,'Valor monetário ausente/inválido.');ceAssert_(Math.abs(v*100-Math.round(v*100))<0.00001,'Valor não representa centavos inteiros.');return Math.round(v*100);}
 function ceConferirFaturamento_(c,n) {
