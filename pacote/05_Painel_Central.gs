@@ -24,8 +24,37 @@ function ceStatusNfPainel_(meta,itens) {
   if(!meta.faturamento)return 'EM TRÂNSITO · VINCULAR NO RECEBIMENTO';
   return 'EM TRÂNSITO · AGUARDANDO RECEBIMENTO';
 }
+function cePrazoSeletores_(ss) {
+  const aba=ss.getSheetByName('Configurações');
+  const dias=aba && aba.getRange('B2').getValue();
+  return Number.isSafeInteger(dias) && dias>=0 ? dias : 30;
+}
+function cePedidoEncerradoPainel_(c,lote,ultimaMovimentacao,limite) {
+  const reg=ceMeta_(lote.obs).registro;
+  if(!reg || reg.estado!=='CONCLUIDO' || !(Date.parse(reg.data)<=limite))return false;
+  return reg.plano.linhas.length>0 && reg.plano.linhas.every(linha=>{
+    const saldo=c.saldos.idx.get(linha.id);
+    return saldo && saldo.fabrica===0 && saldo.transporte===0 && saldo.total===0 &&
+      ultimaMovimentacao.get(linha.id)<=limite;
+  });
+}
 function cePainelDados() {
   const c=ceContexto_(),transitosPorChave=new Map();
+  const limite=Date.now()-cePrazoSeletores_(c.ss)*86400000;
+  const ultimaMovimentacao=new Map(),ultimaBaixa=new Map(),itensPendentes=new Set();
+  for(const m of c.movimentos.lista){
+    const anterior=ultimaMovimentacao.get(m.pedido);
+    ultimaMovimentacao.set(m.pedido,Math.max(anterior===undefined?0:anterior,Date.parse(m.data)));
+  }
+  for(const r of c.recebimentos.lista){
+    const anterior=ultimaBaixa.get(r.chave);
+    const data=r.status==='CONCLUÍDO · CEV3'?Date.parse(r.atualizado):NaN;
+    ultimaBaixa.set(r.chave,Math.max(anterior===undefined?0:anterior,data));
+  }
+  for(const linha of c.conferencia.lista){
+    if(linha.diferenca!==0 || !['CONFERIDO · CEV3','CONFERIDO TESTE · CEV3'].includes(linha.status))
+      itensPendentes.add(linha.item);
+  }
   ceTransitoNfs_(c).forEach(item=>{
     if(!transitosPorChave.has(item.chave))transitosPorChave.set(item.chave,[]);
     transitosPorChave.get(item.chave).push(item);
@@ -33,8 +62,14 @@ function cePainelDados() {
   return {versao:CE_CONFIG.VERSAO,ambiente:CE_CONFIG.AMBIENTE,
     resumo:{lotes:c.lotes.lista.length,pedidos:c.pedidos.lista.filter(p=>ceStatus_(p.status)).length,nfs:c.nfs.lista.length,
       recebimentos:c.recebimentos.lista.filter(r=>ceTxt_(r.id).startsWith('CEV3|')).length,fila:c.fila.lista.filter(r=>ceTxt_(r.id).startsWith('CEV3|')).length},
-    lotes:c.lotes.lista.map(l=>({id:l.id,fornecedor:l.fornecedor,numero:l.numeroLoja,status:ceTriagem_(c,l).status,itens:l.itens})),
-    nfs:c.nfs.lista.map(n=>{const m=ceMeta_(n.status).registro;return {id:n.chave,numero:n.numero,cnpj:n.cnpj,total:n.total,status:ceStatusNfPainel_(m,transitosPorChave.get(n.chave)||[])};}),
+    lotes:c.lotes.lista.map(l=>({id:l.id,fornecedor:l.fornecedor,numero:l.numeroLoja,status:ceTriagem_(c,l).status,itens:l.itens,oculto:cePedidoEncerradoPainel_(c,l,ultimaMovimentacao,limite)})),
+    nfs:c.nfs.lista.map(n=>{
+      const itens=transitosPorChave.get(n.chave)||[];
+      const status=ceStatusNfPainel_(ceMeta_(n.status).registro,itens);
+      const oculto=status==='RECEBIDO INTEGRALMENTE' && ultimaBaixa.get(n.chave)<=limite &&
+        n.cobranca==='PARCELAS CONFERIDAS' && itens.every(i=>!itensPendentes.has(i.id));
+      return {id:n.chave,numero:n.numero,cnpj:n.cnpj,total:n.total,status,oculto};
+    }),
     fila:c.fila.lista.filter(r=>ceTxt_(r.id).startsWith('CEV3|')).map(r=>({numero:r.numero,total:r.total,parcelas:r.parcelas,status:r.status,vencimentos:r.vencimentos})),
     fornecedores:c.fornecedores.lista.map(r=>({nome:r.nome,cnpj:r.cnpj,ativo:r.ativo,fonteAtiva:c.fontes.lista.some(f=>f.cnpj===r.cnpj&&ceNorm_(f.ativo)==='SIM')})),
     fontesSaldos:c.fontes.lista.filter(f=>ceNorm_(f.ativo)==='SIM').map(f=>({id:f.id,nome:f.id})),
@@ -156,7 +191,15 @@ function ceHtmlPainel_() {
     if(data.xmlAutomatico)button(row,'Importar apenas XMLs novos (agora)',()=>maintenance('XML_AUTO','Conferir e importar automaticamente XMLs novos agora'),true);
     button(row,'Retomar operações',()=>maintenance('RETOMAR','Retomar registros incompletos e conciliar'),true);
   }
-  function choose(root,items,kind){const s=select([{value:'',text:'Selecione...'}].concat(items),selection&&selection.id);add(root,s);s.onchange=()=>{invalidate();if(!s.value)return;setBusy(true);google.script.run.withSuccessHandler(r=>{selection={id:s.value,detail:r};setBusy(false);render();}).withFailureHandler(fail).cePainelDetalhe({tipo:kind,id:s.value});};}
+  const mostrarEncerrados={PEDIDO:false,NF:false};
+  function choose(root,opcoes,kind){
+    const label=add(root,el('label')),check=add(label,el('input'));
+    check.type='checkbox';check.checked=mostrarEncerrados[kind];
+    add(label,el('span','Mostrar também os encerrados'));
+    check.onchange=()=>{mostrarEncerrados[kind]=check.checked;selection=null;render();};
+    const items=opcoes.filter(o=>!o.oculto||check.checked);
+    if(selection&&!items.some(o=>o.value===selection.id))selection=null;
+    const s=select([{value:'',text:'Selecione...'}].concat(items),selection&&selection.id);add(root,s);s.onchange=()=>{invalidate();if(!s.value){selection=null;render();return;}setBusy(true);google.script.run.withSuccessHandler(r=>{selection={id:s.value,detail:r};setBusy(false);render();}).withFailureHandler(fail).cePainelDetalhe({tipo:kind,id:s.value});};}
   function operator(root,d){const row=add(root,el('div',undefined,'row'));return {responsavel:field(row,'Responsável',d.responsavel),documento:field(row,'Evidência / documento',d.documento)};}
   function decision(root,acao,builder,mostrarPrevia){const actions=add(root,el('div',undefined,'actions'));button(actions,'1. Gerar prévia',()=>{invalidate();let d;try{d=builder();}catch(e){fail(e);return;}setBusy(true);google.script.run.withSuccessHandler(r=>{setBusy(false);preview={acao,dados:d,token:r.token};if(mostrarPrevia)mostrarPrevia($('preview'),r.previa);else $('preview').textContent=JSON.stringify(r.previa,null,2);$('confirm').disabled=false;}).withFailureHandler(fail).cePreviaOperacao({acao,dados:d});});const b=button(actions,data&&data.ambiente==='PRODUCAO'?'2. Confirmar operação':'2. Confirmar operação de teste',()=>{
       if(!preview||!confirm('Confirmar a operação exibida na prévia?'))return;const req={acao:preview.acao,dados:Object.assign({},preview.dados,{token:preview.token,confirmado:true})};setBusy(true);
@@ -207,7 +250,7 @@ function ceHtmlPainel_() {
     const acoes=add(root,el('div',undefined,'actions'));
     button(acoes,'Atualizar situação das homologações',()=>maintenance('TRIAGEM','Revisar e corrigir situação dos pedidos já homologados'),true);
     button(acoes,'Conferir / enviar saldos aos Pedidos',()=>{page='Saldos';selection=null;render();},true);
-    choose(root,data.lotes.map(l=>({value:l.id,text:(l.numero||l.id)+' · '+l.fornecedor+' · '+l.status})),'PEDIDO');
+    choose(root,data.lotes.map(l=>({value:l.id,oculto:l.oculto,text:(l.numero||l.id)+' · '+l.fornecedor+' · '+l.status})),'PEDIDO');
     if(!selection||selection.detail.tipo!=='PEDIDO')return;const d=selection.detail,c=add(root,el('div',undefined,'card'));add(c,el('h3',d.fornecedor+' · '+(d.numero||'sem número')));add(c,el('p',d.triagem.status,'pill'));if(d.triagem.motivos.length)add(c,el('p',d.triagem.motivos.join(' · '),'muted'));
     if(d.homologado){cancelarSaldo(c,d);return;}
     if(d.aprovado){add(c,el('p','Existe uma decisão em preparação. Use Retomar operações para concluir a aprovação.','notice'));return;}
@@ -218,7 +261,7 @@ function ceHtmlPainel_() {
     }));
     decision(c,'PEDIDO',()=>({lote:d.lote,oficial:oficial.value,responsavel:op.responsavel.value,documento:op.documento.value,itens:inputs.map(x=>({id:x.id,codigo:x.cod.value,unidade:x.um.value,qtd:Number(x.q.value),resolvido:x.ck.checked,justificativa:x.j.value}))}));
   }
-  function notes(root){choose(root,data.nfs.map(n=>({value:n.id,text:'NF '+n.numero+' · '+n.cnpj+' · '+n.status})),'NF');
+  function notes(root){choose(root,data.nfs.map(n=>({value:n.id,oculto:n.oculto,text:'NF '+n.numero+' · '+n.cnpj+' · '+n.status})),'NF');
     if(!selection||selection.detail.tipo!=='NF')return;const d=selection.detail,c=add(root,el('div',undefined,'card'));add(c,el('h3','NF '+d.numero+' · R$ '+Number(d.total).toFixed(2)));add(c,el('p',d.cobranca,'muted'));add(c,el('p','Situação da NF: '+d.situacao,'pill'));const op=operator(c,{responsavel:'',documento:''});
     const nomeDestino=pedido=>pedido===d.compraAntiga?'Compra antiga sem pedido':pedido===d.excedente?'Excedente sem pedido':
       d.candidatos.find(p=>p.id===pedido)?.numero||pedido.split('|').slice(-2).join(' / ');
@@ -296,7 +339,7 @@ function ceHtmlPainel_() {
         invalidate();
       },true);
       add(compraAntiga,el('p','A marcação em lote deixa de fora linhas com divergência de unidade. Use Compra antiga apenas para itens sem pedido recuperável.','muted'));
-      const check=add(c,el('label')),fiscal=add(check,el('input'));fiscal.type='checkbox';fiscal.onchange=invalidate;
+      const check=add(c,el('label')),fiscal=add(check,el('input'));fiscal.type='checkbox';fiscal.id='situacaoFiscalConferida';fiscal.onchange=invalidate;
       add(check,el('span',' Conferi o documento e a situação fiscal quando aplicável. O sistema não consulta a SEFAZ; dados fictícios são apenas de TESTE.'));
 
       add(c,el('p','Use Excedente sem pedido na linha da quantidade enviada a mais. Some todas as linhas de cada item para conferir com a quantidade da NF.','muted'));

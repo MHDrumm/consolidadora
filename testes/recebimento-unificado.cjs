@@ -53,7 +53,7 @@ const previa=root=>find(root,x=>x.tag==='button'&&x.textContent==='1. Gerar pré
 test('Notas e recebimentos prepara FLUXO_NF e recebimento parcial',()=>{
  const r=show(baseNF),received=find(r,x=>x.tag==='input'&&x.type==='number')[1];
  received.value='1';received.oninput();
- const checkbox=find(r,x=>x.tag==='input'&&x.type==='checkbox')[0];checkbox.checked=true;checkbox.onchange();
+ const checkbox=doc.getElementById('situacaoFiscalConferida');checkbox.checked=true;checkbox.onchange();
  previa(r).onclick();
  assert.equal(last.acao,'FLUXO_NF');assert.equal(last.dados.modo,'RECEBIDO_JUNTO');
  assert.equal(last.dados.vinculos[0].qtd,2);assert.equal(last.dados.recebimentos[0].qtd,1);
