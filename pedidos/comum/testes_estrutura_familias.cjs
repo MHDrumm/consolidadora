@@ -155,9 +155,11 @@ test('Formula de contagem busca SKU na familia certa e escapa aspas no nome',()=
 });
 test('Destaque acompanha o SKU e preserva a regra de alerta ao remontar',()=>{
   const faixa=(a1)=>({getA1Notation:()=>a1});
-  const regra=(formula,ranges=[])=>({
+  const regra=(formula,ranges=[],fundo='#d9d2e9')=>({
     getBooleanCondition:()=>({getCriteriaType:()=>'CUSTOM_FORMULA',
-      getCriteriaValues:()=>[formula]}),
+      getCriteriaValues:()=>[formula],
+      getBackgroundObject:()=>({getColorType:()=>'RGB',
+        asRgbColor:()=>({asHexString:()=>fundo})})}),
     getRanges:()=>ranges
   });
   const alerta=regra('=E($I11>0;$A11="")');
@@ -177,11 +179,12 @@ test('Destaque acompanha o SKU e preserva a regra de alerta ao remontar',()=>{
   };
   ctx.SpreadsheetApp={
     BooleanCriteria:{CUSTOM_FORMULA:'CUSTOM_FORMULA'},
+    ColorType:{RGB:'RGB'},
     newConditionalFormatRule(){
       let formula,ranges;
       return {
         whenFormulaSatisfied(v){formula=v;return this;},
-        setBackground(v){assert.equal(v,'#fff2cc');return this;},
+        setBackground(v){assert.equal(v,'#d9d2e9');return this;},
         setRanges(v){ranges=v;return this;},
         build(){return regra(formula,ranges);}
       };
@@ -189,6 +192,11 @@ test('Destaque acompanha o SKU e preserva a regra de alerta ao remontar',()=>{
   };
   ctx.pedEstrRegraDestaque_(aba,11,'Q','AA');
   assert.equal(gravacoes,0);
+  regras[1]=regra(localizado.getBooleanCondition().getCriteriaValues()[0],
+    localizado.getRanges(),'#fff2cc');
+  ctx.pedEstrRegraDestaque_(aba,11,'Q','AA');
+  assert.equal(gravacoes,1);
+  assert.equal(regras.length,2);
   ctx.pedEstrRegraDestaque_(aba,11,'Q','AB');
   assert.equal(regras.length,2);
   assert.equal(regras[0],alerta);
