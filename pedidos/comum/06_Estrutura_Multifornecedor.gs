@@ -535,6 +535,7 @@ function pedEstrPrepararDestaque_(cadastro){
   return cadastro.getRange(1,coluna).getA1Notation().replace(/\d+$/,'');
 }
 function pedEstrRegraDestaque_(aba,linha,skuColuna,destaqueColuna){
+  const fundo='#d9d2e9';
   const sku='$'+skuColuna+linha;
   const ref='Cadastro!$'+destaqueColuna+'$2:$'+destaqueColuna;
   const formula='=IF('+sku+'="";FALSE;COUNTIFS(INDIRECT("Cadastro!$A$2:$A");'+sku+
@@ -549,14 +550,19 @@ function pedEstrRegraDestaque_(aba,linha,skuColuna,destaqueColuna){
   });
   if(indice>=0){
     const atual=regras[indice];
-    const expressao=String(atual.getBooleanCondition().getCriteriaValues()[0])
+    const condicao=atual.getBooleanCondition();
+    const expressao=String(condicao.getCriteriaValues()[0])
       .replace(/,/g,';').replace(/^=SE\(/,'=IF(').replace(/;FALSO;/,';FALSE;')
       .replace('CONT.SES(','COUNTIFS(').replace(/INDIRETO\(/g,'INDIRECT(');
     const faixas=atual.getRanges();
-    if(expressao===formula&&faixas.length===1&&faixas[0].getA1Notation()===faixa.getA1Notation())return;
+    const cor=condicao.getBackgroundObject();
+    const fundoIgual=cor&&cor.getColorType()===SpreadsheetApp.ColorType.RGB&&
+      cor.asRgbColor().asHexString().toLowerCase()===fundo;
+    if(fundoIgual&&expressao===formula&&faixas.length===1&&
+      faixas[0].getA1Notation()===faixa.getA1Notation())return;
   }
   const regra=SpreadsheetApp.newConditionalFormatRule().whenFormulaSatisfied(formula)
-    .setBackground('#fff2cc').setRanges([faixa]).build();
+    .setBackground(fundo).setRanges([faixa]).build();
   // Mantém a prioridade das regras existentes de alerta do Pedido.
   if(indice<0)regras.push(regra);
   else regras[indice]=regra;
