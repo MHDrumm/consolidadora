@@ -4,6 +4,7 @@
  * CONTRATO:
  * Cadastro!A:M: SKU, COD INTERNO, COD FORNECEDOR, PRODUTO, FAMILIA,
  *                COD COR, NOME COR, UN/PACOTE, UNIDADE, MIN, MAX, PRECO, ATIVO
+ * Cadastro: coluna Destaque (Sim/Não), localizada pelo cabeçalho.
  * Abas de contagem: A COD FORN, B PRODUTO, C COR/VARIANTE,
  *                   D NOME DA COR, E CONTAGEM, F SKU (cabecalho na linha 2).
  * Pedido: mesma estrutura padronizada A:R, linha de cabecalho 10;
@@ -511,6 +512,63 @@ function pedEstrBlocoPreencher_(linhas,cap,colunas){
     return i<linhas.length?linhas[i]:Array(colunas).fill('');
   });
 }
+function pedEstrPrepararDestaque_(cadastro){
+  const ultimaColuna=cadastro.getLastColumn();
+  const cabecalhos=cadastro.getRange(1,1,1,ultimaColuna).getDisplayValues()[0];
+  const indice=cabecalhos.findIndex(function(nome){return pedEstrNorm_(nome)==='DESTAQUE';});
+  const coluna=indice<0?ultimaColuna+1:indice+1;
+  if(indice<0){
+    if(coluna>cadastro.getMaxColumns())cadastro.insertColumnAfter(ultimaColuna);
+    const cabecalho=cadastro.getRange(1,coluna);
+    cadastro.getRange(1,ultimaColuna).copyTo(cabecalho,SpreadsheetApp.CopyPasteType.PASTE_FORMAT,false);
+    cabecalho.setValue('Destaque').setHorizontalAlignment('center');
+    cadastro.setColumnWidth(coluna,104);
+    const total=cadastro.getLastRow()-1;
+    const padrao=cadastro.getRange(2,1,total,1).getDisplayValues().map(function(linha){
+      return [pedEstrTexto_(linha[0])?'Não':''];
+    });
+    cadastro.getRange(2,coluna,total,1).setValues(padrao);
+  }
+  const validacao=SpreadsheetApp.newDataValidation().requireValueInList(['Sim','Não'],true)
+    .setAllowInvalid(false).build();
+  cadastro.getRange(2,coluna,cadastro.getMaxRows()-1,1).setDataValidation(validacao);
+  return cadastro.getRange(1,coluna).getA1Notation().replace(/\d+$/,'');
+}
+function pedEstrRegraDestaque_(aba,linha,skuColuna,destaqueColuna){
+  const sku='$'+skuColuna+linha;
+  const ref='Cadastro!$'+destaqueColuna+'$2:$'+destaqueColuna;
+  const formula='=IF('+sku+'="";FALSE;COUNTIFS(INDIRECT("Cadastro!$A$2:$A");'+sku+
+    ';INDIRECT("'+ref+'");"Sim")>0)';
+  const faixa=aba.getRange(linha,1,aba.getMaxRows()-linha+1,4);
+  const regras=aba.getConditionalFormatRules();
+  const indice=regras.findIndex(function(regra){
+    const condicao=regra.getBooleanCondition();
+    if(!condicao||condicao.getCriteriaType()!==SpreadsheetApp.BooleanCriteria.CUSTOM_FORMULA)return false;
+    const expressao=String(condicao.getCriteriaValues()[0]).replace(/,/g,';');
+    return expressao.includes('("Cadastro!$A$2:$A")')&&expressao.endsWith(';"Sim")>0)');
+  });
+  if(indice>=0){
+    const atual=regras[indice];
+    const expressao=String(atual.getBooleanCondition().getCriteriaValues()[0])
+      .replace(/,/g,';').replace(/^=SE\(/,'=IF(').replace(/;FALSO;/,';FALSE;')
+      .replace('CONT.SES(','COUNTIFS(').replace(/INDIRETO\(/g,'INDIRECT(');
+    const faixas=atual.getRanges();
+    if(expressao===formula&&faixas.length===1&&faixas[0].getA1Notation()===faixa.getA1Notation())return;
+  }
+  const regra=SpreadsheetApp.newConditionalFormatRule().whenFormulaSatisfied(formula)
+    .setBackground('#fff2cc').setRanges([faixa]).build();
+  // Mantém a prioridade das regras existentes de alerta do Pedido.
+  if(indice<0)regras.push(regra);
+  else regras[indice]=regra;
+  aba.setConditionalFormatRules(regras);
+}
+function pedEstrAplicarDestaques_(p,tipo){
+  const coluna=pedEstrPrepararDestaque_(p.ss.getSheetByName(PED_ESTRUTURA_.ABA_CADASTRO));
+  if(tipo!=='MONTAGEM')p.contagens.planos.forEach(function(item){
+    pedEstrRegraDestaque_(p.ss.getSheetByName(item.aba),PED_ESTRUTURA_.PRIMEIRA_CONTAGEM,'F',coluna);
+  });
+  if(p.montagem)pedEstrRegraDestaque_(p.montagem.pedido,p.montagem.ini,'Q',coluna);
+}
 function pedEstrAplicarMontagem_(p){
   const m=p.montagem,sh=m.pedido,ini=m.ini,cap=m.cap,total=m.total;
   // As linhas sem SKU devem ficar vazias. Enviar '' a setFormulasR1C1
@@ -552,6 +610,7 @@ function pedEstrExecutar_(tipo){
     // pode exigir reexecucao/conferencia: Apps Script nao faz transacao atomica.
     if(tipo==='CONTAGEM'||tipo==='COMPLETO')pedEstrAplicarContagens_(p);
     if(tipo==='MONTAGEM'||tipo==='COMPLETO')pedEstrAplicarMontagem_(p);
+    pedEstrAplicarDestaques_(p,tipo);
     if(p.resumo)pedEstrAplicarResumo_(p.ss,p.resumo);
     const out={status:'ATUALIZACAO_CONCLUIDA',fornecedor:p.cfg.idFornecedor,
       tipo:tipo,ativos:p.catalogo.ativos.length,familias:p.catalogo.ordem.length,
