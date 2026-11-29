@@ -67,6 +67,42 @@ test('Cadastro filtra somente ativos e agrupa por familia, sem regra por fornece
   assert.equal(c.inativos,1);
   assert.deepEqual(Array.from(c.ordem),['AMIGURUMI','GORGURAO']);
 });
+test('Ordena por posição de catálogo e mantém novos SKUs depois do seu produto',()=>{
+  const maisNovo=row('A-NOVO','SIM','Linha A','20');
+  const outroProduto=row('A-OUTRO','SIM','Linha A','30');
+  outroProduto[3]='OUTRO PRODUTO';
+  const dados=[[...header,'Ordem no catálogo'],
+    [...row('B','SIM','Linha B','10'),40],
+    [...maisNovo,''],
+    [...row('A-20','SIM','Linha A','20'),20],
+    [...outroProduto,30],
+    [...row('A-8001','SIM','Linha A','8001'),10]];
+  const plano=ctx.pedEstrCatalogo_(dados,dados);
+  assert.equal(plano.ordenado,true);
+  assert.deepEqual(Array.from(plano.ordem),['LINHAA','LINHAB']);
+  assert.deepEqual(Array.from(plano.ativos,item=>item.sku),['A-8001','A-20','A-NOVO','A-OUTRO','B']);
+});
+test('Posiciona as abas depois do Pedido PDF e restaura a aba selecionada',()=>{
+  const nomes=['Resumo','Pedido','Pedido PDF','B','Oculta','Cadastro','A'];
+  const abas=new Map(nomes.map(nome=>[nome,{
+    getIndex:()=>nomes.indexOf(nome)+1,
+    isSheetHidden:()=>nome==='Oculta',
+    nome
+  }]));
+  let ativa=abas.get('Cadastro');
+  const ss={
+    getActiveSheet:()=>ativa,
+    getSheetByName:nome=>abas.get(nome),
+    setActiveSheet:aba=>{ativa=aba;},
+    moveActiveSheet:destino=>{
+      nomes.splice(ativa.getIndex()-1,1);
+      nomes.splice(destino-1,0,ativa.nome);
+    }
+  };
+  ctx.pedEstrPosicionarAbasContagem_({ss,contagens:{planos:['A','Oculta','B'].map(aba=>({aba}))}});
+  assert.deepEqual(nomes,['Resumo','Pedido','Pedido PDF','A','B','Oculta','Cadastro']);
+  assert.equal(ativa,abas.get('Cadastro'));
+});
 test('Rejeita SKU ativo vazio, duplicado e campos essenciais incompletos',()=>{
   assert.throws(()=>cat([row('','SIM')]),/sem SKU/);
   assert.throws(()=>cat([row('X1','SIM'),row('X1','SIM')]),/duplicado/);
