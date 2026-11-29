@@ -153,6 +153,51 @@ test('Formula de contagem busca SKU na familia certa e escapa aspas no nome',()=
   assert.match(f,/'Fio D''ouro'!R3C6:R1000C6/);
   assert.match(f,/MATCH\(RC17/);
 });
+test('Destaque acompanha o SKU e preserva a regra de alerta ao remontar',()=>{
+  const faixa=(a1)=>({getA1Notation:()=>a1});
+  const regra=(formula,ranges=[])=>({
+    getBooleanCondition:()=>({getCriteriaType:()=>'CUSTOM_FORMULA',
+      getCriteriaValues:()=>[formula]}),
+    getRanges:()=>ranges
+  });
+  const alerta=regra('=E($I11>0;$A11="")');
+  const localizado=regra('=SE($Q11="";FALSO;CONT.SES(INDIRETO("Cadastro!$A$2:$A");$Q11;INDIRETO("Cadastro!$AA$2:$AA");"Sim")>0)',
+    [faixa('A11:D30')]);
+  let regras=[alerta,localizado],gravacoes=0;
+  const aba={
+    getMaxRows:()=>30,
+    getRange:(linha,coluna,altura,largura)=>{
+      assert.equal(coluna,1);
+      assert.equal(altura,31-linha);
+      assert.equal(largura,4);
+      return faixa('A'+linha+':D30');
+    },
+    getConditionalFormatRules:()=>regras.slice(),
+    setConditionalFormatRules:nova=>{regras=nova;gravacoes++;}
+  };
+  ctx.SpreadsheetApp={
+    BooleanCriteria:{CUSTOM_FORMULA:'CUSTOM_FORMULA'},
+    newConditionalFormatRule(){
+      let formula,ranges;
+      return {
+        whenFormulaSatisfied(v){formula=v;return this;},
+        setBackground(v){assert.equal(v,'#fff2cc');return this;},
+        setRanges(v){ranges=v;return this;},
+        build(){return regra(formula,ranges);}
+      };
+    }
+  };
+  ctx.pedEstrRegraDestaque_(aba,11,'Q','AA');
+  assert.equal(gravacoes,0);
+  ctx.pedEstrRegraDestaque_(aba,11,'Q','AB');
+  assert.equal(regras.length,2);
+  assert.equal(regras[0],alerta);
+  assert.match(regras[1].getBooleanCondition().getCriteriaValues()[0],/\$Q11.*\$AB\$2:\$AB/);
+  regras=[];
+  ctx.pedEstrRegraDestaque_(aba,3,'F','AB');
+  assert.equal(regras[0].getRanges()[0].getA1Notation(),'A3:D30');
+  assert.match(regras[0].getBooleanCondition().getCriteriaValues()[0],/\$F3.*\$AB\$2:\$AB/);
+});
 test('Formula sugerida é parametrizada por unidade por pacote, nao por fornecedor',()=>{
   const f=ctx.pedEstrFormulaSugerido_();
   assert.match(f,/RC\[3\]/);
