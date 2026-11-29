@@ -5,6 +5,7 @@
  * Cadastro!A:M: SKU, COD INTERNO, COD FORNECEDOR, PRODUTO, FAMILIA,
  *                COD COR, NOME COR, UN/PACOTE, UNIDADE, MIN, MAX, PRECO, ATIVO
  * Cadastro: coluna Destaque (Sim/Não), localizada pelo cabeçalho.
+ * Cadastro: coluna opcional Ordem no catálogo, com posições de apresentação.
  * Abas de contagem: A COD FORN, B PRODUTO, C COR/VARIANTE,
  *                   D NOME DA COR, E CONTAGEM, F SKU (cabecalho na linha 2).
  * Pedido: mesma estrutura padronizada A:R, linha de cabecalho 10;
@@ -19,6 +20,7 @@
  */
 const PED_ESTRUTURA_ = Object.freeze({
   ABA_CADASTRO:'Cadastro', ABA_PEDIDO:'Pedido', ABA_MAPA:'Familias - Contagem',
+  CABECALHO_ORDEM:'Ordem no catálogo',
   PRIMEIRA_CONTAGEM:3, CABECALHO_PEDIDO:10,
   CABECALHOS_CONTAGEM:['CÓD FORNECEDOR','PRODUTO / APRESENTAÇÃO',
     'COR / TAMANHO','NOME DA COR','CONTAGEM','SKU'],
@@ -37,6 +39,31 @@ function pedEstrErr_(msg){throw new Error('Estrutura de pedidos: '+msg);}
 function pedEstrContemValor_(v){return v!==''&&v!==null&&v!==undefined;}
 function pedEstrIgual_(a,b){return JSON.stringify(a)===JSON.stringify(b);}
 function pedEstrChave_(x){return pedEstrNorm_(x);}
+function pedEstrOrdenarCatalogo_(familias,ordem){
+  const primeiraPosicao=new Map();
+  ordem.forEach(function(chave){
+    const familia=familias[chave];
+    const ultimaPorProduto=new Map();
+    let primeira=Infinity;
+    familia.itens.forEach(function(item){
+      if(item.ordemCatalogo===null)return;
+      const produto=pedEstrChave_(item.produto);
+      const ultima=ultimaPorProduto.get(produto)||0;
+      ultimaPorProduto.set(produto,Math.max(ultima,item.ordemCatalogo));
+      primeira=Math.min(primeira,item.ordemCatalogo);
+    });
+    primeiraPosicao.set(chave,primeira);
+    const posicao=function(item){
+      return item.ordemCatalogo??ultimaPorProduto.get(pedEstrChave_(item.produto))??Infinity;
+    };
+    // SKUs novos sem posição ficam depois das cores ordenadas do próprio produto.
+    familia.itens.sort(function(a,b){
+      return posicao(a)-posicao(b)||
+        Number(a.ordemCatalogo===null)-Number(b.ordemCatalogo===null);
+    });
+  });
+  ordem.sort(function(a,b){return primeiraPosicao.get(a)-primeiraPosicao.get(b)||0;});
+}
 function pedEstrCatalogo_(display,raw) {
   if(!display.length||display[0].length<13)
     pedEstrErr_('Cadastro precisa das colunas A:M.');
@@ -48,6 +75,9 @@ function pedEstrCatalogo_(display,raw) {
       pedEstrErr_('Cabecalho do Cadastro divergente em '+String.fromCharCode(65+i)+'.');
   });
   const ativos=[], vistos=Object.create(null),familias=Object.create(null),ordem=[],avisos=[];
+  const colunaOrdem=display[0].findIndex(function(titulo){
+    return pedEstrNorm_(titulo)===pedEstrNorm_(PED_ESTRUTURA_.CABECALHO_ORDEM);
+  });
   let total=0;
   for(let i=1;i<display.length;i++){
     const v=display[i],r=raw[i]||[],sku=pedEstrTexto_(v[0]),ativ=pedEstrNorm_(v[12]);
@@ -68,6 +98,8 @@ function pedEstrCatalogo_(display,raw) {
       nomeCor:pedEstrTexto_(v[6]),unPacote:r[7]===undefined?'':r[7],
       unidade:pedEstrTexto_(v[8]),min:r[9]===undefined?'':r[9],
       max:r[10]===undefined?'':r[10],preco:r[11]===undefined?'':r[11]};
+    const posicao=colunaOrdem<0?null:Number(pedEstrTexto_(r[colunaOrdem]));
+    item.ordemCatalogo=Number.isFinite(posicao)&&posicao>0?posicao:null;
     if(!item.interno)avisos.push('Codigo interno ausente: '+sku);
     ativos.push(item);
     const chave=pedEstrChave_(item.familia);
@@ -75,8 +107,11 @@ function pedEstrCatalogo_(display,raw) {
     familias[chave].itens.push(item);
   }
   if(!ativos.length)pedEstrErr_('Nenhum SKU ativo para montar.');
-  return {ativos:ativos,total:total,inativos:total-ativos.length,
-    familias:familias,ordem:ordem,avisos:avisos};
+  const ordenado=ativos.some(function(item){return item.ordemCatalogo!==null;});
+  if(ordenado)pedEstrOrdenarCatalogo_(familias,ordem);
+  return {ativos:ordenado?ordem.flatMap(function(chave){return familias[chave].itens;}):ativos,
+    total:total,inativos:total-ativos.length,familias:familias,ordem:ordem,
+    ordenado:ordenado,avisos:avisos};
 }
 function pedEstrValidarNomeAba_(nome){
   const n=pedEstrTexto_(nome);
@@ -410,7 +445,11 @@ function pedEstrObterPlano_(tipo){
     pedEstrErr_('Apps Script deve ser executado a partir da planilha de montagem.');
   const cad=ss.getSheetByName(PED_ESTRUTURA_.ABA_CADASTRO);
   if(!cad||cad.getLastRow()<2)pedEstrErr_('Cadastro ausente ou vazio.');
-  const tamanho=cad.getLastRow(),range=cad.getRange(1,1,tamanho,13);
+  const cabecalhos=cad.getRange(1,1,1,cad.getLastColumn()).getDisplayValues()[0];
+  const colunaOrdem=cabecalhos.findIndex(function(titulo){
+    return pedEstrNorm_(titulo)===pedEstrNorm_(PED_ESTRUTURA_.CABECALHO_ORDEM);
+  });
+  const tamanho=cad.getLastRow(),range=cad.getRange(1,1,tamanho,Math.max(13,colunaOrdem+1));
   const catalogo=pedEstrCatalogo_(range.getDisplayValues(),range.getValues());
   const mapa=pedEstrMapeamento_(ss,catalogo);
   const contagens=pedEstrPlanejarContagem_(ss,catalogo,mapa);
@@ -506,6 +545,25 @@ function pedEstrAplicarContagens_(p){
       });
     }
   });
+}
+function pedEstrPosicionarAbasContagem_(p){
+  const ss=p.ss,original=ss.getActiveSheet();
+  let anterior=ss.getSheetByName('Pedido PDF')||ss.getSheetByName(PED_ESTRUTURA_.ABA_PEDIDO);
+  try{
+    p.contagens.planos.forEach(function(item){
+      const aba=ss.getSheetByName(item.aba);
+      if(aba.isSheetHidden())return;
+      const indice=aba.getIndex(),referencia=anterior?anterior.getIndex():0;
+      const destino=indice<referencia?referencia:referencia+1;
+      if(indice!==destino){
+        ss.setActiveSheet(aba);
+        ss.moveActiveSheet(destino);
+      }
+      anterior=aba;
+    });
+  }finally{
+    ss.setActiveSheet(original);
+  }
 }
 function pedEstrBlocoPreencher_(linhas,cap,colunas){
   return Array.from({length:cap},function(_,i){
@@ -617,6 +675,7 @@ function pedEstrExecutar_(tipo){
     if(tipo==='CONTAGEM'||tipo==='COMPLETO')pedEstrAplicarContagens_(p);
     if(tipo==='MONTAGEM'||tipo==='COMPLETO')pedEstrAplicarMontagem_(p);
     pedEstrAplicarDestaques_(p,tipo);
+    if(tipo!=='MONTAGEM'&&p.catalogo.ordenado)pedEstrPosicionarAbasContagem_(p);
     if(p.resumo)pedEstrAplicarResumo_(p.ss,p.resumo);
     const out={status:'ATUALIZACAO_CONCLUIDA',fornecedor:p.cfg.idFornecedor,
       tipo:tipo,ativos:p.catalogo.ativos.length,familias:p.catalogo.ordem.length,
