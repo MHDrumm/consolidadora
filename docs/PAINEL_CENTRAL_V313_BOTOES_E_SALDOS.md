@@ -27,3 +27,5 @@ Abra **Consolidadora > Abrir painel central** no Google Sheets. A navegação re
 Em produção, selecione **Todos os fornecedores ativos** ou um fornecedor e gere a prévia. Confira a cobertura, as pendências e as diferenças antes de confirmar. A rotina escreve apenas nas colunas **F — SALDO FÁBRICA** e **G — EM TRANSPORTE** da aba **Pedido** das montagens autorizadas. A confirmação recalcula o plano sob bloqueio para validar o token. Havendo um destino bloqueado, a escrita da seleção é interrompida antes de começar.
 
 O ciclo `f135SincronizacaoAgendada` sincroniza pedidos, importa XMLs novos e atualiza F/G de acordo com a configuração do perfil. O acionador `arquivarXmlsMensalmenteV3` cuida do arquivamento mensal. Consulte [o README](../README.md) para informações de instalação e perfis.
+
+Quando há saldo calculado para o SKU, a sincronização substitui os valores digitados em F/G pelos totais da Consolidadora, inclusive zero. Se uma linha gerenciada perde a cobertura, os saldos gerenciados são limpos. Fórmulas em F/G continuam bloqueando o envio.

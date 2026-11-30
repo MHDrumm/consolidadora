@@ -507,7 +507,7 @@ function ceSaldosLabLerNota_(nota) {
   try {
     const par=JSON.parse(p[4]);
     if(!Array.isArray(par)||par.length!==2||
-      !par.every(x=>x===''||Number.isFinite(x)&&x>=0))return null;
+      !(par[1]===''||Number.isFinite(par[1])&&par[1]>=0))return null;
     return {modo:p[1],sku:p[2],col:p[3],pendente:true,antes:par[0],depois:par[1]};
   } catch(err) {
     return null;
@@ -575,9 +575,7 @@ function ceSaldosLabPlano_(c,alvo,consultarOrigem=ceSaldosConsultaOrigem_(c,fals
   return {alvo,ss,pedido,resumo,linhaCfg,ini,fim,plano};
 }
 /**
- * Preflight de todas as linhas antes da primeira escrita. O marcador da nota
- * permite substituir APENAS os valores ja publicados por esta mesma rotina.
- * Uma alteracao manual posterior fica bloqueada, nao sobrescrita.
+ * Nas linhas cobertas, a origem prevalece sobre valores digitados em F/G.
  * Em caso de perda de cobertura, remove SOMENTE F/G anteriormente gerenciados.
  */
 function ceSaldosLabAlteracoes_(ctx,modo) {
@@ -604,16 +602,9 @@ function ceSaldosLabAlteracoes_(ctx,modo) {
       ceAssert_(!marcado||marcado.modo===autor&&dest&&marcado.sku===dest.sku&&marcado.col===campo,
         'Marcador de outro SKU/coluna em '+campo+linha);
       ceAssert_(!ceTxt_(formula[k]),'Formula inserida em coluna gerenciada: '+campo+linha);
-      if(marcado)ceAssert_(marcado.pendente?
-        !ceSaldosLabDiferenca_(atual[k],marcado.antes)||!ceSaldosLabDiferenca_(atual[k],marcado.depois):
-        !ceSaldosLabDiferenca_(atual[k],marcado.numero),
-        'Valor alterado manualmente apos sincronizacao em '+campo+linha);
       if(l) {
         if(!marcado) {
-          const v=atual[k],nota=ceTxt_(oldNote[k]);
-          ceAssert_(v===''||v===null||v===undefined||typeof v==='number'&&
-            !ceSaldosLabDiferenca_(v,esperado[k]),
-            'Celula nao gerenciada possui valor diferente do saldo homologado: '+campo+linha);
+          const nota=ceTxt_(oldNote[k]);
           ceAssert_(!nota||nota.startsWith('TESTE:'),
             'Nota nao gerenciada deve ser revisada antes de tomar posse de '+campo+linha);
         }

@@ -13,13 +13,19 @@ function expectReject(fn,substr){
  }
 }
 test('Origem com dois SKUs cobertos',()=>{let plan=ctx.ceSaldosLabPlano_(c,destino);assert.strictEqual(plan.plano.prontos,2);assert.strictEqual(plan.plano.total,300);});
-test('Primeira sincronizacao adota marcadores de teste existentes',()=>{let a=ctx.ceSaldosLabExecutar_(c,'PAINEL');assert.strictEqual(a.linhasAtualizadas,2);assert.strictEqual(a.fornecedores[0].cobertos,2);assert.strictEqual(pedido.rows[10][5],3);assert.strictEqual(pedido.rows[202][5],0);});
+test('Primeira sincronizacao adota marcadores de teste existentes',()=>{pedido.rows[10][5]=0;let a=ctx.ceSaldosLabExecutar_(c,'PAINEL');assert.strictEqual(a.linhasAtualizadas,2);assert.strictEqual(a.fornecedores[0].cobertos,2);assert.strictEqual(pedido.rows[10][5],3);assert.strictEqual(pedido.rows[202][5],0);});
 test('Os dois SKUs recebem marcador próprio',()=>{assert(pedido.notes[10][5].startsWith('CEV3|SALDOS_LAB|'));assert(pedido.notes[202][6].startsWith('CEV3|SALDOS_LAB|'));});
 test('Idempotencia, segunda sincronizacao nao reescreve F/G',()=>{assert.strictEqual(ctx.ceSaldosLabExecutar_(c,'GATILHO_F135').linhasAtualizadas,0);});
 test('298 produtos sem cobertura continuam vazios',()=>{for(let i=0;i<300;i++)if(i!==0&&i!==192){assert.strictEqual(pedido.rows[10+i][5],'');assert.strictEqual(pedido.rows[10+i][6],'');}});
 test('Atualizacao real de fabrica quando muda o pedido',()=>{ctx.saldos[0].fabrica=2;assert.strictEqual(ctx.ceSaldosLabExecutar_(c,'GATILHO_F135').linhasAtualizadas,1);assert.strictEqual(pedido.rows[10][5],2);});
 test('Atualizacao real de transporte',()=>{ctx.saldos[0].transporte=2;assert.strictEqual(ctx.ceSaldosLabExecutar_(c,'GATILHO_F135').linhasAtualizadas,1);assert.strictEqual(pedido.rows[10][6],2);});
-test('Edicao manual de valor gerenciado e bloqueada sem sobrescrever',()=>{pedido.rows[10][5]=25;expectReject(()=>ctx.ceSaldosLabExecutar_(c,'PAINEL'),'alterado manualmente');assert.strictEqual(pedido.rows[10][5],25);pedido.rows[10][5]=2;});
+test('Sincronização restaura os dois saldos após edição manual',()=>{
+  pedido.rows[10][5]=25;
+  pedido.rows[10][6]='';
+  assert.equal(ctx.ceSaldosLabExecutar_(c,'PAINEL').linhasAtualizadas,1);
+  assert.deepEqual(pedido.rows[10].slice(5,7),[2,2]);
+  assert.equal(ctx.ceSaldosLabExecutar_(c,'GATILHO_F135').linhasAtualizadas,0);
+});
 test('Codigo de fornecedor alterado e bloqueado',()=>{pedido.rows[10][0]='XYZ';expectReject(()=>ctx.ceSaldosLabExecutar_(c,'PAINEL'),'divergencias');pedido.rows[10][0]='120/100';});
 test('CNPJ invalido e bloqueado',()=>{conf.rows[3][1]='99999999999999';expectReject(()=>ctx.ceSaldosLabExecutar_(c,'PAINEL'),'CNPJ da montagem');conf.rows[3][1]='07182774000120';});
 test('Historico da montagem alterado e bloqueado',()=>{conf.rows[6][1]='ID ERRADO';expectReject(()=>ctx.ceSaldosLabExecutar_(c,'PAINEL'),'Historico da montagem');conf.rows[6][1]='1NgD6YhE3F3IADNzN3Ruv5O9DPajw8CELMDsfFYbXFAY';});
@@ -34,7 +40,7 @@ test('Marcador adulterado bloqueia',()=>{pedido.notes[202][5]='CEV3|SALDOS_LAB|V
 test('Formula em F/G bloqueia',()=>{pedido.formulas[202][5]='=123';expectReject(()=>ctx.ceSaldosLabExecutar_(c,'PAINEL'),'Formula inserida');pedido.formulas[202][5]='';});
 console.log(`TESTES APROVADOS: ${checks}`);
 
-test('Retoma uma interrupção depois de gravar F/G e mantém alerta para edição manual',()=>{
+test('Retoma uma interrupção depois de gravar F/G mesmo com edição manual',()=>{
   const {ctx,c,destino,pedido}=require('./fixture-saldos');
   const linha=10;
   pedido.rows[linha][5]=3;
@@ -55,9 +61,8 @@ test('Retoma uma interrupção depois de gravar F/G e mantém alerta para ediç�
   assert.deepEqual(pedido.rows[linha].slice(5,7),[2,1]);
   assert.equal(ctx.ceSaldosLabLerNota_(pedido.notes[linha][5]).pendente,true);
   pedido.rows[linha][5]=99;
-  assert.throws(preparar,/alterado manualmente/);
-  pedido.rows[linha][5]=2;
   ctx.ceSaldosLabAplicar_(preparar(),'PAINEL');
+  assert.equal(pedido.rows[linha][5],2);
   assert.equal(ctx.ceSaldosLabLerNota_(pedido.notes[linha][5]).numero,2);
   assert.equal(ctx.ceSaldosLabLerNota_(pedido.notes[linha][6]).numero,1);
   assert.equal(preparar().tarefas.alteracoes.length,0);
