@@ -18,6 +18,7 @@ const cat=(rows)=>ctx.pedEstrCatalogo_([header,...rows],[header,...rows]);
 function fakeSheet(title,initial,config={}){
   const maxRows=config.maxRows||1000,maxColumns=config.maxColumns||20;
   let cells=Array.from({length:maxRows},()=>Array(maxColumns).fill(''));
+  const notes=cells.map(r=>r.slice());
   let formulas=Array.from({length:maxRows},()=>Array(maxColumns).fill(''));
   (initial||[]).forEach((r,i)=>r.forEach((v,j)=>{cells[i][j]=v;}));
   return {getName(){return title;},getSheetId(){return config.sheetId||1;},getLastRow(){
@@ -27,7 +28,15 @@ function fakeSheet(title,initial,config={}){
   },getMaxRows(){return maxRows;},getMaxColumns(){return maxColumns;},
   getRange(row,col,nr=1,nc=1){
     const cut=a=>Array.from({length:nr},(_,i)=>Array.from({length:nc},(_,j)=>a[row-1+i]?.[col-1+j]??''));
-    return {getValues(){return cut(cells);},getDisplayValues(){
+    return {getNotes(){return cut(notes);},
+      sort({column}){
+        const indices=Array.from({length:nr},(_,i)=>i)
+          .sort((a,b)=>cells[row-1+a][column-1]-cells[row-1+b][column-1]);
+        for(const grid of [cells,formulas,notes]){
+          const old=cut(grid);
+          indices.forEach((src,i)=>grid[row-1+i].splice(col-1,nc,...old[src]));
+        }
+      },getValues(){return cut(cells);},getDisplayValues(){
       return cut(cells).map(r=>r.map(v=>String(v)));},
       getFormulasR1C1(){return cut(formulas);},
       getFormulas(){return cut(formulas);},
@@ -48,7 +57,7 @@ function fakeSheet(title,initial,config={}){
          formulas[row+i-1][col+j-1]='';
        }}
     };
-  },cells,formulas};
+  },cells,formulas,notes};
 }
 const countHeader=['CÓD FORNECEDOR','PRODUTO / APRESENTAÇÃO','COR / TAMANHO',
   'NOME DA COR','CONTAGEM (UN)','SKU'];
@@ -407,4 +416,29 @@ test('Limpeza do pedido acompanha o mapa e preserva fórmulas, abas fora do padr
   assert.equal(legado.cells[2][2],7);
   assert.equal(oculto.cells[2][4],8);
   assert.equal(backup.cells[2][4],10);
+});
+
+test('Reconstrução mantém saldo, zero e notas no SKU ao abrir espaço para um novo item',()=>{
+  const catalogo=cat(['NOVO','B','A'].map(sku=>row(sku,'SIM')));
+  const pedido=fakeSheet('Pedido',[],{maxRows:20,maxColumns:18});
+  pedido.cells[9]=Array.from(ctx.PED_ESTRUTURA_.COLUNAS_PEDIDO);
+  pedido.cells[10][16]='A';
+  pedido.cells[10][5]=0;
+  pedido.cells[10][6]=7;
+  pedido.notes[10][6]='CEV3|SALDOS_ASSISTIDA|V1|A|G|7';
+  pedido.cells[12][16]='B';
+  pedido.cells[12][5]=3;
+  const ss=fakeSpreadsheet([pedido,countSheet('Amigurumi',[])]);
+  const mapa=ctx.pedEstrMapeamento_(ss,catalogo);
+  const contagens=ctx.pedEstrPlanejarContagem_(ss,catalogo,mapa);
+  const planejar=()=>ctx.pedEstrPlanejarMontagem_(ss,{primeiraLinha:11,ultimaLinha:14},catalogo,mapa,contagens);
+  ctx.SpreadsheetApp={flush(){}};
+  ctx.pedEstrAplicarMontagem_({montagem:planejar()});
+  assert.deepEqual(pedido.cells.slice(10,14).map(r=>[r[16],r[5],r[6]]),
+    [['NOVO','',''],['B',3,''],['A',0,7],['','','']]);
+  assert.equal(pedido.notes[12][6],'CEV3|SALDOS_ASSISTIDA|V1|A|G|7');
+  assert.equal(pedido.notes[10][6],'');
+  assert.equal(planejar().ordem,null);
+  pedido.cells[13][5]=6;
+  assert.throws(planejar,/sem SKU ativo/);
 });

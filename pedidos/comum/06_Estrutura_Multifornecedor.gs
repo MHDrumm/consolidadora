@@ -315,6 +315,9 @@ function pedEstrPlanejarMontagem_(ss,cfg,catalogo,mapeamento,contagens){
   const v=pedido.getRange(ini,1,cap,18).getValues();
   const f=pedido.getRange(ini,1,cap,18).getFormulasR1C1();
   const skus=Object.create(null);
+  const notas=pedido.getRange(ini,6,cap,2).getNotes();
+  const posicao=new Map(catalogo.ativos.map((item,i)=>[item.sku,i]));
+  let reposicionarSaldos=false;
   for(let i=0;i<cap;i++){
     const sku=pedEstrTexto_(v[i][16]);
     if(sku){
@@ -324,11 +327,27 @@ function pedEstrPlanejarMontagem_(ss,cfg,catalogo,mapeamento,contagens){
     if(pedEstrContemValor_(v[i][8])&&v[i][8]!==0&&v[i][8]!=='0')
       pedEstrErr_('Pedido com quantidade preenchida em I'+(ini+i)+
         '. Finalize/limpe antes de atualizar a estrutura.');
-    for(const col of [5,6]){
-      if(pedEstrContemValor_(v[i][col])||!!f[i][col])
-        pedEstrErr_('Saldo F/G preenchido na linha '+(ini+i)+
-          '. Nao reposicionar dados de saldo.');
+    if(f[i][5]||f[i][6])
+      pedEstrErr_('Fórmula em F/G na linha '+(ini+i)+'. Confira o saldo antes de montar.');
+    if(v[i].slice(5,7).some(pedEstrContemValor_)||notas[i].some(Boolean)){
+      if(!sku||!posicao.has(sku))
+        pedEstrErr_('Saldo ou nota em F/G sem SKU ativo na linha '+(ini+i)+
+          (sku?' ('+sku+')':'')+'. Confira antes de retirar a linha.');
     }
+    if(posicao.has(sku)&&posicao.get(sku)!==i)reposicionarSaldos=true;
+  }
+  // Cada SKU existente ocupa seu destino. Linhas disponíveis preenchem os demais lugares.
+  let ordem=null;
+  if(reposicionarSaldos){
+    const destinosLivres=[];
+    for(let i=0;i<cap;i++){
+      if(i>=catalogo.ativos.length||skus[catalogo.ativos[i].sku]===undefined)destinosLivres.push(i);
+    }
+    let livre=0;
+    ordem=v.map(function(linha){
+      const sku=pedEstrTexto_(linha[16]);
+      return [posicao.has(sku)?posicao.get(sku):destinosLivres[livre++]];
+    });
   }
   // Preserva regras especificas de H/O por SKU. A sugestao em PT usa pacotes em toda a linha.
   const contar=[],a4=[],jn=[],pr=[],h=[],o=[];
@@ -354,7 +373,7 @@ function pedEstrPlanejarMontagem_(ss,cfg,catalogo,mapeamento,contagens){
     return n+(pedEstrTexto_(v[i][16])!==it.sku?1:0);
   },0);
   return {pedido:pedido,ini:ini,cap:cap,total:total,
-    add:add,remove:remove,realocados:realocados,
+    add:add,remove:remove,realocados:realocados,ordem:ordem,
     a4:a4,jn:jn,pr:pr,contar:contar,h:h,o:o,
     validacao:{skuAntes:Object.keys(skus).length,quantidadesPreenchidas:0}};
 }
@@ -463,7 +482,7 @@ function pedEstrObterPlano_(tipo){
       ativos:catalogo.ativos, mapa:mapa.mapa,
       contagens:contagens.planos.map(function(p){return [p.aba,p.linhas,p.mudou];}),
       montagem:montagem?[montagem.ini,montagem.cap,montagem.a4,montagem.jn,montagem.pr,
-        montagem.contar,montagem.h,montagem.o,montagem.realocados]:null,
+        montagem.contar,montagem.h,montagem.o,montagem.realocados,montagem.ordem]:null,
       resumo:resumo?[resumo.aba.getSheetId(),resumo.linhas,resumo.linhasAntigas]:null
     })));
   return {ss:ss,cfg:cfg,catalogo:catalogo,mapa:mapa,
@@ -635,6 +654,12 @@ function pedEstrAplicarDestaques_(p,tipo){
 }
 function pedEstrAplicarMontagem_(p){
   const m=p.montagem,sh=m.pedido,ini=m.ini,cap=m.cap,total=m.total;
+  // Ordenar o bloco nativamente mantém valores e notas de F/G junto ao SKU (Q),
+  // inclusive se a execução parar após a ordenação. R é reconstruída a seguir.
+  if(m.ordem){
+    sh.getRange(ini,18,cap,1).setValues(m.ordem);
+    sh.getRange(ini,6,cap,13).sort({column:18,ascending:true});
+  }
   // As linhas sem SKU devem ficar vazias. Enviar '' a setFormulasR1C1
   // grava uma formula invalida e gera #ERROR! no Sheets (E/H/O).
   // Limpa somente colunas gerenciadas pelo reconstrutor; preserva F/G/I.
