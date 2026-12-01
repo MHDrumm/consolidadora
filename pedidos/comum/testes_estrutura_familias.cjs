@@ -26,6 +26,10 @@ function fakeSheet(title,initial,config={}){
       formulas[i].some(Boolean))return i+1;
     return 0;
   },getMaxRows(){return maxRows;},getMaxColumns(){return maxColumns;},
+  getRangeList(refs){return {clearContent:()=>refs.forEach(ref=>{
+    const [,linha]=/^F(\d+):G\d+$/.exec(ref);
+    this.getRange(Number(linha),6,1,2).clearContent();
+  })};},
   getRange(row,col,nr=1,nc=1){
     const cut=a=>Array.from({length:nr},(_,i)=>Array.from({length:nc},(_,j)=>a[row-1+i]?.[col-1+j]??''));
     return {getNotes(){return cut(notes);},
@@ -419,15 +423,19 @@ test('Limpeza do pedido acompanha o mapa e preserva fórmulas, abas fora do padr
 });
 
 test('Reconstrução mantém saldo, zero e notas no SKU ao abrir espaço para um novo item',()=>{
-  const catalogo=cat(['NOVO','B','A'].map(sku=>row(sku,'SIM')));
+  const catalogo=cat([...['NOVO','B','A'].map(sku=>row(sku,'SIM')),row('INATIVO','NÃO')]);
   const pedido=fakeSheet('Pedido',[],{maxRows:20,maxColumns:18});
-  pedido.cells[9]=Array.from(ctx.PED_ESTRUTURA_.COLUNAS_PEDIDO);
+  pedido.cells[9]=Array.from(vm.runInContext('PED_ESTRUTURA_.COLUNAS_PEDIDO',ctx));
   pedido.cells[10][16]='A';
   pedido.cells[10][5]=0;
   pedido.cells[10][6]=7;
   pedido.notes[10][6]='CEV3|SALDOS_ASSISTIDA|V1|A|G|7';
+  pedido.cells[11][16]='INATIVO';
+  pedido.cells[11][5]=0;
+  pedido.cells[11][6]=0;
   pedido.cells[12][16]='B';
   pedido.cells[12][5]=3;
+  pedido.cells[13][6]=0;
   const ss=fakeSpreadsheet([pedido,countSheet('Amigurumi',[])]);
   const mapa=ctx.pedEstrMapeamento_(ss,catalogo);
   const contagens=ctx.pedEstrPlanejarContagem_(ss,catalogo,mapa);
@@ -439,6 +447,17 @@ test('Reconstrução mantém saldo, zero e notas no SKU ao abrir espaço para um
   assert.equal(pedido.notes[12][6],'CEV3|SALDOS_ASSISTIDA|V1|A|G|7');
   assert.equal(pedido.notes[10][6],'');
   assert.equal(planejar().ordem,null);
+  pedido.cells[13][6]=0;
+  ctx.pedEstrAplicarMontagem_({montagem:planejar()});
+  assert.equal(pedido.cells[13][6],'');
   pedido.cells[13][5]=6;
   assert.throws(planejar,/sem SKU ativo/);
+  pedido.cells[13][5]='0';
+  assert.throws(planejar,/sem SKU ativo/);
+  pedido.cells[13][5]=0;
+  pedido.notes[13][5]='Conferir com o fornecedor';
+  assert.throws(planejar,/sem SKU ativo/);
+  pedido.notes[13][5]='';
+  pedido.formulas[13][5]='=0';
+  assert.throws(planejar,/Fórmula em F\/G/);
 });

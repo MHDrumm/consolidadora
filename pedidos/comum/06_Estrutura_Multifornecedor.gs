@@ -317,6 +317,7 @@ function pedEstrPlanejarMontagem_(ss,cfg,catalogo,mapeamento,contagens){
   const skus=Object.create(null);
   const notas=pedido.getRange(ini,6,cap,2).getNotes();
   const posicao=new Map(catalogo.ativos.map((item,i)=>[item.sku,i]));
+  const saldosZeradosSemSkuAtivo=[];
   let reposicionarSaldos=false;
   for(let i=0;i<cap;i++){
     const sku=pedEstrTexto_(v[i][16]);
@@ -329,10 +330,13 @@ function pedEstrPlanejarMontagem_(ss,cfg,catalogo,mapeamento,contagens){
         '. Finalize/limpe antes de atualizar a estrutura.');
     if(f[i][5]||f[i][6])
       pedEstrErr_('Fórmula em F/G na linha '+(ini+i)+'. Confira o saldo antes de montar.');
-    if(v[i].slice(5,7).some(pedEstrContemValor_)||notas[i].some(Boolean)){
-      if(!sku||!posicao.has(sku))
+    if(!posicao.has(sku)){
+      const saldos=v[i].slice(5,7);
+      if(saldos.some(saldo=>saldo!==0&&pedEstrContemValor_(saldo))||notas[i].some(Boolean))
         pedEstrErr_('Saldo ou nota em F/G sem SKU ativo na linha '+(ini+i)+
           (sku?' ('+sku+')':'')+'. Confira antes de retirar a linha.');
+      if(saldos.some(saldo=>saldo===0))
+        saldosZeradosSemSkuAtivo.push('F'+(ini+i)+':G'+(ini+i));
     }
     if(posicao.has(sku)&&posicao.get(sku)!==i)reposicionarSaldos=true;
   }
@@ -374,6 +378,7 @@ function pedEstrPlanejarMontagem_(ss,cfg,catalogo,mapeamento,contagens){
   },0);
   return {pedido:pedido,ini:ini,cap:cap,total:total,
     add:add,remove:remove,realocados:realocados,ordem:ordem,
+    saldosZeradosSemSkuAtivo:saldosZeradosSemSkuAtivo,
     a4:a4,jn:jn,pr:pr,contar:contar,h:h,o:o,
     validacao:{skuAntes:Object.keys(skus).length,quantidadesPreenchidas:0}};
 }
@@ -654,6 +659,9 @@ function pedEstrAplicarDestaques_(p,tipo){
 }
 function pedEstrAplicarMontagem_(p){
   const m=p.montagem,sh=m.pedido,ini=m.ini,cap=m.cap,total=m.total;
+  // Limpa zeros das linhas descartadas antes que elas possam receber um SKU novo.
+  if(m.saldosZeradosSemSkuAtivo.length)
+    sh.getRangeList(m.saldosZeradosSemSkuAtivo).clearContent();
   // Ordenar o bloco nativamente mantém valores e notas de F/G junto ao SKU (Q),
   // inclusive se a execução parar após a ordenação. R é reconstruída a seguir.
   if(m.ordem){
@@ -662,7 +670,7 @@ function pedEstrAplicarMontagem_(p){
   }
   // As linhas sem SKU devem ficar vazias. Enviar '' a setFormulasR1C1
   // grava uma formula invalida e gera #ERROR! no Sheets (E/H/O).
-  // Limpa somente colunas gerenciadas pelo reconstrutor; preserva F/G/I.
+  // Limpa as fórmulas restantes das linhas de reserva.
   const livres=cap-total;
   if(livres>0){
     const inicioLivre=ini+total;
