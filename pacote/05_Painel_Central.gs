@@ -33,6 +33,7 @@ function cePedidoEncerradoPainel_(c,lote,ultimaMovimentacao,limite) {
   const reg=ceMeta_(lote.obs).registro;
   if(!reg || reg.estado!=='CONCLUIDO' || !(Date.parse(reg.data)<=limite))return false;
   return reg.plano.linhas.length>0 && reg.plano.linhas.every(linha=>{
+    if(linha.qtd===0)return true;
     const saldo=c.saldos.idx.get(linha.id);
     return saldo && saldo.fabrica===0 && saldo.transporte===0 && saldo.total===0 &&
       ultimaMovimentacao.get(linha.id)<=limite;
@@ -84,12 +85,14 @@ function cePainelDetalhe(d) {
   if(d.tipo==='PEDIDO') {
     const l=c.lotes.idx.get(d.id);ceAssert_(l,'Lote não encontrado.');const rv=c.revisoes.idx.get(l.id)||{},reg=ceMeta_(l.obs).registro;
     const homologado=!!(reg&&reg.estado==='CONCLUIDO'),reservas=homologado?ceReservasFaturamento_(c):null;
+    const decisoes=new Map(reg?reg.plano.linhas.map(linha=>[linha.id,linha]):[]);
     return {tipo:'PEDIDO',lote:l.id,fornecedor:l.fornecedor,numero:l.numeroLoja,triagem:ceTriagem_(c,l),oficial:rv.oficial||l.oficial||'',documento:rv.documento||'',responsavel:rv.responsavel||'',aprovado:!!reg,homologado,
       itens:c.itens.lista.filter(i=>i.lote===l.id).map(i=>{
+        const decisao=decisoes.get(i.id);
         const item={id:i.id,produto:i.produto,cor:i.nomeCor,codigoHistorico:i.codigoHistorico,unidadeHistorica:i.unidade,qtdHistorica:i.qtd,
           codigo:i.codigoConfirmado||i.codigoHistorico||i.codigoSugerido,unidade:i.unidadeConfirmada||i.unidade,
-          qtd:i.qtdConfirmada||i.qtd,justificativa:'',resolvido:false};
-        if(homologado){
+          qtd:decisao?decisao.qtd:(i.qtdConfirmada||i.qtd),justificativa:decisao?decisao.justificativa:'',resolvido:!!(decisao&&decisao.resolvido)};
+        if(homologado&&item.qtd>0){
           const saldo=ceSaldoPedido_(c,i.id);
           item.saldo={fabrica:saldo.fabrica,faturado:saldo.faturado,cancelado:saldo.cancelado,
             cancelavel:ceSaldoCancelavel_(saldo,reservas.get(i.id)||0)};
@@ -212,6 +215,7 @@ function ceHtmlPainel_() {
     const camposPorItem=[];
     table(c,['Produto / cor','Código','UM','Pedido','Faturado','Cancelado','Em fábrica','Disponível para cancelar','Quantidade a cancelar'],
       d.itens.map(i=>{
+        if(i.qtd===0)return [i.produto+' / '+i.cor,i.codigo,i.unidade,0,0,0,0,0,'Zerado na homologação ('+i.qtdHistorica+' '+i.unidadeHistorica+' solicitadas). '+i.justificativa];
         let quantidade='—';
         if(i.saldo.cancelavel>0){
           const rotulo=i.codigo+' · '+i.produto+' / '+i.cor;
@@ -259,7 +263,7 @@ function ceHtmlPainel_() {
       const cod=el('input');cod.value=i.codigo||'';cod.oninput=invalidate;const um=el('input');um.value=i.unidade||'';um.oninput=invalidate;const q=number(i.qtd),ck=el('input');ck.type='checkbox';ck.onchange=invalidate;const j=el('input');j.placeholder='Obrigatória se houver diferença';j.oninput=invalidate;
       inputs.push({id:i.id,cod,um,q,ck,j});return [i.produto+' / '+i.cor,(i.codigoHistorico||'sem código')+' · '+(i.unidadeHistorica||'sem UM')+' · '+i.qtdHistorica,cod,um,q,ck,j];
     }));
-    decision(c,'PEDIDO',()=>({lote:d.lote,oficial:oficial.value,responsavel:op.responsavel.value,documento:op.documento.value,itens:inputs.map(x=>({id:x.id,codigo:x.cod.value,unidade:x.um.value,qtd:Number(x.q.value),resolvido:x.ck.checked,justificativa:x.j.value}))}));
+    decision(c,'PEDIDO',()=>({lote:d.lote,oficial:oficial.value,responsavel:op.responsavel.value,documento:op.documento.value,itens:inputs.map(x=>({id:x.id,codigo:x.cod.value,unidade:x.um.value,qtd:x.q.value===''?null:Number(x.q.value),resolvido:x.ck.checked,justificativa:x.j.value}))}));
   }
   function notes(root){choose(root,data.nfs.map(n=>({value:n.id,oculto:n.oculto,text:'NF '+n.numero+' · '+n.cnpj+' · '+n.status})),'NF');
     if(!selection||selection.detail.tipo!=='NF')return;const d=selection.detail,c=add(root,el('div',undefined,'card'));add(c,el('h3','NF '+d.numero+' · R$ '+Number(d.total).toFixed(2)));add(c,el('p',d.cobranca,'muted'));add(c,el('p','Situação da NF: '+d.situacao,'pill'));const op=operator(c,{responsavel:'',documento:''});

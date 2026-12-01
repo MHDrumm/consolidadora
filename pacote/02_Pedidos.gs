@@ -111,10 +111,10 @@ function cePlanejarPedido_(c,dados) {
   const ids=new Set();const linhas=entradas.map(e=>{
     ceAssert_(!ids.has(e.id),'Item repetido na revisão.');ids.add(e.id);const r=itensPorId.get(e.id);ceAssert_(r,'Item estranho ao lote.');
     ceAssert_(ceCnpj_(r.cnpj)===ceCnpj_(lote.cnpj),'CNPJ do item difere do lote.');
-    const codigo=ceTxt_(e.codigo),unidade=ceNorm_(e.unidade),qtd=ceNum_(e.qtd),justificativa=ceTxt_(e.justificativa);
+    const codigo=ceTxt_(e.codigo),unidade=ceNorm_(e.unidade),qtd=ceNum_(e.qtd,true),justificativa=ceTxt_(e.justificativa);
     ceAssert_(cat.has(codigo+'|'+unidade),'Código/unidade não ativos no cadastro: '+codigo+'/'+unidade);
     ceAssert_(CE_CONFIG.UNIDADES.includes(unidade),'Unidade não suportada.');
-    const diferente=codigo!==ceTxt_(r.codigoHistorico)||unidade!==ceNorm_(r.unidade)||qtd!==r.qtd||qtd>CE_CONFIG.QTD_ATIPICA;
+    const diferente=qtd===0||codigo!==ceTxt_(r.codigoHistorico)||unidade!==ceNorm_(r.unidade)||qtd!==r.qtd||qtd>CE_CONFIG.QTD_ATIPICA;
     ceAssert_(!diferente||(e.resolvido===true&&justificativa.length>=12),'Divergência, ausência ou quantidade atípica exige resolução expressa e justificativa: '+r.id);
     ceAssert_(ceTxt_(r.produto)&&Number.isInteger(r.linha)&&r.linha>=2,'Produto/linha histórica inválidos.');
     return {id:r.id,codigo,unidade,qtd,justificativa,resolvido:e.resolvido===true,
@@ -155,8 +155,9 @@ function ceAplicarPedido_(c,p,registro,projetar=true) {
   if(prior)ceAssert_(prior.hash===reg.hash,'Lote já possui outra decisão registrada.');
   else ceCell_(c.lotes,lote,'obs',ceComMeta_(lote.obs,reg)); // registro durável antes de qualquer liberação
   p.linhas.forEach(l=>{
-    const i=c.itens.idx.get(l.id);cePut_(c.pedidos,cePedidoBase_(lote,i,l));
-    [['codigoConfirmado',l.codigo],['unidadeConfirmada',l.unidade],['qtdConfirmada',l.qtd],['oficial',p.oficial],['status',ceEtiqueta_('HOMOLOGADO TESTE · CEV3','HOMOLOGADO · CEV3')]].forEach(([k,v])=>ceCell_(c.itens,i,k,v));
+    const i=c.itens.idx.get(l.id);
+    if(l.qtd>0)cePut_(c.pedidos,cePedidoBase_(lote,i,l));
+    [['codigoConfirmado',l.codigo],['unidadeConfirmada',l.unidade],['qtdConfirmada',l.qtd],['oficial',p.oficial],['status',l.qtd===0?'ZERADO NA HOMOLOGAÇÃO · CEV3':ceEtiqueta_('HOMOLOGADO TESTE · CEV3','HOMOLOGADO · CEV3')]].forEach(([k,v])=>ceCell_(c.itens,i,k,v));
   });
   ceCell_(c.lotes,lote,'oficial',p.oficial);ceCell_(c.lotes,lote,'status',ceEtiqueta_('HOMOLOGADO TESTE · CEV3','HOMOLOGADO · CEV3'));
   reg.estado='CONCLUIDO';ceCell_(c.lotes,lote,'obs',ceComMeta_(lote.obs,reg));

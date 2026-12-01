@@ -265,6 +265,17 @@ test('A homologação aceita 327 itens e mantém o limite de NF independente', (
   const c={lotes:{idx:new Map([[id,lote]])},revisoes:{idx:new Map()},itens:{lista:itens.slice(0,327),idx:new Map(itens.map(r=>[r.id,r]))},pedidos:{idx:new Map()}};
   const dados={lote:id,oficial:'PEDIDO TESTE',responsavel:'Operador Teste',documento:'Documento de teste',
     itens:itens.slice(0,327).map(r=>({id:r.id,codigo:r.codigoHistorico,unidade:r.unidade,qtd:r.qtd}))};
+  const retirado=dados.itens[0];
+  retirado.resolvido=true;
+  retirado.justificativa='Produto fora de fabricação';
+  for(const invalida of [null,'',-1]) {
+    retirado.qtd=invalida;
+    assert.throws(()=>ctx.cePlanejarPedido_(c,dados),/Quantidade inválida/);
+  }
+  retirado.qtd=0;
+  retirado.resolvido=false;
+  assert.throws(()=>ctx.cePlanejarPedido_(c,dados),/resolução expressa/);
+  retirado.resolvido=true;
   const plano=ctx.cePlanejarPedido_(c,dados);
   assert.equal(plano.linhas.length,327);
   const gravacoes=[];
@@ -274,7 +285,11 @@ test('A homologação aceita 327 itens e mantém o limite de NF independente', (
   ctx.ceAtualizarTriagem_=()=>{};
   const resultado=ctx.ceAplicarPedido_(c,plano,null);
   assert.equal(resultado.itens,327);
-  assert.equal(gravacoes.length,327);
+  assert.equal(gravacoes.length,326);
+  assert.equal(c.pedidos.idx.has(retirado.id),false);
+  assert.equal(itens[0].qtd,1);
+  assert.equal(itens[0].qtdConfirmada,0);
+  assert.equal(ctx.ceRegistroPedido_(c,lote,true).plano.linhas.find(i=>i.id===retirado.id).justificativa,retirado.justificativa);
   assert.match(lote.obs,/CEV3_GZIP/);
   lote.itens=350;
   c.itens.lista=itens.slice(0,350);
