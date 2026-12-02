@@ -102,8 +102,8 @@ function finCoreParametros_(ctx) {
   const vals=ctx.cfg.getRange('B3:B5').getValues().map(r=>Number(r[0]));
   const [inicio,limite,historico]=vals;
   if (![inicio,limite,historico].every(Number.isInteger) ||
-      inicio!==10 || limite!==80 || historico!==100 || inicio+limite-1>=historico)
-    throw new Error('Parametros inesperados: Configuracoes!B3:B5 deve ser 10, 80, 100.');
+      inicio!==10 || limite!==80 || historico!==2)
+    throw new Error('Parametros inesperados: Configuracoes!B3:B5 deve ser 10, 80, 2.');
   return {inicio,limite,historico};
 }
 function finCoreGruposContas_(ctx) {
@@ -137,9 +137,9 @@ function finCorePlanoArquivo_(ctx) {
     candidates.push({linha,valores:row});
   });
   let proxima=p.historico;
-  const ultima=ctx.lan.getLastRow();
+  const arquivo=finHistorico_(ctx.lan),ultima=arquivo.getLastRow();
   if (ultima>=p.historico) {
-    const hist=ctx.lan.getRange(p.historico,1,ultima-p.historico+1,7).getValues();
+    const hist=arquivo.getRange(p.historico,1,ultima-p.historico+1,7).getValues();
     hist.forEach((row,i)=>{if(finCoreOcupada_(row))proxima=p.historico+i+1;});
     for (const reg of candidates){
       const found=String(reg.valores[2]).match(/\[([A-Za-z0-9][A-Za-z0-9._/-]{0,79})\]/);
@@ -147,7 +147,7 @@ function finCorePlanoArquivo_(ctx) {
         errors.push({linha:reg.linha,motivo:'ID da operação já encontrado no histórico: '+found[1]});
     }
   }
-  if (candidates.length && proxima+candidates.length-1>ctx.lan.getMaxRows())
+  if (candidates.length && proxima+candidates.length-1>Math.min(arquivo.getMaxRows(),4902))
     errors.push({linha:proxima,motivo:'Sem capacidade no histórico (não insere linhas automaticamente)'});
   return {candidates,errors,mantidos,destino:proxima,examinadas:values.length,config:p};
 }
@@ -158,7 +158,7 @@ function financeiroPreviaArquivamentoTeste() {
   const journal=finCorePropriedades_().getProperty(FIN_CORE_TESTE.PROPRIEDADE_JORNAL);
   const r={ambiente:ctx.ambiente,modo:'PREVIA',efetivados:p.candidates.length,
     programadosMantidos:p.mantidos.Programado,canceladosMantidos:p.mantidos.Cancelado,
-    destino:p.destino,erros:p.errors,interrompido:!!journal,
+    abaDestino:"Histórico de Lançamentos",destino:p.destino,erros:p.errors,interrompido:!!journal,
     status:journal?'ARQUIVAMENTO_INTERROMPIDO':p.errors.length?'BLOQUEADO_POR_INTEGRIDADE':'PREVIA_OK'};
   Logger.log(JSON.stringify(r,null,2));return r;
 }
@@ -175,10 +175,10 @@ function financeiroArquivarEfetivadosTeste() {
     const p=finCorePlanoArquivo_(ctx);
     if (p.errors.length)throw new Error('Arquivamento bloqueado: '+JSON.stringify(p.errors.slice(0,12)));
     if (!p.candidates.length) return {ambiente:ctx.ambiente,status:'SEM_EFETIVADOS',arquivados:0};
-    const dest=ctx.lan.getRange(p.destino,1,p.candidates.length,7);
+    const dest=finHistorico_(ctx.lan).getRange(p.destino,1,p.candidates.length,7);
     if(dest.getValues().some(finCoreOcupada_)) throw new Error('Destino não vazio. Origem preservada.');
     const linhas=p.candidates.map(x=>x.valores),indexes=p.candidates.map(x=>x.linha);
-    const j={versao:1,destino:p.destino,origens:indexes,hashes:linhas.map(finCoreDigest_),inicio:new Date().toISOString()};
+    const j={versao:2,destino:p.destino,origens:indexes,hashes:linhas.map(finCoreDigest_),inicio:new Date().toISOString()};
     properties.setProperty(FIN_CORE_TESTE.PROPRIEDADE_JORNAL,JSON.stringify(j));
     dest.setValues(linhas);
     SpreadsheetApp.flush();
@@ -209,7 +209,7 @@ function financeiroArquivarEfetivadosTeste() {
 function financeiroDiagnosticoArquivamentoTeste() {
   const ctx=finCoreAtivo_(),str=finCorePropriedades_().getProperty(FIN_CORE_TESTE.PROPRIEDADE_JORNAL);
   if(!str){const r={ambiente:ctx.ambiente,status:'SEM_INTERRUPCAO'};Logger.log(JSON.stringify(r));return r;}
-  const j=JSON.parse(str),hist=ctx.lan.getRange(j.destino,1,j.origens.length,7).getValues();
+  const j=JSON.parse(str),hist=(j.versao===2?finHistorico_(ctx.lan):ctx.lan).getRange(j.destino,1,j.origens.length,7).getValues();
   const estado=hist.map((row,i)=>({origem:j.origens[i],destino:j.destino+i,
     destinoConferido:finCoreDigest_(row)===j.hashes[i],
     origemVazia:!finCoreOcupada_(ctx.lan.getRange(j.origens[i],1,1,7).getValues()[0])}));
@@ -223,7 +223,7 @@ function financeiroRecuperarArquivamentoTeste() {
   return finCoreLock_(()=>{
     const ctx=finCoreAtivo_(),prop=finCorePropriedades_(),str=prop.getProperty(FIN_CORE_TESTE.PROPRIEDADE_JORNAL);
     if(!str)return {status:'SEM_INTERRUPCAO'};
-    const j=JSON.parse(str),hist=ctx.lan.getRange(j.destino,1,j.origens.length,7).getValues();
+    const j=JSON.parse(str),hist=(j.versao===2?finHistorico_(ctx.lan):ctx.lan).getRange(j.destino,1,j.origens.length,7).getValues();
     if(!hist.every((r,i)=>finCoreDigest_(r)===j.hashes[i]))
       throw new Error('Destino do arquivamento não coincide com o jornal: NÃO limpar a origem.');
     let limpas=0;
@@ -249,7 +249,7 @@ function financeiroDescartarJornalSemDestinoTeste() {
   return finCoreLock_(()=>{
     const ctx=finCoreAtivo_(),prop=finCorePropriedades_(),str=prop.getProperty(FIN_CORE_TESTE.PROPRIEDADE_JORNAL);
     if(!str)return {status:'SEM_INTERRUPCAO'};
-    const j=JSON.parse(str),hist=ctx.lan.getRange(j.destino,1,j.origens.length,7).getValues();
+    const j=JSON.parse(str),hist=(j.versao===2?finHistorico_(ctx.lan):ctx.lan).getRange(j.destino,1,j.origens.length,7).getValues();
     if(hist.some(finCoreOcupada_))throw new Error('Há dados no destino: não é seguro descartar jornal.');
     if(j.origens.some(x=>!finCoreOcupada_(ctx.lan.getRange(x,1,1,7).getValues()[0])))
       throw new Error('Uma origem já foi limpa: não é seguro descartar jornal.');
@@ -289,8 +289,7 @@ function finCoreGerarTransferencia_(ctx,row) {
   if(typeof valor!=='number'||!Number.isFinite(valor)||valor<=0)throw new Error('Valor deve ser positivo.');
   if(!['Programado','Efetivado','A programar','Cancelado'].includes(status))throw new Error('Situação do par inválida.');
   const marcador=finCoreToken_(id),p=finCoreParametros_(ctx);
-  const list=ctx.lan.getRange(p.inicio,1,ctx.lan.getLastRow()>=p.inicio?
-    Math.max(p.historico+1,ctx.lan.getLastRow())-p.inicio+1:p.limite,7).getValues();
+  const list=finMovimentos_(ctx.lan);
   const encontrados=[],livres=[];
   list.forEach((r,i)=>{
     const pos=p.inicio+i;
@@ -341,8 +340,8 @@ function finCoreGerarTransferencia_(ctx,row) {
 
 /** Pesquisa transferencias no movimento ativo E no historico A10:G999. */
 function finCoreIndexarTransferencias_(ctx) {
-  const primeiro=finCoreParametros_(ctx).inicio,ultimo=Math.min(FIN_CORE_TESTE.ULTIMA_LINHA_HISTORICO,ctx.lan.getMaxRows());
-  const dados=ctx.lan.getRange(primeiro,1,ultimo-primeiro+1,7).getValues();
+  const primeiro=finCoreParametros_(ctx).inicio;
+  const dados=finMovimentos_(ctx.lan);
   const index=new Map();
   dados.forEach((row,i)=>{
     if(row[1]!=='Transferencia')return;
@@ -441,4 +440,16 @@ function financeiroDiagnosticoGeralTeste() {
     gatilhoNfPresente:typeof financeiroAoEditarFilaNfTeste==='function',gatilhos,
     observacao:'Diagnóstico sem escrita.'};
   Logger.log(JSON.stringify(r,null,2));return r;
+}
+
+function finHistorico_(lan) {
+  const sh = lan.getParent().getSheetByName('Histórico de Lançamentos');
+  if (!sh || sh.getRange(1,1,1,7).getValues()[0].some((v,i) => v !== FIN_CORE_TESTE.HEADERS[i])) throw Error('Confira o cabeçalho do Histórico de Lançamentos.');
+  return sh;
+}
+
+function finMovimentos_(lan) {
+  const ativos = lan.getRange(10,1,80,7).getValues();
+  const hist = finHistorico_(lan), quantidade = hist.getLastRow()-1;
+  return quantidade ? ativos.concat(hist.getRange(2,1,quantidade,7).getValues()) : ativos;
 }

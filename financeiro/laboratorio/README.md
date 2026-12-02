@@ -31,6 +31,7 @@ Pacote independente destinado **exclusivamente** à cópia de laboratório da pl
 | `02_Importacao_Diaria_Consolidadora_V312_TESTE.gs` | Lê `Financeiro - Fila`, `NF - Parcelas XML` e `NF - Financeiro XML`; cria parcelas novas em `Fila de NFs!A:H`. Confere status, total, cobrança, hashes, CNPJ e autorização; ignora simulações internas e duplicatas. Instalação diária **opcional** por volta das 6h (Brasília). |
 | `03_Menu_Arquivamento_Transferencias_TESTE.gs` | Menu **Financeiro TESTE**, diagnóstico, geração manual de par **Programado ou Efetivado**, sincronização do estado real dos dois lados e arquivamento seguro **A:G somente Efetivado**. Usa um jornal para detectar e recuperar arquivamento interrompido. |
 | `04_Provisoes_Agenda_TESTE.gs` | Agenda recorrente por competência, geração de 12 meses, programação manual segura, prevenção de duplicidade com NF, sincronização de pagos, suspensão e alertas. Reutiliza os acionadores dos outros módulos. |
+| `05_Recebiveis_Cartao.gs` | Programa e confirma parcelas da aba Recebíveis de Cartão e consulta o histórico pelo identificador da parcela. |
 | `testes/*.test.cjs` | Testes simulados de lógica, sem acesso a planilhas reais (17 importação + 21 operações + 18 provisões). |
 
 As abas **Resumo Anual, Fluxo Diário, Linha Tempo 2.0, Saldos por Conta, Conciliação Bancária, Provisões, Painel de Conferência e Auditoria do Arquivo** utilizam fórmulas. Não precisam de gatilhos próprios. A conciliação com extrato e a confirmação `Efetivado` continuam manuais. A programação de provisões é feita exclusivamente por comando explícito no menu, e não por simples alteração da célula.
@@ -47,7 +48,7 @@ As abas **Resumo Anual, Fluxo Diário, Linha Tempo 2.0, Saldos por Conta, Concil
 8. Para habilitar **Fila → Lançamentos**, execute **explicitamente** `financeiroInstalarGatilhoNfTeste()` (autorize o gatilho de edição). A instalação muda `Configurações!B17` para `ATIVA_TESTE`; até lá, o campo permanece `INATIVA` e alterar `Fila!H` não transfere nada.
 9. Para uma transferência entre contas, preencha `Transferências!A:F`, escolhendo `Programado` **ou** `Efetivado`, selecione uma célula da linha e use **Financeiro TESTE → Gerar par da transferência selecionada**. São gerados os dois lados, `Saida` e `Entrada`, com o mesmo ID e a mesma situação. `Efetivado` significa **confirmação manual já conferida** no contexto de TESTE; o script nunca consulta bancos. `A programar` e `Cancelado` não geram lançamentos novos. Alterar apenas `Transferências!F` numa operação já criada **não** modifica os movimentos de Lançamentos.
 10. Depois que os **dois movimentos** forem alterados manualmente para `Efetivado` em `Lançamentos!G` (e houver o gatilho de edição do módulo 01 instalado), `Transferências!F` é sincronizada para `Efetivado` automaticamente. Isso também funciona para movimentos arquivados. Para regularizar pares anteriores, use **Financeiro TESTE → Sincronizar situação das transferências** ou `financeiroSincronizarTransferenciasTeste()`; a rotina não efetiva nenhum lançamento.
-11. Para arquivar, execute `financeiroPreviaArquivamentoTeste()` e confira. Depois, no menu, **Arquivar somente efetivados**. A rotina arquiva **A:G** dos movimentos Efetivados; Programados e Cancelados ficam em A10:G89. O histórico começa na linha 100. O arquivamento também tenta sincronizar os pares já efetivados, inclusive no histórico.
+11. Para arquivar, execute `financeiroPreviaArquivamentoTeste()` e confira. Depois, no menu, **Arquivar somente efetivados**. A rotina arquiva **A:G** dos movimentos Efetivados; Programados e Cancelados ficam em A10:G89. O histórico começa na linha 2 da aba **Histórico de Lançamentos**. O arquivamento também tenta sincronizar os pares já efetivados, inclusive no histórico.
 
 **Desativar**: `financeiroDesativarImportacaoDiariaTeste()` remove só o gatilho diário do módulo. `financeiroDesativarGatilhoNfTeste()` remove só o gatilho da Fila e coloca `B17 = INATIVA`. O menu não é um gatilho e não altera o banco.
 
@@ -90,7 +91,7 @@ Por segurança, uma transferência Programada existente não pode ser efetivada 
 
 ## Histórico ampliado no laboratório (20/11/2026)
 
-- `Lançamentos!A10:G89` permanece como área ativa (80 linhas por ciclo); `Lançamentos!A100:G5000` é o histórico na **mesma aba**. As linhas 90:99 são reservadas.
+- `Lançamentos!A10:G89` permanece como área ativa (80 linhas por ciclo); os efetivados arquivados ficam em **Histórico de Lançamentos!A2:G4902**. A aba oculta **Base dos Relatórios** reúne os dados para as fórmulas.
 - Fórmulas com limites antigos `999` referentes a Lançamentos foram estendidas até `5000`, assim como as buscas de IDs dos módulos 01 e 03.
 - Quando a linha 5000 estiver ocupada, o arquivamento deve bloquear por capacidade, sem substituir registros. Antes de esgotar essa faixa, revisar o desempenho e ampliar novamente os limites.
 - NFs com estado `Transferido` permanecem na Fila para evitar reimportação; use filtros para ocultá-las, não exclua registros.
@@ -116,7 +117,7 @@ No menu Financeiro TESTE, após atualizar a página, ficam disponíveis:
 - `financeiroPreviaAgendaProvisoesTeste()`: prévia somente leitura.
 - `financeiroAtualizarAgendaProvisoesTeste()`: gerar/atualizar competências dos próximos 12 meses, sem criar lançamentos.
 - `financeiroProgramarProvisaoSelecionadaTeste()`: selecionar **uma linha da Agenda** em `Previsto` para criar **uma saída Programado** em `Lançamentos!A10:G89` com `[ID da competência]` na descrição. Repetir retorna `JA_PROGRAMADO`; a rotina bloqueia inconsistências e NFs com nome, valor e vencimento semelhantes.
-- `financeiroSincronizarProvisoesTeste()`: procurar a situação real em Lançamentos (inclusive histórico até 5000); `Efetivado` gera `Pago` e recupera o valor realizado. A diferença `Previsto - Realizado` fica em Agenda K.
+- `financeiroSincronizarProvisoesTeste()`: procurar a situação real na área ativa e no Histórico de Lançamentos; `Efetivado` gera `Pago` e recupera o valor realizado. A diferença `Previsto - Realizado` fica em Agenda K.
 - `financeiroDiagnosticoProvisoesTeste()`: leitura das contagens, estados e alertas.
 
 A edição do cadastro A:L do grupo Provisões regenerará apenas competências futuras. `Suspenso` deixa de gerar futuras competências e marca as futuras ainda não lançadas como Suspenso; **não modifica pagamentos existentes**. `Ativo` retorna essas ocorrências a Previsto. O gatilho diário já instalado atualizará a agenda ao concluir a importação fiscal; falha na agenda será apenas aviso, sem desfazer NFs importadas. Não há ativação bancária.

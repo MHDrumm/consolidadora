@@ -68,7 +68,7 @@ function finProvCompetencias_(master,referencia){
 function finProvFormulas_(n){
   return {
     variacao:'=IF(OR($A'+n+'="";NOT(ISNUMBER($J'+n+')));"";$H'+n+'-$J'+n+')',
-    registros:'=IF($A'+n+'="";"";COUNTIF(\'Lançamentos\'!$C$10:$C$5000;"*["&$A'+n+'&"]*"))',
+    registros:'=IF($A'+n+'="";"";COUNTIF(\'Base dos Relatórios\'!$C$10:$C$5000;"*["&$A'+n+'&"]*"))',
     conf:'=IF($A'+n+'="";"";IF(COUNTIF($A$7:$A$1000;$A'+n+')>1;"ID DUPLICADO";IF($M'+n+'>1;"LANÇAMENTO DUPLICADO";IF(AND(OR($I'+n+'="Programado";$I'+n+'="Pago";$L'+n+'<>"");$M'+n+'=0);"SEM LANÇAMENTO";IF(AND($I'+n+'="Previsto";$M'+n+'>0);"REVISAR STATUS";"OK")))))',
     alerta:'=IF($A'+n+'="";"";IF($I'+n+'="Suspenso";"SUSPENSO";IF($I'+n+'="Pago";"PAGO";IF($I'+n+'="Cancelado";"CANCELADO";IF($I'+n+'="Programado";"PROGRAMADO";IF($E'+n+'<TODAY();"VENCIDO";IF($E'+n+'<=TODAY()+7;"VENCE EM 7 DIAS";IF($E'+n+'<=TODAY()+30;"VENCE EM 30 DIAS";"FUTURO"))))))))'
   };
@@ -190,7 +190,7 @@ function financeiroDiagnosticoAgendaProvisoesProducao() {
   return finRotinaDiaria_('DIAGNOSTICAR',FIN_PROV_DIARIA_PRODUCAO);
 }
 function finProvLancamentos_(ctx){
-  const dados=ctx.lan.getRange(10,1,4991,7).getValues(),map=new Map();
+  const dados=finMovimentos_(ctx.lan),map=new Map();
   dados.forEach((v,i)=>{
     const tokens=String(v[2]||'').match(/\[(PRV-[0-9]{4,6}-[0-9]{6})\]/g)||[];
     for(const t of tokens){
@@ -248,7 +248,7 @@ function finProvChecarOutraOrigem_(ctx,occ){
     if(finProvNormal_(n[3]).includes(nome))throw new Error(
       'Possível duplicidade: Fila de NFs '+n[0]+' tem descrição, valor e vencimento semelhantes.');
   }
-  const registros=ctx.lan.getRange(10,1,4991,7).getValues();
+  const registros=finMovimentos_(ctx.lan);
   for(const l of registros){
     if(l[1]!==occ[5]||l[3]!==occ[6]||l[4]!=='Saida'||!finProvData_(l[0])||
        finProvDia_(l[0])!==finProvDia_(dt)||finProvCents_(l[5])!==valor)continue;

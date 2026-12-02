@@ -200,7 +200,7 @@ function financeiroTransferirParcelaNf_(ss, row, conf) {
   if (!String(grupo||'').trim() || !grupos.includes(String(grupo))) throw new Error('Grupo invalido: selecione em Configuracoes!H2:H7.');
 
   const marcador = `[${id}]`;
-  const valores = lanc.getRange(cfg.primeiraLinhaAtiva,1,cfg.ultimaLinhaPesquisa-cfg.primeiraLinhaAtiva+1,7).getValues();
+  const valores = finMovimentos_(lanc);
   const existentes = [];
   let primeiraVazia = null;
   for (let i=0; i<valores.length; i++) {
