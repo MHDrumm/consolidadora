@@ -860,18 +860,10 @@ function ceSaldosAssistidosPermissao_() {
 }
 function ceSaldosAssistidosFontes_(c,escolha) {
   ceSaldosAssistidosPermissao_();
-  const ids=CE_ISOLAMENTO.FONTES_PRODUCAO;
   const selecionadas=c.fontes.lista.filter(f=>ceNorm_(f.ativo)==='SIM'&&
     (!escolha||escolha==='TODOS'||ceTxt_(f.id)===escolha));
   ceAssert_(selecionadas.length>0,'Nenhuma fonte ativa corresponde ao fornecedor selecionado.');
-  const vistos=new Set();
   return selecionadas.map(f=>{
-    const cfg=ids[f.id];
-    ceAssert_(cfg&&!vistos.has(f.id),'Fornecedor não autorizado ou duplicado: '+f.id);
-    vistos.add(f.id);
-    ceAssert_(ceId_(f.montagem)===ceId_(cfg.montagem)&&
-      ceId_(f.historico)===ceId_(cfg.historico),
-      'Montagem/histórico divergentes do isolamento de produção assistida: '+f.id);
     ceFornecedor_(c,f.cnpj,true);
     return {fornecedor:f.id,cnpj:ceCnpj_(f.cnpj),montagem:ceId_(f.montagem),
       historicoV3:ceId_(f.historico),historicoMontagem:ceId_(f.historico)};

@@ -212,14 +212,20 @@ test('Montagem grava histórico de teste, publica marcador após índice e limpa
   const historico = {getSheets: () => [], getSheetByName: nome => nome === 'Índice' ? indice : null, insertSheet: () => aba};
   const ctx = carregar('pedidos/comum', {
     SpreadsheetApp: {
-      openById(id) {assert.equal(id, 'H'); return historico;},
+      openById(id) {
+        if(id==='H')return historico;
+        assert.equal(id,'CENTRAL');
+        return {getSheetByName:()=>({getDataRange:()=>({getDisplayValues:()=>[
+          [],['','','12345678000199','','','M','H']
+        ]})})};
+      },
       flush: () => eventos.push('flush'),
       getUi: () => ({alert() {}, ButtonSet:{OK:'OK'}})
     },
     Utilities: {formatDate: () => '2026-11-16_11-30-00'},
     LockService: {getScriptLock: () => ({tryLock: () => true, releaseLock: () => eventos.push('liberar')})}
   });
-  ctx.pedConfiguracao_ = () => ({idHistorico:'H', primeiraLinha:11, ultimaLinha:11});
+  ctx.pedConfiguracao_ = () => ({idHistorico:'H',idMontagem:'M',cnpj:'12345678000199',idConsolidadoraV3:'CENTRAL', primeiraLinha:11, ultimaLinha:11});
   ctx.pedPedido_ = () => ({ss:{getSheetByName: () => ({})}, pedido});
   ctx.pedSs_ = () => ({});
   ctx.pedNumero_ = () => 'CI-20261116-002';

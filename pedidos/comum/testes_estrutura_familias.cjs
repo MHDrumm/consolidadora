@@ -421,7 +421,7 @@ test('Limpeza do pedido acompanha o mapa e preserva fórmulas, abas fora do padr
 test('Reconstrução mantém saldo, zero e notas no SKU ao abrir espaço para um novo item',()=>{
   const catalogo=cat(['NOVO','B','A'].map(sku=>row(sku,'SIM')));
   const pedido=fakeSheet('Pedido',[],{maxRows:20,maxColumns:18});
-  pedido.cells[9]=Array.from(ctx.PED_ESTRUTURA_.COLUNAS_PEDIDO);
+  pedido.cells[9]=Array.from(vm.runInContext('PED_ESTRUTURA_.COLUNAS_PEDIDO',ctx));
   pedido.cells[10][16]='A';
   pedido.cells[10][5]=0;
   pedido.cells[10][6]=7;

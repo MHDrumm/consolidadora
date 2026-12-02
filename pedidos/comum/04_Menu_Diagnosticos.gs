@@ -232,7 +232,7 @@ function diagnosticarMultifornecedorF13_7() {
   avisar(registrosFonte.length === 1, 'FONTE_CENTRAL_CADASTROS_ENCONTRADOS_' + registrosFonte.length);
   if (registrosFonte.length === 1) {
     var r = registrosFonte[0];
-    exigir(rotulo(r.idFonte) === rotulo(fornecedor), 'FONTE_CENTRAL_ID_FORNECEDOR_DIVERGENTE');
+    exigir((rotulo(r.idFonte) === rotulo(fornecedor) || rotulo(r.idFornecedor) === rotulo(fornecedor)), 'FONTE_CENTRAL_ID_FORNECEDOR_DIVERGENTE');
     exigir(cnpj(r.cnpj) === cnpjCfg, 'FONTE_CENTRAL_CNPJ_DIVERGENTE');
     exigir(idPlanilha(r.historico) === historicoId, 'FONTE_CENTRAL_HISTORICO_DIVERGENTE');
     avisar(rotulo(r.ativoFornecedor) === 'SIM', 'FORNECEDOR_CENTRAL_AINDA_INATIVO_NA_IMPLANTACAO');

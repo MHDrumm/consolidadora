@@ -201,7 +201,7 @@ function f132Aplicar_(d,x){
 function f132Contexto_(){
   var c=F132_NUMERACAO;
   var montagem=SpreadsheetApp.openById(c.ID_MONTAGEM);
-  var historico=SpreadsheetApp.openById(c.ID_HISTORICO);
+  var historico=pedAbrirHistorico_();
   var pedido=montagem.getSheetByName(c.ABA_PEDIDO);
   var indice=historico.getSheetByName(c.ABA_INDICE);
   var controle=historico.getSheetByName(c.ABA_CONTROLE);

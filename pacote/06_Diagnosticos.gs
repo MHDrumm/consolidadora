@@ -84,9 +84,7 @@ function testarRegrasConsolidadoraV3() {
   teste('Prévia alterada bloqueia',()=>bloqueia(()=>ceConfirmar_({confirmado:true,token:'outro'},{tipo:'TESTE'})));
   teste('Confirmação explícita obrigatória',()=>bloqueia(()=>ceConfirmar_({token:ceToken_({tipo:'TESTE'})},{tipo:'TESTE'})));
   teste('Fonte derivada do cadastro único',()=>{
-    const prod=CE_CONFIG.PERFIL_INSTALACAO==='PRODUCAO_ASSISTIDA',
-      montagem=prod?CE_ISOLAMENTO.FONTES_PRODUCAO.EUROROMA.montagem:'MONTAGEM',
-      historico=prod?CE_ISOLAMENTO.FONTES_PRODUCAO.EUROROMA.historico:'HISTORICO';
+    const montagem='montagem_de_teste_00001',historico='historico_de_teste_00001';
     const fonte=ceFontesDoCadastro_({lista:[{
       id:'07182774000120',nome:'EuroRoma',cnpj:'07182774000120',ativo:'Sim',
       idFonte:'EUROROMA',montagem,historico,

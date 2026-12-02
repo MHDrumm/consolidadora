@@ -239,7 +239,7 @@ function salvarPedido() {
       const prova=pedAssinaturaPedidoF13_4_(pedido,numero);
       pedPDFConferido_(pedPastaPDF_(ss),numero,prova.hash);
     }
-    const historico=SpreadsheetApp.openById(CONFIG.PLANILHA_HISTORICO_ID);
+    const historico=pedAbrirHistorico_();
     const indice=pedAba_(historico,CONFIG.ABA_HISTORICO_INDICE);
     const itens=pedSnapshot_(pedido);
     if(indice.getLastRow()>=4){

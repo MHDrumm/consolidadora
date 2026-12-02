@@ -1,6 +1,12 @@
 /** Pedidos: fonte configurável, sincronização, F12 + aprovação/liberação F14. */
 function ceCatalogo_(fonte) {
   const ss=SpreadsheetApp.openById(ceId_(fonte.montagem)),sh=ss.getSheetByName(CE_CONFIG.LAYOUT.cadastro);
+  if (CE_CONFIG.PERFIL_INSTALACAO==='PRODUCAO_ASSISTIDA') {
+    const cfg=cePublicacaoConfiguracoes_(ss.getSheetByName('Configurações'));
+    ceAssert_(ceCnpj_(cfg.cnpj)===ceCnpj_(fonte.cnpj) &&
+      ceId_(cfg.idMontagem)===ss.getId() && ceId_(cfg.historico)===ceId_(fonte.historico) &&
+      ceId_(cfg.consolidadora)===CE_CONFIG.PLANILHA_ID,'Cadastro da fonte diverge da montagem: '+fonte.nome);
+  }
   ceAssert_(sh,'Cadastro ausente na montagem de '+fonte.nome);
   ceAssert_(sh.getLastRow()<=CE_CONFIG.MAX_LINHAS,'Cadastro excede limite.');
   const rows=sh.getDataRange().getDisplayValues(),h=rows.shift().map(ceNorm_);

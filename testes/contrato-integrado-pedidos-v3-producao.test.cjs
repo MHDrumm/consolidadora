@@ -106,12 +106,13 @@ test('Cabecalho A:J do historico e identico no exportador e importador',()=>{
  assert.match(pedido,/\['Nº pedido',numero\]/); // metadado M1, verificar abaixo se mudar
 });
 test('IDs de montagem e historico autorizados em ambos os motores',()=>{
- const c=v3(),pares=vm.runInContext('CE_ISOLAMENTO.FONTES_PRODUCAO',c);
+ const c=v3();
  for(const f of suppliers){
   const p=montar(f),config=vm.runInContext('pedConfiguracao_()',p);
   assert.equal(config.idFornecedor,f.id);
-  assert.equal(config.idHistorico,pares[f.id].historico);
-  assert.equal(config.idMontagem,pares[f.id].montagem);
+  assert.equal(c.ceValidarFonteProducao_({PERFIL_INSTALACAO:"PRODUCAO_ASSISTIDA"},f.montagem,f.historico,f.id),true);
+  assert.equal(config.idHistorico,f.historico);
+  assert.equal(config.idMontagem,f.montagem);
   assert.equal(config.idConsolidadoraV3,CENTRAL_ID);
   assert.equal(config.pastaPdf,f.pasta);
   assert.equal(vm.runInContext('CONFIG.AMBIENTE',p),'PRODUCAO');
@@ -120,9 +121,9 @@ test('IDs de montagem e historico autorizados em ambos os motores',()=>{
  }
 });
 test('Fonte cruzada, LAB e pasta comercial ausente sao recusados',()=>{
- const erro=fn=>assert.throws(fn,/BLOQUEADO|produção|PRODUÇÃO|pares autorizados|Pasta PDF/);
+ const erro=fn=>assert.throws(fn,/Configurações inconsistentes|BLOQUEADO|produção|PRODUÇÃO|pares autorizados|Pasta PDF/);
  erro(()=>vm.runInContext('pedConfiguracao_()',montar(suppliers[0],
-  {'ID histórico pedidos':suppliers[1].historico})));
+  {'ID histórico pedidos':suppliers[0].montagem})));
  erro(()=>vm.runInContext('pedConfiguracao_()',montar(suppliers[1],
   {'ID Consolidadora V3':'15E_t21P8x_EBHQD3Qjm7D0aQvElaowhszVTjoee13m0'})));
  erro(()=>vm.runInContext('pedConfiguracao_()',montar(suppliers[0],

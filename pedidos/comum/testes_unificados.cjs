@@ -263,7 +263,7 @@ test('Perfil de produção exige IDs e pasta autorizados, sem cruzar fornecedore
    assert.equal(vm.runInContext('PED_EXPORTACAO_XLSX_HABILITADA',ctx),true);
  }
  assert.throws(()=>vm.runInContext('pedConfiguracao_()',fixture(cir,{'ID Consolidadora V3':'15E_t21P8x_EBHQD3Qjm7D0aQvElaowhszVTjoee13m0'}).ctx),/PRODUÇÃO ASSISTIDA/);
- assert.throws(()=>vm.runInContext('pedConfiguracao_()',fixture(cir,{'ID histórico pedidos':eur.historico}).ctx),/pares autorizados/);
+ assert.throws(()=>vm.runInContext('pedConfiguracao_()',fixture(cir,{'ID histórico pedidos':cir.montagem}).ctx),/Configurações inconsistentes/);
  assert.throws(()=>vm.runInContext('pedConfiguracao_()',fixture(eur,{'Pasta PDF (ID)':''}).ctx),/Pasta PDF/);
 });
 

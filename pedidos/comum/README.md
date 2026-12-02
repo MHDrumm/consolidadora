@@ -20,7 +20,7 @@ Não instalar junto do `Codigo.gs`, F13.2, F13.3, F13.4 ou F13.8 antigos que dup
 - `PED_PERFIL_INSTALACAO='PRODUCAO_ASSISTIDA'`.
 - PDF e XLSX comerciais disponíveis no menu; o histórico **somente pode ser salvo depois de existir o PDF assinado e conferido**.
 - O número do pedido é reservado apenas na montagem após edição humana da coluna `Pedido!I`. Preservar **exatamente um gatilho instalável `f132AoEditarPedido`** por projeto; não criar novo se o existente está correto.
-- Apenas EuroRoma e Círculo estão autorizadas nesta versão, pelos pares exatos CNPJ + ID montagem + ID histórico + prefixo. Mistura de histórico ou apontamento ao LAB é recusada.
+- Cada montagem usa os arquivos definidos em Configurações. Para sincronizar, cadastre o CNPJ e os IDs da montagem e do histórico na aba Fornecedores da Consolidadora.
 - `Configurações!B17` precisa apontar para `1igcHzQU4DYGAerIFFSBfGwk-BJffP5scvLpuO2DFxRA` (Consolidadora V3 PRODUÇÃO ASSISTIDA). É referência de auditoria e **não** instala/sincroniza gatilhos automaticamente.
 - `Configurações!B14` contém a pasta comercial exclusiva de PDF/XLSX. Os arquivos antigos de teste ficaram preservados no diretório anterior.
 - `PUBLICAR_SALDOS`, `SALDOS_LIBERADOS`, sincronização F/G e envio financeiro externo continuam desligados. Os saldos são calculados na Consolidadora e não são publicados nas montagens nesta etapa.

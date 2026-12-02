@@ -105,16 +105,15 @@ test('PRODUCAO_ASSISTIDA usa planilha propria, Entrada XML original e automaçõ
   assert.equal(ctx.ceGatilhoPermitido_(testesLivres),true);
 });
 
-test('PRODUCAO_ASSISTIDA autoriza somente pares reais de montagem e historico',()=>{
+test('PRODUCAO_ASSISTIDA aceita pares distintos do cadastro de montagem e historico',()=>{
   const er=['1IHgGRuZN3Q9afTybkw6Dd0MhtqpClVsGwtxxAVcdVGU',
     '1NgD6YhE3F3IADNzN3Ruv5O9DPajw8CELMDsfFYbXFAY'];
   const ci=['17ZNpWUT5izJCFNVZ04KXy64Rai59wnK6U5A2PKiZ-I0',
     '1f1L_n5didFvVQNQV3XLTZan0gP8HE8blagIjl7JFi4w'];
   assert.equal(ctx.ceValidarFonteProducao_(assistida,...er,'EUROROMA'),true);
   assert.equal(ctx.ceValidarFonteProducao_(assistida,...ci,'CIRCULO'),true);
-  assert.throws(()=>ctx.ceValidarFonteProducao_(assistida,er[0],ci[1],'EUROROMA'),/par/);
-  assert.throws(()=>ctx.ceValidarFonteProducao_(assistida,...ci,'EUROROMA'),/par/);
-  assert.throws(()=>ctx.ceValidarFonteProducao_(assistida,...er,'OUTRO'),/par/);
+  assert.equal(ctx.ceValidarFonteProducao_(assistida,...er,'OUTRO'),true);
+  assert.throws(()=>ctx.ceValidarFonteProducao_(assistida,er[0],er[0],'OUTRO'),/inválido/);
 });
 
 test('Modulos editados mantem sintaxe JavaScript valida', () => {

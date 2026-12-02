@@ -46,13 +46,7 @@ const CE_ISOLAMENTO = Object.freeze({
   LAB_XML_ENTRADA: '1EC43U2jyUUBV9aM2a-TzuV5exoqsNKIF',
   PRODUCAO_ASSISTIDA_PLANILHA: '1igcHzQU4DYGAerIFFSBfGwk-BJffP5scvLpuO2DFxRA',
   // Entrada historica da pasta XML Recebidos, compartilhada com LAB; manter sem XMLs ficticios na raiz de leitura.
-  PRODUCAO_ASSISTIDA_XML: '1EC43U2jyUUBV9aM2a-TzuV5exoqsNKIF',
-  FONTES_PRODUCAO: Object.freeze({
-    EUROROMA: Object.freeze({montagem:'1IHgGRuZN3Q9afTybkw6Dd0MhtqpClVsGwtxxAVcdVGU',
-      historico:'1NgD6YhE3F3IADNzN3Ruv5O9DPajw8CELMDsfFYbXFAY'}),
-    CIRCULO: Object.freeze({montagem:'17ZNpWUT5izJCFNVZ04KXy64Rai59wnK6U5A2PKiZ-I0',
-      historico:'1f1L_n5didFvVQNQV3XLTZan0gP8HE8blagIjl7JFi4w'})
-  })
+  PRODUCAO_ASSISTIDA_XML: '1EC43U2jyUUBV9aM2a-TzuV5exoqsNKIF'
 });
 
 const CE_TABELAS = Object.freeze({
@@ -632,9 +626,9 @@ function ceValidarInstalacao_(cfg,planilhaVinculada) {
 }
 function ceValidarFonteProducao_(cfg,montagem,historico,idFonte) {
   if(cfg.PERFIL_INSTALACAO!=='PRODUCAO_ASSISTIDA')return true;
-  const esperado=CE_ISOLAMENTO.FONTES_PRODUCAO[ceNorm_(idFonte)];
-  ceAssert_(esperado&&ceId_(montagem)===esperado.montagem&&ceId_(historico)===esperado.historico,
-    'PRODUCAO_ASSISTIDA: fonte precisa corresponder ao par montagem/historico autorizado.');
+  const arquivos=[ceId_(montagem),ceId_(historico)];
+  ceAssert_(arquivos.every(id=>/^[A-Za-z0-9_-]{20,}$/.test(id) && id!==cfg.PLANILHA_ID) &&
+    arquivos[0]!==arquivos[1], 'Par montagem/histórico inválido para '+idFonte+'.');
   return true;
 }
 function ceGatilhoPermitido_(cfg) {
@@ -683,7 +677,7 @@ function ceTabela_(ss,chave) {
  * c.fontes é uma projeção em memória, não uma segunda aba.
  */
 function ceFontesDoCadastro_(cadastro) {
-  const idx=new Map(), lista=[];
+  const idx=new Map(), lista=[], arquivos=new Set();
   cadastro.lista.forEach(r=>{
     const campos=[r.idFonte,r.montagem,r.historico,r.aba,r.prefixo,r.modo,r.fonteAtiva];
     if(campos.every(v=>!ceTxt_(v)))return;
@@ -697,6 +691,10 @@ function ceFontesDoCadastro_(cadastro) {
     ceAssert_(/^[A-Za-z0-9_-]+$/.test(id),'ID da fonte deve usar letras, números, hífen ou sublinhado.');
     ceAssert_(['SIM','NAO'].includes(ativo),'Fonte Pedidos Ativa deve ser SIM ou NÃO para '+id+'.');
     ceAssert_(!idx.has(id),'ID Fonte Pedidos duplicado: '+id);
+    for(const arquivo of [ceId_(r.montagem),ceId_(r.historico)]) {
+      ceAssert_(!arquivos.has(arquivo),'Arquivo de pedidos reutilizado no cadastro: '+id);
+      arquivos.add(arquivo);
+    }
     const fonte={
       id, nome:r.nome, cnpj:r.cnpj, montagem:r.montagem,
       historico:r.historico, aba:r.aba, prefixo:r.prefixo,
