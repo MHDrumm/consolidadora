@@ -116,8 +116,8 @@ test('IDs de montagem e historico autorizados em ambos os motores',()=>{
   assert.equal(config.idConsolidadoraV3,CENTRAL_ID);
   assert.equal(config.pastaPdf,f.pasta);
   assert.equal(vm.runInContext('CONFIG.AMBIENTE',p),'PRODUCAO');
-  assert.equal(vm.runInContext('PED_EXPORTACAO_PDF_HABILITADA',p),true);
-  assert.equal(vm.runInContext('PED_EXPORTACAO_XLSX_HABILITADA',p),true);
+  assert.equal(vm.runInContext('pedConfiguracao_().exportarPdf',p),true);
+  assert.equal(vm.runInContext('pedConfiguracao_().exportarXlsx',p),true);
  }
 });
 test('Fonte cruzada, LAB e pasta comercial ausente sao recusados',()=>{

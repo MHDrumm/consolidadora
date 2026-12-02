@@ -16,14 +16,14 @@ function pedId_(v){
  */
 const PED_PERFIL_INSTALACAO = 'PRODUCAO_ASSISTIDA';
 const PED_CONSOLIDADORA_PRODUCAO_ID = '1igcHzQU4DYGAerIFFSBfGwk-BJffP5scvLpuO2DFxRA';
-const PED_EXPORTACAO_PDF_HABILITADA = PED_PERFIL_INSTALACAO === 'PRODUCAO_ASSISTIDA';
-const PED_EXPORTACAO_XLSX_HABILITADA = PED_PERFIL_INSTALACAO === 'PRODUCAO_ASSISTIDA';
-const PED_EXPORTACAO_HABILITADA = PED_EXPORTACAO_PDF_HABILITADA; // Alias legado de compatibilidade.
+function pedPermiteExportacao_(mapa, formato) {
+  const valor=String(mapa['Permitir exportar '+formato]||'').trim().toUpperCase();
+  return valor ? valor==='SIM' : PED_PERFIL_INSTALACAO==='PRODUCAO_ASSISTIDA';
+}
 function pedExigirExportacao_(formato) {
-  if(PED_PERFIL_INSTALACAO !== 'PRODUCAO_ASSISTIDA')
-    throw new Error('Exportação comercial desativada fora do perfil de produção assistida.');
-  if(formato==='XLSX' ? !PED_EXPORTACAO_XLSX_HABILITADA : !PED_EXPORTACAO_PDF_HABILITADA)
-    throw new Error('Exportação '+(formato||'PDF')+' desabilitada na configuração.');
+  const cfg=pedConfiguracao_();
+  if(!(formato==='XLSX' ? cfg.exportarXlsx : cfg.exportarPdf))
+    throw new Error('Exportação '+formato+' desabilitada em Configurações.');
 }
 function pedValidarPerfil_(c) {
   if(PED_PERFIL_INSTALACAO==='LAB')return;
@@ -66,6 +66,8 @@ function pedConfiguracao_() {
   });
   function obrigatorio(k){var v=mapa[k];if(!v)throw new Error('Configurações: falta '+k);return v;}
   var c={
+    exportarPdf:pedPermiteExportacao_(mapa,'PDF'),
+    exportarXlsx:pedPermiteExportacao_(mapa,'XLSX'),
     idFornecedor:obrigatorio('ID fornecedor').toUpperCase(),
     nomeFornecedor:obrigatorio('Fornecedor'),
     cnpj:obrigatorio('CNPJ fornecedor').replace(/\D/g,''),

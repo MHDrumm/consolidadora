@@ -10,11 +10,11 @@ function onOpen(){
     .addItem('Atualizar montagem com ativos','pedAtualizarMontagemAtivos')
     .addItem('Atualizar estrutura completa','pedAtualizarEstruturaCompleta')
     .addSeparator();
-  if(PED_EXPORTACAO_PDF_HABILITADA)menu.addItem('Exportar PDF','gerarPDF');
-  if(PED_EXPORTACAO_XLSX_HABILITADA)menu.addItem('Exportar Excel (XLSX)','gerarXLSX');
-  if(PED_EXPORTACAO_PDF_HABILITADA&&PED_EXPORTACAO_XLSX_HABILITADA)
+  if(pedConfiguracao_().exportarPdf)menu.addItem('Exportar PDF','gerarPDF');
+  if(pedConfiguracao_().exportarXlsx)menu.addItem('Exportar Excel (XLSX)','gerarXLSX');
+  if(pedConfiguracao_().exportarPdf&&pedConfiguracao_().exportarXlsx)
     menu.addItem('Exportar PDF + Excel','gerarPDFeXLSX');
-  if(PED_EXPORTACAO_PDF_HABILITADA||PED_EXPORTACAO_XLSX_HABILITADA)
+  if(pedConfiguracao_().exportarPdf||pedConfiguracao_().exportarXlsx)
     menu.addSeparator();
   menu.addItem('Salvar pedido no histórico','salvarPedido')
     .addToUi();
@@ -44,8 +44,8 @@ function diagnosticarConsolidacaoPedidosF13_8() {
     funcaoPDF:typeof gerarPDF==='function',funcaoSalvar:typeof salvarPedido==='function',
     pastaPDFConfigurada:!!pedStr_(CONFIG.PASTA_PDF),
     ambiente:CONFIG.AMBIENTE,perfil:CONFIG.PERFIL_INSTALACAO,
-    exportacaoPDFHabilitada:PED_EXPORTACAO_PDF_HABILITADA,
-    exportacaoXLSXHabilitada:PED_EXPORTACAO_XLSX_HABILITADA,
+    exportacaoPDFHabilitada:pedConfiguracao_().exportarPdf,
+    exportacaoXLSXHabilitada:pedConfiguracao_().exportarXlsx,
     dadosAlterados:0,operacionalAlterado:false,financeiroAlterado:false};
   Logger.log(JSON.stringify(out,null,2));return out;
 }

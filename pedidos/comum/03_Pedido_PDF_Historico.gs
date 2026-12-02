@@ -233,9 +233,7 @@ function salvarPedido() {
     const numero=pedNumero_(pedido);
     pedValidarReservaF13_4_(pedido,pedAba_(ss,CONFIG.ABA_PDF));
     // Em produção não existe a exceção de TESTE que salvava sem PDF.
-    if(PED_PERFIL_INSTALACAO==='PRODUCAO_ASSISTIDA' && !PED_EXPORTACAO_PDF_HABILITADA)
-      throw new Error('PDF desabilitado: salvamento de pedido real bloqueado.');
-    if(PED_PERFIL_INSTALACAO==='PRODUCAO_ASSISTIDA' || PED_EXPORTACAO_PDF_HABILITADA){
+    if(PED_PERFIL_INSTALACAO==='PRODUCAO_ASSISTIDA'){
       const prova=pedAssinaturaPedidoF13_4_(pedido,numero);
       pedPDFConferido_(pedPastaPDF_(ss),numero,prova.hash);
     }

@@ -55,14 +55,14 @@ const CE_TABELAS = Object.freeze({
     "keys": [
       "id", "nome", "cnpj", "ativo",
       "idFonte", "montagem", "historico", "aba",
-      "prefixo", "modo", "fonteAtiva", "obs"
+      "prefixo", "modo", "fonteAtiva", "obs", "atualizarSaldos"
     ],
     "id": ["id"],
     "headers": [
       "ID Fornecedor", "Nome", "CNPJ", "Ativo",
       "ID Fonte Pedidos", "ID Planilha Montagem", "ID Planilha Histórico",
       "Aba Montagem", "Prefixo Histórico", "Modo Integração",
-      "Fonte Pedidos Ativa", "Observações"
+      "Fonte Pedidos Ativa", "Observações", "Atualizar saldos na montagem"
     ]
   },
   "lotes": {
@@ -698,7 +698,7 @@ function ceFontesDoCadastro_(cadastro) {
     const fonte={
       id, nome:r.nome, cnpj:r.cnpj, montagem:r.montagem,
       historico:r.historico, aba:r.aba, prefixo:r.prefixo,
-      modo:r.modo, ativo:r.fonteAtiva, obs:r.obs
+      modo:r.modo, ativo:r.fonteAtiva, obs:r.obs, atualizarSaldos:ceNorm_(r.atualizarSaldos)==='SIM'
     };
     idx.set(id,fonte); lista.push(fonte);
   });

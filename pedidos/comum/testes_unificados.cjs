@@ -241,7 +241,7 @@ test('Menu permite exportações PDF e XLSX de modo independente',()=>{
    addToUi(){items.push({registered:true});return this;}
   };
   vm.runInNewContext('const PED_EXPORTACAO_PDF_HABILITADA='+pdf+';const PED_EXPORTACAO_XLSX_HABILITADA='+xlsx+';\n'+onOpenCode+'\nonOpen();',{
-   pedConfiguracao_:()=>({idFornecedor:'CIRCULO'}),
+   pedConfiguracao_:()=>({idFornecedor:'CIRCULO',exportarPdf:pdf,exportarXlsx:xlsx}),
    SpreadsheetApp:{getUi:()=>({createMenu:title=>{
     assert.equal(title,'📦 Pedidos CIRCULO');return menu;
    }})}
@@ -259,8 +259,8 @@ test('Perfil de produção exige IDs e pasta autorizados, sem cruzar fornecedore
    assert.equal(cfg.idConsolidadoraV3,V3);
    assert.equal(cfg.pastaPdf,f.pasta);
    assert.equal(vm.runInContext('CONFIG.AMBIENTE',ctx),'PRODUCAO');
-   assert.equal(vm.runInContext('PED_EXPORTACAO_PDF_HABILITADA',ctx),true);
-   assert.equal(vm.runInContext('PED_EXPORTACAO_XLSX_HABILITADA',ctx),true);
+   assert.equal(vm.runInContext('pedConfiguracao_().exportarPdf',ctx),true);
+   assert.equal(vm.runInContext('pedConfiguracao_().exportarXlsx',ctx),true);
  }
  assert.throws(()=>vm.runInContext('pedConfiguracao_()',fixture(cir,{'ID Consolidadora V3':'15E_t21P8x_EBHQD3Qjm7D0aQvElaowhszVTjoee13m0'}).ctx),/PRODUÇÃO ASSISTIDA/);
  assert.throws(()=>vm.runInContext('pedConfiguracao_()',fixture(cir,{'ID histórico pedidos':cir.montagem}).ctx),/Configurações inconsistentes/);

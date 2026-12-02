@@ -247,11 +247,11 @@ function testarRegrasConsolidadoraV3() {
     bloqueia(()=>ceSaldosAssistidosValidarConfirmacao_({
       confirmado:true,token:ceSaldosLabToken_(semMudancas)},semMudancas));
   });
-  teste('Saldos assistidos rejeitam fornecedor sem allowlist',()=>{
+  teste('Saldos assistidos ignoram fonte sem autorização de F/G',()=>{
     const fake={fontes:{lista:[{id:'FORNECEDOR_NAO_AUTORIZADO',
       ativo:'SIM',cnpj:'12345678901234',
       montagem:'ID_MONTAGEM_FALSA',historico:'HIST_FALSO'}]}};
-    bloqueia(()=>ceSaldosAssistidosFontes_(fake,'TODOS'));
+    ceAssert_(ceSaldosAssistidosFontes_(fake,'TODOS').length===0,'Fonte sem autorização de F/G selecionada.');
   });
 
   const nfXmlTeste={arquivo:'XML_LAB_ANTIGO.xml',

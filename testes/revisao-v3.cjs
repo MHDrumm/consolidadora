@@ -103,7 +103,7 @@ test('XML bloqueia DTD antes do parser e mantém importação manual', () => {
   assert.throws(() => ctx.ceLerXml_('<!DOCTYPE x><x/>', 'x.xml'), /DTD/);
 });
 
-test('Publicação assistida exige confirmação e exportação fica bloqueada no LAB', () => {
+test('Publicação assistida exige confirmação e exportação respeita as opções no LAB', () => {
   const ctx = carregar('pacote');
   assert.throws(() => ctx.ceSaldosLabAplicar_({}, 'PAINEL'), /bloqueada/);
   assert.throws(() => ctx.ceSaldosAssistidosValidarConfirmacao_(undefined,{}), /Confirmação humana/);
@@ -112,8 +112,10 @@ test('Publicação assistida exige confirmação e exportação fica bloqueada n
     {destinos:[{}],aprovados:[{}],bloqueados:[]}), /Prévia expirada/);
   assert.equal(typeof ctx.enviarFinanceiroConsolidadoraV3,'undefined');
   const fornecedor = carregar('pedidos/comum', {}, s=>s.replace("const PED_PERFIL_INSTALACAO = 'PRODUCAO_ASSISTIDA'","const PED_PERFIL_INSTALACAO = 'LAB'"));
+  assert.equal(fornecedor.pedPermiteExportacao_({'Permitir exportar PDF':'SIM'},'PDF'),true);
+  fornecedor.pedConfiguracao_ = () => ({exportarPdf:false,exportarXlsx:false});
   for (const nome of ['gerarPDF', 'gerarXLSX', 'gerarPDFeXLSX']) {
-    assert.throws(() => fornecedor[nome](), /desativada fora do perfil/);
+    assert.throws(() => fornecedor[nome](), /desabilitada em Configurações/);
   }
 });
 

@@ -863,7 +863,7 @@ function ceSaldosAssistidosFontes_(c,escolha) {
   const selecionadas=c.fontes.lista.filter(f=>ceNorm_(f.ativo)==='SIM'&&
     (!escolha||escolha==='TODOS'||ceTxt_(f.id)===escolha));
   ceAssert_(selecionadas.length>0,'Nenhuma fonte ativa corresponde ao fornecedor selecionado.');
-  return selecionadas.map(f=>{
+  return selecionadas.filter(f=>f.atualizarSaldos).map(f=>{
     ceFornecedor_(c,f.cnpj,true);
     return {fornecedor:f.id,cnpj:ceCnpj_(f.cnpj),montagem:ceId_(f.montagem),
       historicoV3:ceId_(f.historico),historicoMontagem:ceId_(f.historico)};
@@ -879,8 +879,6 @@ function ceSaldosAssistidosPlano_(c,alvo,consultarOrigem) {
     ceId_(cfg.historico)===alvo.historicoV3&&
     ceId_(cfg.consolidadora)===c.ss.getId(),
     'Identidade da montagem, histórico ou Consolidadora divergente.');
-  ceAssert_(ceNorm_(cfg.estado)==='DESATIVADA',
-    'Publicação comercial não deve estar habilitada na montagem.');
   const cadastro=ss.getSheetByName('Cadastro'),pedido=ss.getSheetByName('Pedido');
   ceAssert_(cadastro&&pedido,'Aba Cadastro/Pedido ausente.');
   const cab=pedido.getRange(10,1,1,17).getDisplayValues()[0];
